@@ -123,9 +123,8 @@ Terraform declares the Neon project and database, the B2 buckets and scoped appl
 ## Open questions
 
 1. Scope of the first version of the Mac app: exactly which screens and flows.
-2. Hetzner as compute host is provisional (see ADR 0002).
-3. Final project name.
-4. Which transcription API replaces the placeholder, and when.
-5. Whether to run transcription synchronously on upload or as a background job with status.
-6. Whether to enable Object Lock on the blob bucket from the start.
-7. GitHub Actions macOS minutes available to the organisation's plan.
+2. Final project name.
+3. Which transcription API replaces the placeholder, and when.
+4. Whether to run transcription synchronously on upload or as a background job with status.
+5. Whether to enable Object Lock on the blob bucket from the start.
+6. GitHub Actions macOS minutes available to the organisation's plan.

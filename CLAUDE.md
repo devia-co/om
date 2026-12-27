@@ -21,7 +21,7 @@ Read `docs/design.md` before planning anything non-trivial. Decisions live in `d
 | Backend | Rust |
 | Database | Postgres on Neon, accessed with `sqlx`, migrations with `sqlx migrate` (plain SQL files) |
 | Files | Backblaze B2 (S3-compatible), region `eu-central-003` |
-| Compute | Hetzner Cloud, one small always-on machine running the backend container (provisional, see ADR 0002) |
+| Compute | Hetzner Cloud, one small always-on machine running the backend container |
 | Infrastructure | Terraform, everything declared, including GitHub Actions secrets |
 
 ## Layout
