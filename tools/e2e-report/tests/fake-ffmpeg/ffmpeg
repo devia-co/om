@@ -1,0 +1,5 @@
+#!/bin/sh
+# Stands in for ffmpeg in tests: writes the arguments it was given into the
+# output file (always the last argument) instead of producing a video.
+for output; do :; done
+echo "$@" >"$output"

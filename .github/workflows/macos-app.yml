@@ -3,10 +3,10 @@ name: Mac app
 # Runs only when the Mac app (or this file) changes: macOS minutes are scarce.
 on:
   pull_request:
-    paths: ["apps/macos/**", "scripts/ci-timed.sh", "scripts/e2e-report.py", ".github/workflows/macos-app.yml"]
+    paths: ["apps/macos/**", "scripts/ci-timed.sh", ".github/workflows/macos-app.yml"]
   push:
     branches: [main]
-    paths: ["apps/macos/**", "scripts/ci-timed.sh", "scripts/e2e-report.py", ".github/workflows/macos-app.yml"]
+    paths: ["apps/macos/**", "scripts/ci-timed.sh", ".github/workflows/macos-app.yml"]
 
 permissions:
   contents: read
@@ -43,7 +43,13 @@ jobs:
         run: ../../../scripts/ci-timed.sh "Logic tests" swift test --enable-code-coverage
       - name: Logic coverage must be 100%
         working-directory: apps/macos/OmCore
-        run: python3 ../scripts/check-coverage.py "$(swift test --show-codecov-path)"
+        run: |
+          report="$(swift test --show-codecov-path)"
+          sources='[.data[0].files[] | select(.filename | contains("/Sources/"))]'
+          # Lines covered / lines in the file, for each source file.
+          jq -r "$sources"' | .[] | "\(.summary.lines.covered)/\(.summary.lines.count) \(.filename)"' "$report"
+          # Fails unless there are source files and every line of each one ran.
+          jq -e "$sources"' | length > 0 and all(.summary.lines.covered == .summary.lines.count)' "$report" >/dev/null
       - name: Build the app and its end-to-end tests
         working-directory: apps/macos
         run: >
@@ -107,8 +113,16 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-dejavu-core
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        working-directory: tools/e2e-report
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/e2e-report
       - name: Join the recordings into one captioned video
-        run: python3 scripts/e2e-report.py recordings end-to-end-video.mp4 report.md
+        run: >
+          cargo run --release --locked --quiet --manifest-path tools/e2e-report/Cargo.toml --
+          recordings end-to-end-video.mp4 report.md /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
       - name: Publish the video
         id: video
         if: always() && hashFiles('end-to-end-video.mp4') != ''
