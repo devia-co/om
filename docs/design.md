@@ -59,29 +59,17 @@ Each step is one pull request with green CI.
 10. Keyword search.
 11. Mutation testing on the backend; bring this document up to date.
 
-## Data model sketch
+## Data model
 
-Not settled. This is the shape to start from, not a schema to implement verbatim.
+The first migration, `backend/migrations/0001_facts_and_derivations.sql`, is the reference; it is commented and meant to be read. In short:
 
 ```sql
-entries(
-  id            -- time-sortable id (ULID or UUIDv7)
-  occurred_at   -- when it happened
-  recorded_at   -- when it entered the log
-  thread        -- e.g. 'work:researchx'
-  kind          -- voice | text | image | ...
-  source        -- manual | ...
-  body          -- text typed by the user, if any
-  blob_hash     -- file, if any
-  parent_id     -- this entry annotates or corrects another
-  meta          -- JSON for anything not yet stable
-)
-
-blobs(hash, mime, bytes, duration)
-
-derivations(id, entry_id, kind, model, created_at, content)
-
-jobs(id, entry_id, kind, status, attempts, last_error, ...)   -- mutable working state, ADR 0011
+owners(id, created_at)                                  -- fact: who entries belong to
+blobs(hash, mime, bytes, duration_ms, created_at)       -- fact: a stored file, named by its SHA-256
+entries(id, owner_id, occurred_at, recorded_at, thread, kind, source,
+        body, blob_hash, parent_id, meta)               -- fact
+derivations(id, entry_id, kind, model, created_at, content, detail)   -- disposable
+jobs(id, entry_id, kind, status, attempts, last_error, created_at, updated_at)  -- working state, ADR 0011
 ```
 
 Points that matter more than the column list:
@@ -89,9 +77,12 @@ Points that matter more than the column list:
 - **Two timestamps.** Something imported today may have happened yesterday.
 - **Blobs are content-addressed.** The object key is derived from the file's hash, so a file is stored once and can be verified.
 - **Corrections and annotations are new entries** with `parent_id`. Nothing is edited.
+- **The client chooses the entry id** (a time-ordered UUID), so sending the same entry twice cannot create two.
+- **Every entry has an owner**, although there is one person for now. Adding ownership later to tables that cannot be updated would be awkward.
 - **Threads are sticky in the UI**, not in the data: a new entry defaults to the thread of the previous one until the user changes it. Threads have no UI in the first version.
-- **Derivations carry the model name.** When a better transcriber appears, generate a new derivation and show the newest; keep or drop the old one.
-- **Immutability is enforced in the database**, not only by convention: no UPDATE/DELETE privilege on fact tables for the application role, plus a trigger as a second guard. Object Lock on the bucket is the equivalent for files: the production bucket has the capability enabled with no retention yet (ADR 0013).
+- **Derivations carry the model name.** When a better transcriber appears, generate a new derivation and show the newest; keep or drop the old one. The searchable text is its own column; language and timed segments go in `detail`.
+- **Immutability is enforced in the database**, by two guards. The application's role may only insert and read facts. A trigger refuses UPDATE, DELETE and TRUNCATE on facts for every role, the owner included. Removing something for real means the owner disabling that trigger on purpose. Object Lock on the bucket is the equivalent for files: the production bucket has the capability enabled with no retention yet (ADR 0013).
+- **`kind`, `source` and job `kind` are free text**, checked only for being non-empty, so a new kind of entry does not need a migration. Job `status` is a fixed list.
 
 ### Staying easy to change
 
@@ -155,7 +146,7 @@ Terraform declares the Neon project and database, the B2 buckets and scoped appl
 What exists (created 2026-12-27 by `infra/`):
 
 - Backblaze B2: `om-terraform-state` (Terraform's state), `om-blobs-prod` (Object Lock capability on, no retention) and `om-blobs-dev`. Two application keys, one per blob bucket. The production key can list, read and write, and cannot delete.
-- Neon: project `om-log` in Frankfurt, Postgres 18, database `om`, roles `om_owner` and `om_app` (ADR 0016).
+- Neon: project `om-log` in Frankfurt, Postgres 18, database `om`, role `om_owner` (ADR 0016). The application's role, `om_app`, is created by the first migration and not by Terraform (ADR 0018).
 - No GitHub Actions secrets yet. Nothing in CI needs one so far: tests never use Backblaze or Neon, and CI does not plan or apply. Each secret is added together with the first job that needs it.
 
 Deleting for real stays possible on purpose. The application cannot delete: its database role and its storage key do not allow it. The owner can, with the administrator role and the master key. People will eventually have to be able to ask for their data to be removed, which is one reason the production bucket has no retention period.

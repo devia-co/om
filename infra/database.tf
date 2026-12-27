@@ -29,10 +29,9 @@ resource "neon_project" "om" {
   }
 }
 
-# The role the backend connects as. Migrations give it only what it needs:
-# it may add facts but not change or delete them (ADR 0004).
-resource "neon_role" "app" {
-  project_id = neon_project.om.id
-  branch_id  = neon_project.om.branch.id
-  name       = "om_app"
-}
+# The role the backend connects as, om_app, is deliberately not declared here.
+# A role created through Neon's API becomes a member of neon_superuser and may
+# write to every table whatever the grants say, which would defeat the rule
+# that the application cannot change facts. The first database migration
+# creates it in plain SQL instead, with no privileges beyond its grants
+# (ADR 0018).

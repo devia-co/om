@@ -1,5 +1,7 @@
 //! The om backend: an HTTP service in front of the log of facts.
 
+pub mod db;
+
 use std::future::Future;
 
 use axum::{Json, Router, routing::get};
