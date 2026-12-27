@@ -12,7 +12,7 @@ A personal, chronological, append-only log of facts (voice notes, annotated imag
 
 ## Running the checks locally
 
-Backend, and each tool under `tools/` in the same way (needs `cargo-llvm-cov`, for example `brew install cargo-llvm-cov`):
+Backend, and each tool under `tools/` in the same way (needs `cargo-llvm-cov`, for example `brew install cargo-llvm-cov`). The backend's database tests start a real Postgres in Docker, so Docker must be running:
 
 ```sh
 cd backend

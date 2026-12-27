@@ -25,3 +25,4 @@ One file per decision, numbered, never renumbered.
 | 0015 | No paid CI minutes; measure macOS usage | accepted |
 | 0016 | Neon project in Frankfurt, named om-log | accepted |
 | 0017 | CI validates Terraform but does not plan | accepted |
+| 0018 | The application's database role is created in SQL | accepted |
