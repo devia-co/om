@@ -1,0 +1,34 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Invalid configuration" : {
+      "localizations" : {
+        "pt-PT" : { "stringUnit" : { "state" : "translated", "value" : "Configuração inválida" } }
+      }
+    },
+    "No entries yet" : {
+      "localizations" : {
+        "pt-PT" : { "stringUnit" : { "state" : "translated", "value" : "Ainda não há entradas" } }
+      }
+    },
+    "Select an entry" : {
+      "localizations" : {
+        "pt-PT" : { "stringUnit" : { "state" : "translated", "value" : "Seleciona uma entrada" } }
+      }
+    },
+    "The server address given to the app is not valid." : {
+      "localizations" : {
+        "pt-PT" : { "stringUnit" : { "state" : "translated", "value" : "O endereço do servidor dado à app não é válido." } }
+      }
+    },
+    "Voice notes you record will appear here." : {
+      "localizations" : {
+        "pt-PT" : { "stringUnit" : { "state" : "translated", "value" : "As notas de voz que gravares aparecem aqui." } }
+      }
+    },
+    "om" : {
+      "shouldTranslate" : false
+    }
+  },
+  "version" : "1.0"
+}
