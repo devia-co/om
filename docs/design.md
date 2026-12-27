@@ -1,6 +1,6 @@
 # Design notes
 
-Status: starting point, written 2026-12-27 before any code. It records the reasoning behind the first decisions and the questions still open. When this document and an ADR disagree, the ADR wins.
+Status: starting point, written 2026-12-27 before any code, updated the same day with the owner's first decisions (ADRs 0009 to 0015). It records the reasoning behind the first decisions and the questions still open. When this document and an ADR disagree, the ADR wins.
 
 ## Why this exists
 
@@ -23,6 +23,42 @@ All three have the same shape: one or more files as the fact, plus derived text.
 
 Every entry appears in a chronological timeline.
 
+## First version of the Mac app
+
+One window, two columns: the timeline on the left, the selected entry on the right.
+
+- **Timeline.** Entries grouped by day, newest first. Each row shows the kind, the time, the duration and the first line of the transcript, or "transcribing" or "transcription failed".
+- **Detail.** Audio player, full transcript, detected language, the model that produced it, when it happened and when it was recorded.
+- **Recording.** A Record button in the toolbar. While recording: elapsed time, input level, Stop and Cancel.
+- **Sign-in.** A screen asking for the authenticator code, shown when the app has no valid session (ADR 0010).
+- **Exception states.** Empty timeline, server unreachable, microphone permission refused.
+
+Flows:
+
+1. **Record.** Record, Stop, upload; the entry appears at once as "transcribing" and the transcript replaces that without a reload.
+2. **Cancel.** Discards the recording before upload. Nothing has become a fact yet.
+3. **Failed upload.** The file is kept on disk and the app offers to try again. This is not an offline queue; it only avoids losing audio. The app generates the entry id, so retrying cannot create a duplicate.
+4. **Open the app.** Loads the most recent days and fetches older ones on scroll.
+5. **Read and listen.** Selecting an entry opens its detail.
+
+Not in the first version: threads in the UI (the column exists and stays empty), search, menu bar item, global shortcut, images, calendar, corrections and annotations, settings.
+
+### Order of work
+
+Each step is one pull request with green CI.
+
+1. Skeleton and CI: minimal Rust project, minimal Xcode project, an end-to-end test that opens the window, path-filtered workflows, coverage gates.
+2. Proof that end-to-end video works (ADR 0008), done on the empty window because it is the largest technical risk.
+3. Terraform base: state bucket, Neon project, B2 buckets and scoped keys, GitHub Actions secrets.
+4. Backend data: migrations, immutability by privileges and trigger, integration tests.
+5. Backend API and sign-in: create an entry with audio, list the timeline, serve audio, TOTP sign-in.
+6. Backend transcription: `Transcriber` trait, `whisper-rs`, background jobs, measurement on the real machine.
+7. Terraform compute and deploy: Hetzner machine, stable address, firewall, HTTPS, automatic deploy.
+8. App: sign-in, timeline and detail.
+9. App: recording, test mode with a fixture, upload and retry.
+10. Keyword search.
+11. Mutation testing on the backend; bring this document up to date.
+
 ## Data model sketch
 
 Not settled. This is the shape to start from, not a schema to implement verbatim.
@@ -44,6 +80,8 @@ entries(
 blobs(hash, mime, bytes, duration)
 
 derivations(id, entry_id, kind, model, created_at, content)
+
+jobs(id, entry_id, kind, status, attempts, last_error, ...)   -- mutable working state, ADR 0011
 ```
 
 Points that matter more than the column list:
@@ -51,9 +89,9 @@ Points that matter more than the column list:
 - **Two timestamps.** Something imported today may have happened yesterday.
 - **Blobs are content-addressed.** The object key is derived from the file's hash, so a file is stored once and can be verified.
 - **Corrections and annotations are new entries** with `parent_id`. Nothing is edited.
-- **Threads are sticky in the UI**, not in the data: a new entry defaults to the thread of the previous one until the user changes it.
+- **Threads are sticky in the UI**, not in the data: a new entry defaults to the thread of the previous one until the user changes it. Threads have no UI in the first version.
 - **Derivations carry the model name.** When a better transcriber appears, generate a new derivation and show the newest; keep or drop the old one.
-- **Immutability is enforced in the database**, not only by convention: no UPDATE/DELETE privilege on fact tables for the application role, plus a trigger as a second guard. Object Lock on the bucket is the equivalent for files and should be evaluated.
+- **Immutability is enforced in the database**, not only by convention: no UPDATE/DELETE privilege on fact tables for the application role, plus a trigger as a second guard. Object Lock on the bucket is the equivalent for files: the production bucket has the capability enabled with no retention yet (ADR 0013).
 
 ### Staying easy to change
 
@@ -63,13 +101,15 @@ The bucket of original files plus the minimal entry rows are the source of truth
 
 Start with `whisper-rs` (Rust bindings to whisper.cpp, an open speech-recognition model that runs locally) behind a `Transcriber` trait. It is a placeholder; an AI API is expected to replace it.
 
+- It runs as a **background job** (ADR 0011), on the cheapest Hetzner machine to begin with (ADR 0014). Which model fits and how long it takes is to be measured there.
+- The app records **FLAC mono** (ADR 0012); the backend decodes it for the transcriber.
 - Notes are in **Portuguese and English**, sometimes one, sometimes the other. Use a multilingual model and store the detected language with the transcript.
 - Keep **segment timestamps** so a search hit can open the audio at the right second.
 - Mixed languages inside one recording are a known weak spot.
 
 ## Search
 
-First version: Postgres full-text search over typed text and the latest transcript, with a language-neutral, accent-insensitive configuration so both languages work in one index.
+First version, built right after the first version of the app: Postgres full-text search over typed text and the latest transcript, with a language-neutral, accent-insensitive configuration so both languages work in one index.
 
 Later, when needed:
 
@@ -97,8 +137,8 @@ The risk is a timeline that becomes unusable after a few weeks. Ideas to start f
 - **Mac app logic:** 100% on models, state and networking.
 - **Mac app end to end:** XCUITest, Apple's own UI testing tool. Appium's macOS driver is a layer on top of it, so using it directly means fewer moving parts.
   - The CI runner cannot grant microphone permission. In test mode the app reads audio from a fixture.
-  - macOS runners may not run Docker. Plan for the backend to run there as a native binary against a per-PR Neon branch.
-  - macOS minutes on private repositories are billed at a multiple of Linux minutes. Keep these jobs path-filtered.
+  - macOS runners may not run Docker. Plan for the backend to run there as a native binary against a per-PR Neon branch, with an S3-compatible store that runs natively. Tests never write to Backblaze (ADR 0013).
+  - macOS minutes on private repositories are billed at a multiple of Linux minutes, the organisation is on the free plan and no extra minutes are bought (ADR 0015). Keep these jobs path-filtered and report how long each one takes.
   - **Every run records video**, pass or fail, and CI attaches it to the PR. Two ways to get it, to be verified in this order: the recording Xcode stores in the test result bundle (known to work for iOS UI tests; unverified for macOS apps), or a screen recording of the runner started by the workflow (needs screen-recording permission on the runner; unverified). Use a short artifact retention, around 14 days, to stay within storage limits.
 
 ## Infrastructure
@@ -107,6 +147,8 @@ Terraform declares the Neon project and database, the B2 buckets and scoped appl
 
 - The Neon provider is `neondatabase/neon`, official and in beta: pin the exact version and review the changelog before upgrading.
 - Terraform state contains secrets. Store it in a private B2 bucket through the S3 backend. That bucket has to exist before the first apply.
+- `terraform apply` runs from the owner's Mac; CI validates and plans only. The backend deploys on every merge to `main` (ADR 0014).
+- The server is public at `https://om.devia.co` with automatic certificates, and every request is authenticated (ADR 0010). It keeps a stable address when the machine is replaced.
 - The backend is stateless: data is in Neon, files are in B2. Moving compute to another provider means rewriting only the compute part of the Terraform.
 - Neon branches are useful for rehearsing migrations and for per-PR databases in end-to-end tests.
 
@@ -118,7 +160,6 @@ As of 2026-12-27 the owner's Mac has macOS 26.7.5, Xcode 27.3 (macOS 27.3 SDK, S
 
 | Left out | Why |
 |---|---|
-| Authentication | Single user; add when there is a second device or user |
 | Offline capture | Avoids designing reconciliation now; the app requires a connection |
 | End-to-end encryption | Decided against for now; it pushes search and processing to the device |
 | Collectors (WhatsApp, Signal, Slack, email) | Later; work tools need employer authorisation |
@@ -131,9 +172,10 @@ As of 2026-12-27 the owner's Mac has macOS 26.7.5, Xcode 27.3 (macOS 27.3 SDK, S
 
 ## Open questions
 
-1. Scope of the first version of the Mac app: exactly which screens and flows.
-2. Final project name.
-3. Which transcription API replaces the placeholder, and when.
-4. Whether to run transcription synchronously on upload or as a background job with status.
-5. Whether to enable Object Lock on the blob bucket from the start.
-6. GitHub Actions macOS minutes available to the organisation's plan.
+1. Which transcription API replaces the placeholder, and when.
+2. Which Whisper model fits the cheapest machine, and how long a typical note takes there.
+3. How long an end-to-end run really takes on a macOS runner, and so how many fit in a month (ADR 0015).
+4. Session mechanism and authenticator enrolment for sign-in (ADR 0010).
+5. Sample rate and bit depth of recordings (ADR 0012).
+
+Answered on 2026-12-27: scope of the first version (above), project name (ADR 0009), background transcription (ADR 0011), Object Lock (ADR 0013).

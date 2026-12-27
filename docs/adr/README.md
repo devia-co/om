@@ -2,7 +2,7 @@
 
 One file per decision, numbered, never renumbered.
 
-- **Status** is one of: `proposed`, `accepted`, `superseded by NNNN`.
+- **Status** is one of: `proposed`, `accepted`, `superseded by NNNN`. When only part of a decision is replaced, the status says which part.
 - A decision is not rewritten after it is accepted. To change it, write a new ADR and mark the old one `superseded by NNNN`.
 - Keep each ADR short: context, decision, consequences.
 
@@ -13,6 +13,13 @@ One file per decision, numbered, never renumbered.
 | 0003 | Database access and migrations | accepted |
 | 0004 | Facts and derivations | accepted |
 | 0005 | Testing and CI | accepted |
-| 0006 | No authentication, offline mode or end-to-end encryption yet | accepted |
+| 0006 | No authentication, offline mode or end-to-end encryption yet | accepted; authentication part superseded by 0010 |
 | 0007 | One repository | accepted |
 | 0008 | End-to-end tests always record video | accepted |
+| 0009 | Project name: om | accepted |
+| 0010 | Authentication with an authenticator app, public HTTPS endpoint | accepted |
+| 0011 | Transcription runs as a background job | accepted |
+| 0012 | Voice notes are recorded as FLAC mono | accepted |
+| 0013 | Object Lock on the production bucket only; tests never touch Backblaze | accepted |
+| 0014 | Apply from the owner's Mac, deploy on merge, cheapest machine | accepted |
+| 0015 | No paid CI minutes; measure macOS usage | accepted |
