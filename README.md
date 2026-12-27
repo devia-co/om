@@ -35,3 +35,16 @@ Mac app end to end. This opens the app on screen for a few seconds and records t
 cd apps/macos
 xcodebuild test -project Om.xcodeproj -scheme Om -destination "platform=macOS,arch=arm64"
 ```
+
+## Infrastructure
+
+Terraform, in `infra/`. Everything is applied from the owner's Mac with credentials from the Keychain; `infra/tf` is `terraform` with those credentials loaded.
+
+```sh
+cd infra
+./tf init        # once per checkout
+./tf plan        # shows what would change; changes nothing
+./tf apply       # asks before changing anything
+```
+
+`infra/bootstrap/` was applied once to create the bucket that holds Terraform's state. It does not need running again.

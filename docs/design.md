@@ -152,6 +152,16 @@ Terraform declares the Neon project and database, the B2 buckets and scoped appl
 - The backend is stateless: data is in Neon, files are in B2. Moving compute to another provider means rewriting only the compute part of the Terraform.
 - Neon branches are useful for rehearsing migrations and for per-PR databases in end-to-end tests.
 
+What exists (created 2026-12-27 by `infra/`):
+
+- Backblaze B2: `om-terraform-state` (Terraform's state), `om-blobs-prod` (Object Lock capability on, no retention) and `om-blobs-dev`. Two application keys, one per blob bucket. The production key can list, read and write, and cannot delete.
+- Neon: project `om-log` in Frankfurt, Postgres 18, database `om`, roles `om_owner` and `om_app` (ADR 0016).
+- No GitHub Actions secrets yet. Nothing in CI needs one so far: tests never use Backblaze or Neon, and CI does not plan or apply. Each secret is added together with the first job that needs it.
+
+Deleting for real stays possible on purpose. The application cannot delete: its database role and its storage key do not allow it. The owner can, with the administrator role and the master key. People will eventually have to be able to ask for their data to be removed, which is one reason the production bucket has no retention period.
+
+Not done, and it differs from ADR 0014: CI does not produce a plan. A plan has to read the state, which contains the production storage key, and has to call Neon, which has no read-only keys. Giving CI those would contradict the same ADR's rule that CI holds nothing able to change infrastructure. For now the plan is read on the owner's Mac before each apply. To be decided by the owner.
+
 ## Local toolchain
 
 As of 2026-12-27 the owner's Mac has macOS 26.7.5, Xcode 27.3 (macOS 27.3 SDK, Swift 6.4), Rust 1.101 via Homebrew's `rustup`, Terraform 1.17, `sqlx-cli` 0.9 and Docker Desktop. The app must set its deployment target to macOS 26 so it runs on that machine. Pin the same Xcode major version in CI.

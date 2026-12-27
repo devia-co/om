@@ -23,3 +23,4 @@ One file per decision, numbered, never renumbered.
 | 0013 | Object Lock on the production bucket only; tests never touch Backblaze | accepted |
 | 0014 | Apply from the owner's Mac, deploy on merge, cheapest machine | accepted |
 | 0015 | No paid CI minutes; measure macOS usage | accepted |
+| 0016 | Neon project in Frankfurt, named om-log | accepted |
