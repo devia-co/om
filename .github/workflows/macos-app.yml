@@ -24,13 +24,15 @@ jobs:
     env:
       # Same Xcode as the owner's Mac.
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
-      DERIVED_DATA: ${{ runner.temp }}/DerivedData
-      RESULT_BUNDLE: ${{ runner.temp }}/end-to-end.xcresult
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Start timing
         run: |
-          echo "JOB_START=$(date +%s)" >>"$GITHUB_ENV"
+          {
+            echo "JOB_START=$(date +%s)"
+            echo "DERIVED_DATA=$RUNNER_TEMP/DerivedData"
+            echo "RESULT_BUNDLE=$RUNNER_TEMP/end-to-end.xcresult"
+          } >>"$GITHUB_ENV"
           {
             echo "### Time spent on the macOS runner"
             echo "| Step | Time |"
