@@ -28,7 +28,7 @@ swift test --enable-code-coverage
 python3 ../scripts/check-coverage.py "$(swift test --show-codecov-path)"
 ```
 
-Mac app end to end (opens the app on screen for a few seconds):
+Mac app end to end. This opens the app on screen for a few seconds and records the **whole screen** into the result bundle, so close anything private first and do not share a local result bundle:
 
 ```sh
 cd apps/macos

@@ -1,0 +1,27 @@
+{
+  "configurations" : [
+    {
+      "id" : "6B0B1F0E-5C1D-4E0A-9C55-0A1B2C3D4E5F",
+      "name" : "End to end",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "preferredScreenCaptureFormat" : "screenRecording",
+    "uiTestingScreenshotsLifetime" : "keepAlways",
+    "userAttachmentLifetime" : "keepAlways"
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:Om.xcodeproj",
+        "identifier" : "0A0000000000000000000011",
+        "name" : "OmUITests"
+      }
+    }
+  ],
+  "version" : 1
+}
