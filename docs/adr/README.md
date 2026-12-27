@@ -15,3 +15,4 @@ One file per decision, numbered, never renumbered.
 | 0005 | Testing and CI | accepted |
 | 0006 | No authentication, offline mode or end-to-end encryption yet | accepted |
 | 0007 | One repository | accepted |
+| 0008 | End-to-end tests always record video | accepted |

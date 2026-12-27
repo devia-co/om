@@ -16,7 +16,7 @@ Read `docs/design.md` before planning anything non-trivial. Decisions live in `d
 
 | Part | Choice |
 |---|---|
-| Desktop app (first) | Swift + SwiftUI, standard macOS look |
+| Desktop app (first) | Swift + SwiftUI, standard macOS look. Built with Xcode 27 (macOS 27 SDK); deployment target macOS 26, because the owner's Mac runs 26.7 |
 | Mobile (later) | Android, Kotlin |
 | Backend | Rust |
 | Database | Postgres on Neon, accessed with `sqlx`, migrations with `sqlx migrate` (plain SQL files) |
@@ -44,10 +44,11 @@ One repository on purpose: an API change and its client change ship in one PR an
 5. **Tests ship with the code.** Target is 100% coverage on the backend and on app logic (models, state, networking). SwiftUI views are covered by end-to-end tests, not by coverage numbers. A test that executes lines without asserting behaviour does not count.
 6. **Backend integration tests use testcontainers** (Postgres, an S3-compatible store). No mocks for the database.
 7. **Any PR touching `apps/macos/` must run the app's end-to-end tests** (XCUITest) in CI. In test mode the app takes audio from a fixture file, never the microphone.
-8. **CI filters by path** so backend-only PRs do not spend macOS minutes.
-9. **Record decisions as ADRs.** A new decision that replaces an old one marks the old ADR as superseded and links to it. Do not edit the substance of an accepted ADR.
-10. **No architectural doctrine yet.** Keep it simple and conventional for each language; José will give direction later.
-11. **Do not copy code or concrete values from other codebases** into this one. Borrowing ideas and structure is fine.
+8. **End-to-end runs always record video**, on success as well as on failure, and CI attaches it to the PR (uploaded as an artifact, linked from a PR comment). José does not read the code; the video is how he reviews what was built. See ADR 0008.
+9. **CI filters by path** so backend-only PRs do not spend macOS minutes.
+10. **Record decisions as ADRs.** A new decision that replaces an old one marks the old ADR as superseded and links to it. Do not edit the substance of an accepted ADR.
+11. **No architectural doctrine yet.** Keep it simple and conventional for each language; José will give direction later.
+12. **Do not copy code or concrete values from other codebases** into this one. Borrowing ideas and structure is fine.
 
 ## Out of scope for now
 

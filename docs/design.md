@@ -99,6 +99,7 @@ The risk is a timeline that becomes unusable after a few weeks. Ideas to start f
   - The CI runner cannot grant microphone permission. In test mode the app reads audio from a fixture.
   - macOS runners may not run Docker. Plan for the backend to run there as a native binary against a per-PR Neon branch.
   - macOS minutes on private repositories are billed at a multiple of Linux minutes. Keep these jobs path-filtered.
+  - **Every run records video**, pass or fail, and CI attaches it to the PR. Two ways to get it, to be verified in this order: the recording Xcode stores in the test result bundle (known to work for iOS UI tests; unverified for macOS apps), or a screen recording of the runner started by the workflow (needs screen-recording permission on the runner; unverified). Use a short artifact retention, around 14 days, to stay within storage limits.
 
 ## Infrastructure
 
@@ -108,6 +109,10 @@ Terraform declares the Neon project and database, the B2 buckets and scoped appl
 - Terraform state contains secrets. Store it in a private B2 bucket through the S3 backend. That bucket has to exist before the first apply.
 - The backend is stateless: data is in Neon, files are in B2. Moving compute to another provider means rewriting only the compute part of the Terraform.
 - Neon branches are useful for rehearsing migrations and for per-PR databases in end-to-end tests.
+
+## Local toolchain
+
+As of 2026-12-27 the owner's Mac has macOS 26.7.5, Xcode 27.3 (macOS 27.3 SDK, Swift 6.4), Rust 1.101 via Homebrew's `rustup`, Terraform 1.17, `sqlx-cli` 0.9 and Docker Desktop. The app must set its deployment target to macOS 26 so it runs on that machine. Pin the same Xcode major version in CI.
 
 ## Deliberately left out
 
