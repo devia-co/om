@@ -27,3 +27,4 @@ One file per decision, numbered, never renumbered.
 | 0017 | CI validates Terraform but does not plan | accepted |
 | 0018 | The application's database role is created in SQL | accepted |
 | 0019 | Sign-in: enrolment by command, 30-day sessions, lockout | accepted |
+| 0020 | Files are uploaded by hash, then referenced by entries | accepted |

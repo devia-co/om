@@ -1,7 +1,9 @@
 //! The om backend program.
 //!
-//! - `om-backend` serves requests. Needs `OM_LISTEN` and `OM_DATABASE_URL`
-//!   (connecting as the application role, `om_app`).
+//! - `om-backend` serves requests. Needs `OM_LISTEN`, `OM_DATABASE_URL`
+//!   (connecting as the application role, `om_app`) and the file store:
+//!   `OM_BLOB_ENDPOINT`, `OM_BLOB_REGION`, `OM_BLOB_BUCKET`, `OM_BLOB_KEY_ID`
+//!   and `OM_BLOB_KEY`.
 //! - `om-backend migrate` brings the database schema up to date.
 //! - `om-backend enrol` creates the secret for the owner's authenticator app
 //!   and shows it once.
@@ -9,9 +11,13 @@
 //! `migrate` and `enrol` need `OM_DATABASE_URL` connecting as the database
 //! owner; the application role is not allowed to do either.
 
-use std::error::Error;
+use std::{error::Error, sync::Arc};
 
-use om_backend::{auth, db};
+use om_backend::{
+    auth,
+    blobs::{S3BlobStore, S3Settings},
+    db,
+};
 use tokio::{
     net::TcpListener,
     signal::unix::{SignalKind, signal},
@@ -40,10 +46,26 @@ async fn database() -> Result<sqlx::PgPool, Box<dyn Error>> {
     Ok(db::connect(&url).await?)
 }
 
+/// The file store, from its five settings.
+fn blob_store() -> Result<S3BlobStore, Box<dyn Error>> {
+    let settings = S3Settings {
+        endpoint: setting(
+            "OM_BLOB_ENDPOINT",
+            "the address of the S3-compatible file store",
+        )?,
+        region: setting("OM_BLOB_REGION", "the file store's region")?,
+        bucket: setting("OM_BLOB_BUCKET", "the name of the bucket for files")?,
+        key_id: setting("OM_BLOB_KEY_ID", "the id of the file store's access key")?,
+        key: setting("OM_BLOB_KEY", "the file store's access key")?,
+    };
+    Ok(S3BlobStore::new(settings)?)
+}
+
 async fn serve() -> Result<(), Box<dyn Error>> {
     // The address to listen on, for example `127.0.0.1:8080`. Required, so the
     // program never opens a port nobody asked for.
     let address = setting("OM_LISTEN", "the address to listen on")?;
+    let blobs = blob_store()?;
     let db = database().await?;
     let listener = TcpListener::bind(&address).await?;
     // Printed so whoever started the process (a person, the deploy, a test)
@@ -54,7 +76,7 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
 
-    om_backend::serve(listener, db, async move {
+    om_backend::serve(listener, db, Arc::new(blobs), async move {
         tokio::select! {
             _ = terminate.recv() => {}
             _ = interrupt.recv() => {}

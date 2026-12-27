@@ -96,6 +96,21 @@ Decided in ADR 0010 and ADR 0019. In short:
 - A session ends after 30 days without use, or on `DELETE /session`.
 - Three wrong codes lock sign-in for an hour; each wrong code after that doubles the lock, up to a day.
 
+### The API
+
+Every request except `GET /health` and `POST /session` needs a session. Decided in ADR 0019 and ADR 0020; the table at the top of `backend/src/lib.rs` is kept in step with the code.
+
+| Request | Does |
+|---|---|
+| `GET /health` | says the service is up |
+| `POST /session`, `GET /session`, `DELETE /session` | sign in with a code, check a session, sign out |
+| `PUT /blobs/{sha256}` | stores a recording; refused if the contents do not match the hash or are not FLAC |
+| `GET /blobs/{sha256}` | returns a recording that one of the owner's entries uses |
+| `POST /entries` | creates a voice entry for a stored recording and queues its transcription |
+| `GET /entries` | the timeline, newest first, in pages, each entry with its file, newest transcript and transcription state |
+
+The app records, uploads the file, then creates the entry. Both requests can be repeated safely after a failure.
+
 ### Staying easy to change
 
 The bucket of original files plus the minimal entry rows are the source of truth. Everything else can be rebuilt. That makes a model change a reprocessing job rather than a fragile data migration. Prefer expand-then-contract migrations: add the new shape, backfill, switch reads, remove the old shape later.

@@ -30,6 +30,7 @@ fn stderr(output: &Output) -> String {
 /// owner, with a password then set for the application role.
 struct Prepared {
     server: Server,
+    storage: Storage,
 }
 
 impl Prepared {
@@ -43,12 +44,38 @@ impl Prepared {
         )
         .await
         .unwrap();
-        Prepared { server }
+        let storage = Storage::start().await;
+        Prepared { server, storage }
     }
 
     fn app_url(&self) -> String {
         self.server.url_as("om_app", "app")
     }
+
+    /// The server program, set up to use this database and file store but
+    /// not yet started.
+    fn server_command(&self) -> Command {
+        let mut command = server_command();
+        command
+            .env("OM_DATABASE_URL", self.app_url())
+            .env("OM_BLOB_ENDPOINT", &self.storage.endpoint);
+        command
+    }
+}
+
+/// The server program with every setting except the addresses of the
+/// database and of the file store.
+fn server_command() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_om-backend"));
+    command
+        .env("OM_LISTEN", "127.0.0.1:0")
+        .env("OM_BLOB_ENDPOINT", "http://127.0.0.1:9")
+        .env("OM_BLOB_REGION", Storage::REGION)
+        .env("OM_BLOB_BUCKET", Storage::BUCKET)
+        .env("OM_BLOB_KEY_ID", Storage::KEY_ID)
+        .env("OM_BLOB_KEY", Storage::KEY)
+        .env_remove("OM_DATABASE_URL");
+    command
 }
 
 struct Program {
@@ -59,10 +86,9 @@ struct Program {
 impl Program {
     /// Starts the server on any free port and waits until it says where it
     /// listens.
-    fn start(database_url: &str) -> Program {
-        let mut process = Command::new(env!("CARGO_BIN_EXE_om-backend"))
-            .env("OM_LISTEN", "127.0.0.1:0")
-            .env("OM_DATABASE_URL", database_url)
+    fn start(prepared: &Prepared) -> Program {
+        let mut process = prepared
+            .server_command()
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
@@ -80,18 +106,24 @@ impl Program {
         Program { process, address }
     }
 
-    /// Sends one HTTP request and returns the whole reply as text.
-    fn request(&self, method: &str, path: &str, headers: &str, body: &str) -> String {
+    /// Sends one HTTP request and returns the whole reply, as bytes.
+    fn request_bytes(&self, method: &str, path: &str, headers: &str, body: &[u8]) -> Vec<u8> {
         let mut stream = TcpStream::connect(&self.address).unwrap();
         write!(
             stream,
-            "{method} {path} HTTP/1.1\r\nHost: om\r\nConnection: close\r\n{headers}Content-Length: {}\r\n\r\n{body}",
+            "{method} {path} HTTP/1.1\r\nHost: om\r\nConnection: close\r\n{headers}Content-Length: {}\r\n\r\n",
             body.len()
         )
         .unwrap();
-        let mut response = String::new();
-        stream.read_to_string(&mut response).unwrap();
+        stream.write_all(body).unwrap();
+        let mut response = Vec::new();
+        stream.read_to_end(&mut response).unwrap();
         response
+    }
+
+    /// Sends one HTTP request and returns the whole reply as text.
+    fn request(&self, method: &str, path: &str, headers: &str, body: &str) -> String {
+        String::from_utf8(self.request_bytes(method, path, headers, body.as_bytes())).unwrap()
     }
 
     /// Sends a Unix signal, as `docker stop` or Ctrl-C would, and waits for exit.
@@ -121,7 +153,7 @@ async fn the_owner_enrols_signs_in_and_the_server_stops_cleanly_on_terminate() {
         .expect("the address is printed");
     let phone = Totp::from_url(address).unwrap();
 
-    let server = Program::start(&prepared.app_url());
+    let server = Program::start(&prepared);
     let health = server.request("GET", "/health", "", "");
     assert!(health.starts_with("HTTP/1.1 200"), "{health}");
     assert!(health.ends_with(r#"{"status":"ok"}"#), "{health}");
@@ -152,13 +184,54 @@ async fn the_owner_enrols_signs_in_and_the_server_stops_cleanly_on_terminate() {
     let without = server.request("GET", "/session", "", "");
     assert!(without.starts_with("HTTP/1.1 401"), "{without}");
 
+    // A recording goes up, becomes an entry, shows in the timeline and
+    // comes back down unchanged.
+    let authorization = format!("Authorization: Bearer {token}\r\n");
+    let hash = "cceba6ffb6bcdc54a2b8061ecb7961b6b4a59fdd2f3c8636d8ec30c343d6a7a8";
+    let uploaded = server.request_bytes(
+        "PUT",
+        &format!("/blobs/{hash}"),
+        &format!("{authorization}Content-Type: audio/flac\r\n"),
+        ONE_SECOND,
+    );
+    assert!(
+        uploaded.starts_with(b"HTTP/1.1 201"),
+        "{}",
+        String::from_utf8_lossy(&uploaded)
+    );
+    let created = server.request(
+        "POST",
+        "/entries",
+        &format!("{authorization}Content-Type: application/json\r\n"),
+        &format!(
+            r#"{{"id":"019b0000-0000-7000-8000-000000000001","kind":"voice","occurred_at":"2026-12-27T10:00:00Z","blob_hash":"{hash}"}}"#
+        ),
+    );
+    assert!(created.starts_with("HTTP/1.1 201"), "{created}");
+    let timeline = server.request("GET", "/entries", &authorization, "");
+    assert!(timeline.starts_with("HTTP/1.1 200"), "{timeline}");
+    assert!(
+        timeline.contains(r#""id":"019b0000-0000-7000-8000-000000000001""#),
+        "{timeline}"
+    );
+    assert!(
+        timeline.contains(r#""transcription":"waiting""#),
+        "{timeline}"
+    );
+    let audio = server.request_bytes("GET", &format!("/blobs/{hash}"), &authorization, b"");
+    assert!(audio.starts_with(b"HTTP/1.1 200"));
+    assert!(
+        audio.ends_with(ONE_SECOND),
+        "the audio comes back byte for byte"
+    );
+
     assert!(server.stop_with("-TERM").success());
 }
 
 #[tokio::test]
 async fn exits_cleanly_on_interrupt() {
     let prepared = Prepared::start().await;
-    let server = Program::start(&prepared.app_url());
+    let server = Program::start(&prepared);
 
     assert!(server.stop_with("-INT").success());
 }
@@ -203,9 +276,9 @@ async fn the_application_role_can_neither_enrol_nor_migrate() {
 async fn fails_when_the_address_is_not_valid() {
     let prepared = Prepared::start().await;
 
-    let output = Command::new(env!("CARGO_BIN_EXE_om-backend"))
+    let output = prepared
+        .server_command()
         .env("OM_LISTEN", "not an address")
-        .env("OM_DATABASE_URL", prepared.app_url())
         .output()
         .unwrap();
 
@@ -214,24 +287,48 @@ async fn fails_when_the_address_is_not_valid() {
 
 #[test]
 fn fails_when_no_address_is_given() {
-    let output = Command::new(env!("CARGO_BIN_EXE_om-backend"))
-        .env_remove("OM_LISTEN")
-        .output()
-        .unwrap();
+    let output = server_command().env_remove("OM_LISTEN").output().unwrap();
 
     assert!(!output.status.success());
     assert!(stderr(&output).contains("OM_LISTEN"), "{}", stderr(&output));
 }
 
 #[test]
+fn fails_when_a_file_store_setting_is_missing() {
+    for name in [
+        "OM_BLOB_ENDPOINT",
+        "OM_BLOB_REGION",
+        "OM_BLOB_BUCKET",
+        "OM_BLOB_KEY_ID",
+        "OM_BLOB_KEY",
+    ] {
+        let output = server_command().env_remove(name).output().unwrap();
+
+        assert!(!output.status.success(), "{name}");
+        assert!(
+            stderr(&output).contains(&format!("set {name} to")),
+            "{name}: {}",
+            stderr(&output)
+        );
+    }
+}
+
+#[test]
+fn fails_when_the_file_store_address_makes_no_sense() {
+    let output = server_command()
+        .env("OM_BLOB_ENDPOINT", "not an address")
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty(), "it never claims to be listening");
+}
+
+#[test]
 fn fails_when_no_database_is_given() {
-    for command in [None, Some("migrate"), Some("enrol")] {
-        let output = Command::new(env!("CARGO_BIN_EXE_om-backend"))
-            .args(command)
-            .env("OM_LISTEN", "127.0.0.1:0")
-            .env_remove("OM_DATABASE_URL")
-            .output()
-            .unwrap();
+    let commands: [&[&str]; 3] = [&[], &["migrate"], &["enrol"]];
+    for command in commands {
+        let output = server_command().args(command).output().unwrap();
 
         assert!(!output.status.success(), "{command:?}");
         assert!(
@@ -244,8 +341,7 @@ fn fails_when_no_database_is_given() {
 
 #[test]
 fn fails_when_the_database_cannot_be_reached() {
-    let output = Command::new(env!("CARGO_BIN_EXE_om-backend"))
-        .env("OM_LISTEN", "127.0.0.1:0")
+    let output = server_command()
         .env(
             "OM_DATABASE_URL",
             "postgres://nobody:secret-word@127.0.0.1:9/none",

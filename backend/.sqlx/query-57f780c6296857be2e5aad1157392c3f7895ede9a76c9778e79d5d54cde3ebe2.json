@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO blobs (hash, mime, bytes, duration_ms) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (hash) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "57f780c6296857be2e5aad1157392c3f7895ede9a76c9778e79d5d54cde3ebe2"
+}

@@ -27,7 +27,9 @@ The compiler checks the backend's SQL queries against records kept in `backend/.
 backend/scripts/prepare-queries.sh
 ```
 
-The backend program has three commands, described at the top of `backend/src/main.rs`: no argument serves requests, `migrate` updates the database schema, `enrol` sets up the authenticator app.
+The backend program has three commands, described at the top of `backend/src/main.rs` together with the settings each needs: no argument serves requests, `migrate` updates the database schema, `enrol` sets up the authenticator app.
+
+The backend's tests also start a local S3-compatible server in Docker for files. They never use Backblaze.
 
 Mac app logic:
 

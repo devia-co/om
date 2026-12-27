@@ -1,0 +1,354 @@
+//! Entries and the files they refer to, as stored in the database.
+
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+/// The only kind of entry the first version accepts.
+const VOICE: &str = "voice";
+/// The job that turns a voice entry into text (ADR 0011).
+const TRANSCRIBE: &str = "transcribe";
+
+/// Whether a file with this hash has been stored.
+pub async fn blob_is_known(db: &PgPool, hash: &str) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM blobs WHERE hash = $1) AS "known!""#,
+        hash
+    )
+    .fetch_one(db)
+    .await
+}
+
+/// Records that a file has been stored. Harmless if it was recorded before.
+pub async fn record_blob(
+    db: &PgPool,
+    hash: &str,
+    mime: &str,
+    bytes: i64,
+    duration_ms: Option<i64>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO blobs (hash, mime, bytes, duration_ms) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (hash) DO NOTHING",
+        hash,
+        mime,
+        bytes,
+        duration_ms
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// The media type of a stored file, if `owner_id` has an entry that uses it.
+/// A file nobody of theirs refers to is none of their business.
+pub async fn blob_mime_for(
+    db: &PgPool,
+    owner_id: Uuid,
+    hash: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT mime FROM blobs
+         WHERE hash = $1
+           AND EXISTS (SELECT 1 FROM entries WHERE blob_hash = blobs.hash AND owner_id = $2)",
+        hash,
+        owner_id
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// What a client sends to create an entry.
+#[derive(Debug, Deserialize)]
+pub struct NewEntry {
+    /// Chosen by the client, so that sending the same entry twice cannot
+    /// create two.
+    pub id: Uuid,
+    pub kind: String,
+    /// When it happened, which may be well before it reaches the server.
+    #[serde(with = "time::serde::rfc3339")]
+    pub occurred_at: OffsetDateTime,
+    /// The file it refers to, stored beforehand.
+    pub blob_hash: String,
+}
+
+/// An entry as shown in the timeline.
+#[derive(Debug, Serialize)]
+pub struct Entry {
+    pub id: Uuid,
+    pub kind: String,
+    #[serde(with = "time::serde::rfc3339")]
+    pub occurred_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub recorded_at: OffsetDateTime,
+    pub blob: Option<Blob>,
+    /// The newest transcript, once there is one.
+    pub transcript: Option<Transcript>,
+    /// Where the transcription job stands: `waiting`, `running`, `done` or
+    /// `failed`. Absent for entries that are not transcribed.
+    pub transcription: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Blob {
+    pub hash: String,
+    pub mime: String,
+    pub bytes: i64,
+    pub duration_ms: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Transcript {
+    pub text: String,
+    /// Which model produced it.
+    pub model: String,
+    /// Language, timed segments and whatever else the model reported.
+    pub detail: serde_json::Value,
+}
+
+/// A place in the timeline: everything older than this entry comes after it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Cursor {
+    pub occurred_at: OffsetDateTime,
+    pub id: Uuid,
+}
+
+impl Cursor {
+    /// The cursor as the opaque text handed to clients.
+    pub fn to_text(self) -> String {
+        format!("{}.{}", self.occurred_at.unix_timestamp_nanos(), self.id)
+    }
+
+    /// Reads back a cursor made by `to_text`.
+    pub fn from_text(text: &str) -> Option<Cursor> {
+        let (nanoseconds, id) = text.split_once('.')?;
+        Some(Cursor {
+            occurred_at: OffsetDateTime::from_unix_timestamp_nanos(nanoseconds.parse().ok()?)
+                .ok()?,
+            id: Uuid::parse_str(id).ok()?,
+        })
+    }
+}
+
+/// Entries of `owner_id`, newest first, with their file, newest transcript
+/// and transcription state.
+///
+/// With `only`, just that entry. With `before`, only entries older than the
+/// cursor. At most `limit` of them.
+async fn fetch(
+    db: &PgPool,
+    owner_id: Uuid,
+    only: Option<Uuid>,
+    before: Option<Cursor>,
+    limit: i64,
+) -> Result<Vec<Entry>, sqlx::Error> {
+    let before_time = before.map(|cursor| cursor.occurred_at);
+    let before_id = before.map(|cursor| cursor.id);
+    let rows = sqlx::query!(
+        r#"SELECT e.id, e.kind, e.occurred_at, e.recorded_at,
+                  b.hash AS "blob_hash?", b.mime AS "blob_mime?", b.bytes AS "blob_bytes?",
+                  b.duration_ms AS "blob_duration_ms?",
+                  t.content AS "transcript_text?", t.model AS "transcript_model?",
+                  t.detail AS "transcript_detail?",
+                  j.status AS "transcription?"
+           FROM entries e
+           LEFT JOIN blobs b ON b.hash = e.blob_hash
+           LEFT JOIN LATERAL (
+               SELECT content, model, detail FROM derivations
+               WHERE entry_id = e.id AND kind = 'transcript'
+               ORDER BY created_at DESC, id DESC LIMIT 1
+           ) t ON true
+           LEFT JOIN LATERAL (
+               SELECT status FROM jobs
+               WHERE entry_id = e.id AND kind = 'transcribe'
+               ORDER BY created_at DESC, id DESC LIMIT 1
+           ) j ON true
+           WHERE e.owner_id = $1
+             AND ($2::uuid IS NULL OR e.id = $2)
+             AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))
+           ORDER BY e.occurred_at DESC, e.id DESC
+           LIMIT $5"#,
+        owner_id,
+        only,
+        before_time,
+        before_id,
+        limit
+    )
+    .fetch_all(db)
+    .await?;
+
+    let mut entries = Vec::with_capacity(rows.len());
+    for row in rows {
+        let blob = match (row.blob_hash, row.blob_mime, row.blob_bytes) {
+            (Some(hash), Some(mime), Some(bytes)) => Some(Blob {
+                hash,
+                mime,
+                bytes,
+                duration_ms: row.blob_duration_ms,
+            }),
+            _ => None,
+        };
+        let transcript = match (row.transcript_text, row.transcript_model) {
+            (Some(text), Some(model)) => Some(Transcript {
+                text,
+                model,
+                detail: row.transcript_detail.unwrap_or_default(),
+            }),
+            _ => None,
+        };
+        entries.push(Entry {
+            id: row.id,
+            kind: row.kind,
+            occurred_at: row.occurred_at,
+            recorded_at: row.recorded_at,
+            blob,
+            transcript,
+            transcription: row.transcription,
+        });
+    }
+    Ok(entries)
+}
+
+/// One page of the timeline.
+#[derive(Debug, Serialize)]
+pub struct Page {
+    pub entries: Vec<Entry>,
+    /// Pass this back as `before` to get the next, older page. Absent on the
+    /// last page.
+    pub next: Option<String>,
+}
+
+/// The timeline of `owner_id`, newest first, `limit` entries at a time.
+pub async fn timeline(
+    db: &PgPool,
+    owner_id: Uuid,
+    before: Option<Cursor>,
+    limit: i64,
+) -> Result<Page, sqlx::Error> {
+    // One more than asked for, to learn whether there is a next page.
+    let mut entries = fetch(db, owner_id, None, before, limit + 1).await?;
+    let next = if entries.len() as i64 > limit {
+        entries.truncate(limit as usize);
+        entries.last().map(|last| {
+            Cursor {
+                occurred_at: last.occurred_at,
+                id: last.id,
+            }
+            .to_text()
+        })
+    } else {
+        None
+    };
+    Ok(Page { entries, next })
+}
+
+/// What came of trying to create an entry.
+#[derive(Debug)]
+pub enum Created {
+    New(Entry),
+    /// The very same entry was sent before; nothing changed.
+    AlreadyThere(Entry),
+    /// The id belongs to a different entry.
+    IdTaken,
+    /// The file it refers to was never stored.
+    UnknownBlob,
+    UnsupportedKind,
+}
+
+/// Creates an entry for `owner_id` and queues its transcription.
+pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Created, sqlx::Error> {
+    if new.kind != VOICE {
+        return Ok(Created::UnsupportedKind);
+    }
+    if !blob_is_known(db, &new.blob_hash).await? {
+        return Ok(Created::UnknownBlob);
+    }
+
+    // The entry and its job are created together or not at all.
+    let mut transaction = db.begin().await?;
+    let inserted = sqlx::query!(
+        "INSERT INTO entries (id, owner_id, occurred_at, kind, blob_hash)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (id) DO NOTHING",
+        new.id,
+        owner_id,
+        new.occurred_at,
+        new.kind,
+        new.blob_hash
+    )
+    .execute(&mut *transaction)
+    .await?
+    .rows_affected()
+        == 1;
+    if inserted {
+        sqlx::query!(
+            "INSERT INTO jobs (entry_id, kind) VALUES ($1, $2)",
+            new.id,
+            TRANSCRIBE
+        )
+        .execute(&mut *transaction)
+        .await?;
+    }
+    transaction.commit().await?;
+
+    // If nothing was inserted, the id was already in use. By this very
+    // entry, sent again, or by another one?
+    let same = sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM entries
+               WHERE id = $1 AND owner_id = $2 AND occurred_at = $3 AND kind = $4 AND blob_hash = $5
+           ) AS "same!""#,
+        new.id,
+        owner_id,
+        new.occurred_at,
+        new.kind,
+        new.blob_hash
+    )
+    .fetch_one(db)
+    .await?;
+    if !same {
+        return Ok(Created::IdTaken);
+    }
+    let entry = fetch(db, owner_id, Some(new.id), None, 1).await?.remove(0);
+    Ok(if inserted {
+        Created::New(entry)
+    } else {
+        Created::AlreadyThere(entry)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cursor_survives_being_written_as_text() {
+        let cursor = Cursor {
+            occurred_at: OffsetDateTime::from_unix_timestamp_nanos(1_800_000_000_123_456_000)
+                .unwrap(),
+            id: Uuid::parse_str("019b0000-0000-7000-8000-000000000001").unwrap(),
+        };
+
+        assert_eq!(
+            cursor.to_text(),
+            "1800000000123456000.019b0000-0000-7000-8000-000000000001"
+        );
+        assert_eq!(Cursor::from_text(&cursor.to_text()), Some(cursor));
+    }
+
+    #[test]
+    fn text_that_is_not_a_cursor_is_refused() {
+        for text in [
+            "",
+            "1800000000",
+            "abc.019b0000-0000-7000-8000-000000000001",
+            "1800000000.not-an-id",
+            ".",
+            // A time too far away to exist.
+            "170141183460469231731687303715884105727.019b0000-0000-7000-8000-000000000001",
+        ] {
+            assert_eq!(Cursor::from_text(text), None, "{text:?}");
+        }
+    }
+}
