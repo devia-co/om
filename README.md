@@ -8,10 +8,11 @@ A personal, chronological, append-only log of facts (voice notes, annotated imag
 - `backend/`: Rust service.
 - `apps/macos/`: Swift app.
 - `infra/`: Terraform.
+- `tools/`: small Rust programs used by CI, held to the same test rules as the backend.
 
 ## Running the checks locally
 
-Backend (needs `cargo-llvm-cov`, for example `brew install cargo-llvm-cov`):
+Backend, and each tool under `tools/` in the same way (needs `cargo-llvm-cov`, for example `brew install cargo-llvm-cov`):
 
 ```sh
 cd backend
@@ -25,10 +26,10 @@ Mac app logic:
 ```sh
 cd apps/macos/OmCore
 swift test --enable-code-coverage
-python3 ../scripts/check-coverage.py "$(swift test --show-codecov-path)"
+jq '[.data[0].files[] | select(.filename | contains("/Sources/")) | .summary.lines]' "$(swift test --show-codecov-path)"
 ```
 
-Mac app end to end (opens the app on screen for a few seconds):
+Mac app end to end. This opens the app on screen for a few seconds and records the **whole screen** into the result bundle, so close anything private first and do not share a local result bundle:
 
 ```sh
 cd apps/macos

@@ -43,7 +43,13 @@ jobs:
         run: ../../../scripts/ci-timed.sh "Logic tests" swift test --enable-code-coverage
       - name: Logic coverage must be 100%
         working-directory: apps/macos/OmCore
-        run: python3 ../scripts/check-coverage.py "$(swift test --show-codecov-path)"
+        run: |
+          report="$(swift test --show-codecov-path)"
+          sources='[.data[0].files[] | select(.filename | contains("/Sources/"))]'
+          # Lines covered / lines in the file, for each source file.
+          jq -r "$sources"' | .[] | "\(.summary.lines.covered)/\(.summary.lines.count) \(.filename)"' "$report"
+          # Fails unless there are source files and every line of each one ran.
+          jq -e "$sources"' | length > 0 and all(.summary.lines.covered == .summary.lines.count)' "$report" >/dev/null
       - name: Build the app and its end-to-end tests
         working-directory: apps/macos
         run: >
@@ -56,8 +62,25 @@ jobs:
           ../../scripts/ci-timed.sh "End-to-end tests" xcodebuild test-without-building -quiet
           -project Om.xcodeproj -scheme Om -destination "platform=macOS,arch=arm64"
           -derivedDataPath "$DERIVED_DATA" -resultBundlePath "$RESULT_BUNDLE"
-      - name: Keep the test results
+      # The recordings Xcode made of each test, and which tests passed. The
+      # "End-to-end video" job below turns them into one video on Linux, where
+      # minutes are not scarce.
+      - name: Export recordings and results
         if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/recordings"
+          xcrun xcresulttool export attachments --path "$RESULT_BUNDLE" --output-path "$RUNNER_TEMP/recordings"
+          xcrun xcresulttool get test-results tests --path "$RESULT_BUNDLE" >"$RUNNER_TEMP/recordings/tests.json"
+      - name: Hand the recordings to the video job
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: end-to-end-recordings
+          path: ${{ runner.temp }}/recordings
+          retention-days: 1
+          if-no-files-found: warn
+      - name: Keep Xcode's full test results when something failed
+        if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: end-to-end-results
@@ -67,3 +90,87 @@ jobs:
       - name: Total time
         if: always()
         run: echo "| **Whole job, after the runner started** | **$(($(date +%s) - JOB_START)) s** |" >>"$GITHUB_STEP_SUMMARY"
+
+  # Every end-to-end run produces a video, pass or fail, linked from the pull
+  # request (ADR 0008). It is how the owner reviews a change to the app.
+  report:
+    name: End-to-end video
+    needs: test
+    if: always() && needs.test.result != 'skipped' && needs.test.result != 'cancelled'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: end-to-end-recordings
+          path: recordings
+      - name: Install ffmpeg and a font for the captions
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-dejavu-core
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        working-directory: tools/e2e-report
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tools/e2e-report
+      - name: Join the recordings into one captioned video
+        run: >
+          cargo run --release --locked --quiet --manifest-path tools/e2e-report/Cargo.toml --
+          recordings end-to-end-video.mp4 report.md /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
+      - name: Publish the video
+        id: video
+        if: always() && hashFiles('end-to-end-video.mp4') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: end-to-end-video.mp4
+          archive: false
+          retention-days: 14
+      - name: Comment on the pull request
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          VIDEO_URL: ${{ steps.video.outputs.artifact-url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_API: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # How long the macOS job ran: the scarce resource (ADR 0015). A job
+          # with no runner name waited in the queue and never ran.
+          macos='[.jobs[] | select(.name | startswith("Logic tests"))][0]'
+          runner=$(gh api "$RUN_API" --jq "$macos | .runner_name // \"\"")
+          seconds=$(gh api "$RUN_API" --jq "$macos | (.completed_at | fromdate) - (.started_at | fromdate)")
+          {
+            echo "<!-- om-e2e-report -->"
+            echo "### End-to-end run"
+            echo
+            if [ -z "$runner" ]; then
+              echo "⏳ **The macOS job never started.** GitHub had no macOS runner free for $((seconds / 60)) minutes and gave up. Nothing was tested and no macOS minutes were used. Re-run the job."
+            elif [ -n "$VIDEO_URL" ]; then
+              echo "🎬 **[Watch the video]($VIDEO_URL)** (kept for 14 days; you must be signed in to GitHub)"
+            else
+              echo "⚠️ **No video was produced.** That breaks the rule that every run is recorded; see the run."
+            fi
+            echo
+            if [ -n "$runner" ]; then
+              cat report.md 2>/dev/null || echo "The tests produced no results."
+              echo
+              echo "macOS runner time: $((seconds / 60)) min $((seconds % 60)) s."
+            fi
+            echo
+            echo "[Run]($RUN_URL) for commit ${COMMIT:0:7}."
+          } >comment.md
+          # One comment per pull request, replaced on every run.
+          existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- om-e2e-report -->")) | .id' | head -n 1)
+          if [ -n "$existing" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$existing" -F body=@comment.md --silent
+          else
+            gh api --method POST "repos/$REPO/issues/$PR/comments" -F body=@comment.md --silent
+          fi
