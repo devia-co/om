@@ -1,0 +1,318 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+		0A0000000000000000000001 /* OmCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0A0000000000000000000002 /* OmCore */; };
+		0A0000000000000000000003 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0A0000000000000000000004;
+			proxyType = 1;
+			remoteGlobalIDString = 0A0000000000000000000005;
+			remoteInfo = Om;
+		};
+		0A0000000000000000000006 /* Om.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Om.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A0000000000000000000007 /* OmUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OmUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A0000000000000000000008 /* Om */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Om;
+			sourceTree = "<group>";
+		};
+		0A0000000000000000000009 /* OmUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = OmUITests;
+			sourceTree = "<group>";
+		};
+		0A000000000000000000000A /* PBXFrameworksBuildPhase */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0A0000000000000000000001 /* OmCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A000000000000000000000B /* PBXFrameworksBuildPhase */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A000000000000000000000C = {
+			isa = PBXGroup;
+			children = (
+				0A0000000000000000000008 /* Om */,
+				0A0000000000000000000009 /* OmUITests */,
+				0A000000000000000000000D /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		0A000000000000000000000D /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0A0000000000000000000006 /* Om.app */,
+				0A0000000000000000000007 /* OmUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		0A0000000000000000000005 /* Om */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0A000000000000000000000E;
+			buildPhases = (
+				0A000000000000000000000F,
+				0A000000000000000000000A,
+				0A0000000000000000000010,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0A0000000000000000000008,
+			);
+			name = Om;
+			packageProductDependencies = (
+				0A0000000000000000000002 /* OmCore */,
+			);
+			productName = Om;
+			productReference = 0A0000000000000000000006;
+			productType = "com.apple.product-type.application";
+		};
+		0A0000000000000000000011 /* OmUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0A0000000000000000000012;
+			buildPhases = (
+				0A0000000000000000000013,
+				0A000000000000000000000B,
+				0A0000000000000000000014,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0A0000000000000000000015,
+			);
+			fileSystemSynchronizedGroups = (
+				0A0000000000000000000009,
+			);
+			name = OmUITests;
+			productName = OmUITests;
+			productReference = 0A0000000000000000000007;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		0A0000000000000000000004 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2730;
+				LastUpgradeCheck = 2730;
+				TargetAttributes = {
+					0A0000000000000000000005 = {
+						CreatedOnToolsVersion = 27.3;
+					};
+					0A0000000000000000000011 = {
+						CreatedOnToolsVersion = 27.3;
+						TestTargetID = 0A0000000000000000000005;
+					};
+				};
+			};
+			buildConfigurationList = 0A0000000000000000000016;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+				"pt-PT",
+			);
+			mainGroup = 0A000000000000000000000C;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				0A0000000000000000000017 /* XCLocalSwiftPackageReference "OmCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 0A000000000000000000000D /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0A0000000000000000000005 /* Om */,
+				0A0000000000000000000011 /* OmUITests */,
+			);
+		};
+		0A0000000000000000000010 /* PBXResourcesBuildPhase */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A0000000000000000000014 /* PBXResourcesBuildPhase */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A000000000000000000000F /* PBXSourcesBuildPhase */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A0000000000000000000013 /* PBXSourcesBuildPhase */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0A0000000000000000000015 = {
+			isa = PBXTargetDependency;
+			target = 0A0000000000000000000005 /* Om */;
+			targetProxy = 0A0000000000000000000003;
+		};
+		0A0000000000000000000018 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "-";
+				DEVELOPMENT_TEAM = "";
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				GCC_OPTIMIZATION_LEVEL = 0;
+			};
+			name = Debug;
+		};
+		0A0000000000000000000019 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "-";
+				DEVELOPMENT_TEAM = "";
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		0A000000000000000000001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = co.devia.om;
+				PRODUCT_NAME = Om;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = om;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				COMBINE_HIDPI_IMAGES = YES;
+			};
+			name = Debug;
+		};
+		0A000000000000000000001B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = co.devia.om;
+				PRODUCT_NAME = Om;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = om;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				COMBINE_HIDPI_IMAGES = YES;
+			};
+			name = Release;
+		};
+		0A000000000000000000001C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = co.devia.om.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				TEST_TARGET_NAME = Om;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
+			};
+			name = Debug;
+		};
+		0A000000000000000000001D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = co.devia.om.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				TEST_TARGET_NAME = Om;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks @loader_path/../Frameworks";
+			};
+			name = Release;
+		};
+		0A0000000000000000000016 /* Build configuration list for PBXProject "Om" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A0000000000000000000018 /* Debug */,
+				0A0000000000000000000019 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0A000000000000000000000E /* Build configuration list for PBXNativeTarget "Om" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A000000000000000000001A /* Debug */,
+				0A000000000000000000001B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0A0000000000000000000012 /* Build configuration list for PBXNativeTarget "OmUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0A000000000000000000001C /* Debug */,
+				0A000000000000000000001D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0A0000000000000000000017 /* XCLocalSwiftPackageReference "OmCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = OmCore;
+		};
+		0A0000000000000000000002 /* OmCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OmCore;
+		};
+	};
+	rootObject = 0A0000000000000000000004 /* Project object */;
+}

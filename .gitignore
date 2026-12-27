@@ -8,3 +8,5 @@ target/
 .build/
 DerivedData/
 xcuserdata/
+*.xcresult
+.swiftpm/
