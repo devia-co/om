@@ -147,10 +147,20 @@ Terraform declares the Neon project and database, the B2 buckets and scoped appl
 
 - The Neon provider is `neondatabase/neon`, official and in beta: pin the exact version and review the changelog before upgrading.
 - Terraform state contains secrets. Store it in a private B2 bucket through the S3 backend. That bucket has to exist before the first apply.
-- `terraform apply` runs from the owner's Mac; CI validates and plans only. The backend deploys on every merge to `main` (ADR 0014).
+- `terraform apply` runs from the owner's Mac; CI only validates (ADR 0017). The backend deploys on every merge to `main` (ADR 0014).
 - The server is public at `https://om.devia.co` with automatic certificates, and every request is authenticated (ADR 0010). It keeps a stable address when the machine is replaced.
 - The backend is stateless: data is in Neon, files are in B2. Moving compute to another provider means rewriting only the compute part of the Terraform.
 - Neon branches are useful for rehearsing migrations and for per-PR databases in end-to-end tests.
+
+What exists (created 2026-12-27 by `infra/`):
+
+- Backblaze B2: `om-terraform-state` (Terraform's state), `om-blobs-prod` (Object Lock capability on, no retention) and `om-blobs-dev`. Two application keys, one per blob bucket. The production key can list, read and write, and cannot delete.
+- Neon: project `om-log` in Frankfurt, Postgres 18, database `om`, roles `om_owner` and `om_app` (ADR 0016).
+- No GitHub Actions secrets yet. Nothing in CI needs one so far: tests never use Backblaze or Neon, and CI does not plan or apply. Each secret is added together with the first job that needs it.
+
+Deleting for real stays possible on purpose. The application cannot delete: its database role and its storage key do not allow it. The owner can, with the administrator role and the master key. People will eventually have to be able to ask for their data to be removed, which is one reason the production bucket has no retention period.
+
+CI does not produce a Terraform plan; it only checks formatting and validity, with no credentials. The plan is read on the owner's Mac before each apply (ADR 0017).
 
 ## Local toolchain
 

@@ -1,7 +1,7 @@
 # 0014. Apply from the owner's Mac, deploy on merge, cheapest machine
 
 Date: 2026-12-27
-Status: accepted
+Status: accepted; the part about CI producing a plan is superseded by [0017](0017-no-terraform-plan-in-ci.md)
 
 ## Context
 One person operates the system. The bootstrap credentials live in the owner's Keychain.
