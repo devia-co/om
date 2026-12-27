@@ -84,6 +84,6 @@ This repo is `devia-co/om`. It belongs to the `devia-co` organisation and is dri
 
 ## Operations
 
-- `terraform apply` runs from the owner's Mac, with the Keychain credentials. CI only validates and plans.
+- `terraform apply` runs from the owner's Mac, with the Keychain credentials (`infra/tf`). Run `plan` first and tell the owner what it would add, change and destroy before applying. CI only checks formatting and validity and holds no infrastructure credentials (ADR 0017).
 - The backend deploys automatically on every merge to `main`.
 - The DNS record for `om.devia.co` is created by hand at Gandi (see `docs/design.md`).

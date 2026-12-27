@@ -21,6 +21,7 @@ One file per decision, numbered, never renumbered.
 | 0011 | Transcription runs as a background job | accepted |
 | 0012 | Voice notes are recorded as FLAC mono | accepted |
 | 0013 | Object Lock on the production bucket only; tests never touch Backblaze | accepted |
-| 0014 | Apply from the owner's Mac, deploy on merge, cheapest machine | accepted |
+| 0014 | Apply from the owner's Mac, deploy on merge, cheapest machine | accepted; plan in CI superseded by 0017 |
 | 0015 | No paid CI minutes; measure macOS usage | accepted |
 | 0016 | Neon project in Frankfurt, named om-log | accepted |
+| 0017 | CI validates Terraform but does not plan | accepted |
