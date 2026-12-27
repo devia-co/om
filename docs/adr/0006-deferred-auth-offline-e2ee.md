@@ -1,7 +1,7 @@
 # 0006. No authentication, offline mode or end-to-end encryption yet
 
 Date: 2026-12-27
-Status: accepted
+Status: accepted; the authentication part is superseded by [0010](0010-authentication-and-public-endpoint.md)
 
 ## Context
 There is one user and one device. Each of these features adds design work that is not needed to prove the product is useful.

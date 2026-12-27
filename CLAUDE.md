@@ -1,6 +1,6 @@
-# personal-log
+# om
 
-`personal-log` is a working name. Expect it to change.
+The project is called **om** (from *omnipresente*). Use `om` as the prefix for resources and `co.devia.om` as the app identifier. Three things keep the earlier working name `personal-log` for now: the local folder, the Hetzner project and the Keychain entries below. See ADR 0009.
 
 A personal, chronological, append-only log of **facts**: voice notes, annotated images, photographed hand drawings. Each fact gets a searchable text **derivation** (transcript, description, structured diagram). Synthesis ("second brain") is a later layer built on top of the facts, never instead of them.
 
@@ -21,7 +21,8 @@ Read `docs/design.md` before planning anything non-trivial. Decisions live in `d
 | Backend | Rust |
 | Database | Postgres on Neon, accessed with `sqlx`, migrations with `sqlx migrate` (plain SQL files) |
 | Files | Backblaze B2 (S3-compatible), region `eu-central-003` |
-| Compute | Hetzner Cloud, one small always-on machine running the backend container |
+| Compute | Hetzner Cloud, the cheapest always-on machine, running the backend container at `https://om.devia.co` behind a stable IP |
+| Sign-in | One user, authenticator-app codes (TOTP). See ADR 0010 |
 | Infrastructure | Terraform, everything declared, including GitHub Actions secrets |
 
 ## Layout
@@ -42,7 +43,7 @@ One repository on purpose: an API change and its client change ship in one PR an
 3. **Keep the data model easy to change.** It is not settled. Prefer additive migrations; put uncertain fields in a JSON column until they stabilise.
 4. **Every external service sits behind a trait/protocol** (transcriber, blob store, vision model) so it can be faked in tests and swapped later.
 5. **Tests ship with the code.** Target is 100% coverage on the backend and on app logic (models, state, networking). SwiftUI views are covered by end-to-end tests, not by coverage numbers. A test that executes lines without asserting behaviour does not count.
-6. **Backend integration tests use testcontainers** (Postgres, an S3-compatible store). No mocks for the database.
+6. **Backend integration tests use testcontainers** (Postgres, an S3-compatible store). No mocks for the database. **Tests never write to Backblaze**, locally or in CI.
 7. **Any PR touching `apps/macos/` must run the app's end-to-end tests** (XCUITest) in CI. In test mode the app takes audio from a fixture file, never the microphone.
 8. **End-to-end runs always record video**, on success as well as on failure, and CI attaches it to the PR (uploaded as an artifact, linked from a PR comment). José does not read the code; the video is how he reviews what was built. See ADR 0008.
 9. **CI filters by path** so backend-only PRs do not spend macOS minutes.
@@ -52,13 +53,13 @@ One repository on purpose: an API change and its client change ship in one PR an
 
 ## Out of scope for now
 
-Do not build these unless asked: authentication, offline capture and sync, end-to-end encryption, encrypted search, the Android app, collectors for WhatsApp/Signal/Slack, semantic search.
+Do not build these unless asked: threads in the UI, offline capture and sync, end-to-end encryption, encrypted search, the Android app, collectors for WhatsApp/Signal/Slack, semantic search. Authentication is in scope (ADR 0010). Keyword search comes right after the first version of the app.
 
 ## Credentials
 
 Never print, log or commit secret values. Do not paste them into chat.
 
-Bootstrap credentials are in the macOS Keychain (account = the macOS user):
+Bootstrap credentials are in the macOS Keychain (account = the macOS user). The service names keep the old working name:
 
 | Keychain service | What |
 |---|---|
@@ -71,8 +72,15 @@ Read one with `security find-generic-password -a "$USER" -s <service> -w`, into 
 
 ## GitHub
 
-This repo belongs to the `devia-co` organisation and is driven by the personal account `zesantos`. The machine's default `gh` account is a different one and must stay the default.
+This repo is `devia-co/om`. It belongs to the `devia-co` organisation and is driven by the personal account `zesantos`. The machine's default `gh` account is a different one and must stay the default.
 
 - Run `gh` for this repo as `GH_TOKEN="$(gh auth token --user zesantos)" gh ...`.
 - Do not run `gh auth switch` and do not change global git or `gh` configuration.
 - Git identity and the push credential are set locally in this repo's `.git/config`.
+- The organisation is on the free plan and nobody pays for extra Actions minutes. macOS jobs are the scarce resource: keep them path-filtered and short. See ADR 0015.
+
+## Operations
+
+- `terraform apply` runs from the owner's Mac, with the Keychain credentials. CI only validates and plans.
+- The backend deploys automatically on every merge to `main`.
+- The DNS record for `om.devia.co` is created by hand at Gandi (see `docs/design.md`).
