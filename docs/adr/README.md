@@ -17,7 +17,7 @@ One file per decision, numbered, never renumbered.
 | 0007 | One repository | accepted |
 | 0008 | End-to-end tests always record video | accepted |
 | 0009 | Project name: om | accepted |
-| 0010 | Authentication with an authenticator app, public HTTPS endpoint | accepted |
+| 0010 | Authentication with an authenticator app, public HTTPS endpoint | accepted; details in 0019 |
 | 0011 | Transcription runs as a background job | accepted |
 | 0012 | Voice notes are recorded as FLAC mono | accepted |
 | 0013 | Object Lock on the production bucket only; tests never touch Backblaze | accepted |
@@ -26,3 +26,4 @@ One file per decision, numbered, never renumbered.
 | 0016 | Neon project in Frankfurt, named om-log | accepted |
 | 0017 | CI validates Terraform but does not plan | accepted |
 | 0018 | The application's database role is created in SQL | accepted |
+| 0019 | Sign-in: enrolment by command, 30-day sessions, lockout | accepted |

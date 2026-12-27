@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE totp_credentials SET failed_attempts = $1, locked_until = $2 WHERE owner_id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c0b688ad234642734a5d79f84a8d8da284ca0ebe8563c2b84b7c27dc36910ad4"
+}

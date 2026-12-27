@@ -30,7 +30,7 @@ One window, two columns: the timeline on the left, the selected entry on the rig
 - **Timeline.** Entries grouped by day, newest first. Each row shows the kind, the time, the duration and the first line of the transcript, or "transcribing" or "transcription failed".
 - **Detail.** Audio player, full transcript, detected language, the model that produced it, when it happened and when it was recorded.
 - **Recording.** A Record button in the toolbar. While recording: elapsed time, input level, Stop and Cancel.
-- **Sign-in.** A screen asking for the authenticator code, shown when the app has no valid session (ADR 0010).
+- **Sign-in.** A screen asking for the authenticator code, shown when the app has no valid session (ADR 0010, ADR 0019).
 - **Exception states.** Empty timeline, server unreachable, microphone permission refused.
 
 Flows:
@@ -70,6 +70,9 @@ entries(id, owner_id, occurred_at, recorded_at, thread, kind, source,
         body, blob_hash, parent_id, meta)               -- fact
 derivations(id, entry_id, kind, model, created_at, content, detail)   -- disposable
 jobs(id, entry_id, kind, status, attempts, last_error, created_at, updated_at)  -- working state, ADR 0011
+totp_credentials(owner_id, secret, created_at, last_used_step,
+                 failed_attempts, locked_until)         -- working state, ADR 0019
+sessions(id, owner_id, token_hash, created_at, last_used_at, revoked_at)  -- working state, ADR 0019
 ```
 
 Points that matter more than the column list:
@@ -83,6 +86,15 @@ Points that matter more than the column list:
 - **Derivations carry the model name.** When a better transcriber appears, generate a new derivation and show the newest; keep or drop the old one. The searchable text is its own column; language and timed segments go in `detail`.
 - **Immutability is enforced in the database**, by two guards. The application's role may only insert and read facts. A trigger refuses UPDATE, DELETE and TRUNCATE on facts for every role, the owner included. Removing something for real means the owner disabling that trigger on purpose. Object Lock on the bucket is the equivalent for files: the production bucket has the capability enabled with no retention yet (ADR 0013).
 - **`kind`, `source` and job `kind` are free text**, checked only for being non-empty, so a new kind of entry does not need a migration. Job `status` is a fixed list.
+
+### Signing in
+
+Decided in ADR 0010 and ADR 0019. In short:
+
+- The owner runs `om-backend enrol` once and scans the QR code it prints with an authenticator app. Running it again replaces the secret; that is what to do after losing the phone.
+- The app sends the six digits to `POST /session` and gets a token, which it keeps in the Keychain and sends as `Authorization: Bearer <token>`.
+- A session ends after 30 days without use, or on `DELETE /session`.
+- Three wrong codes lock sign-in for an hour; each wrong code after that doubles the lock, up to a day.
 
 ### Staying easy to change
 
@@ -176,7 +188,6 @@ As of 2026-12-27 the owner's Mac has macOS 26.7.5, Xcode 27.3 (macOS 27.3 SDK, S
 1. Which transcription API replaces the placeholder, and when.
 2. Which Whisper model fits the cheapest machine, and how long a typical note takes there.
 3. How long an end-to-end run really takes on a macOS runner, and so how many fit in a month (ADR 0015).
-4. Session mechanism and authenticator enrolment for sign-in (ADR 0010).
-5. Sample rate and bit depth of recordings (ADR 0012).
+4. Sample rate and bit depth of recordings (ADR 0012).
 
-Answered on 2026-12-27: scope of the first version (above), project name (ADR 0009), background transcription (ADR 0011), Object Lock (ADR 0013).
+Answered on 2026-12-27: scope of the first version (above), project name (ADR 0009), background transcription (ADR 0011), Object Lock (ADR 0013), session mechanism and enrolment (ADR 0019).
