@@ -1,0 +1,10 @@
+.DS_Store
+.env
+.env.*
+*.tfstate
+*.tfstate.*
+.terraform/
+target/
+.build/
+DerivedData/
+xcuserdata/
