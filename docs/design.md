@@ -125,6 +125,10 @@ As of 2026-12-27 the owner's Mac has macOS 26.7.5, Xcode 27.3 (macOS 27.3 SDK, S
 | Android app | After the Mac app |
 | Atlas for migrations | Its free tier does not manage extensions or triggers, which this project needs |
 
+## Done by hand for now, to automate later
+
+- **DNS record `om.devia.co`.** DNS for `devia.co` is served by Gandi. The owner creates the record pointing at the server by hand in Gandi's panel once the server exists (decided 2026-12-27, to move faster). To resolve later: manage it in Terraform with a Gandi personal access token restricted to `devia.co` and DNS records only. Declare that single record, never the whole zone, because the domain has live email (MX) records that must not be touched. Until then, give the server a stable address so the record does not need changing when the machine is replaced.
+
 ## Open questions
 
 1. Scope of the first version of the Mac app: exactly which screens and flows.
