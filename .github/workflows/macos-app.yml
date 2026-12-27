@@ -128,21 +128,30 @@ jobs:
           RUN_API: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs
           COMMIT: ${{ github.event.pull_request.head.sha }}
         run: |
-          # How long the macOS job ran: the scarce resource (ADR 0015).
-          seconds=$(gh api "$RUN_API" --jq '[.jobs[] | select(.name | startswith("Logic tests")) | (.completed_at | fromdate) - (.started_at | fromdate)] | add // 0')
+          # How long the macOS job ran: the scarce resource (ADR 0015). A job
+          # with no runner name waited in the queue and never ran.
+          macos='[.jobs[] | select(.name | startswith("Logic tests"))][0]'
+          runner=$(gh api "$RUN_API" --jq "$macos | .runner_name // \"\"")
+          seconds=$(gh api "$RUN_API" --jq "$macos | (.completed_at | fromdate) - (.started_at | fromdate)")
           {
             echo "<!-- om-e2e-report -->"
             echo "### End-to-end run"
             echo
-            if [ -n "$VIDEO_URL" ]; then
+            if [ -z "$runner" ]; then
+              echo "⏳ **The macOS job never started.** GitHub had no macOS runner free for $((seconds / 60)) minutes and gave up. Nothing was tested and no macOS minutes were used. Re-run the job."
+            elif [ -n "$VIDEO_URL" ]; then
               echo "🎬 **[Watch the video]($VIDEO_URL)** (kept for 14 days; you must be signed in to GitHub)"
             else
               echo "⚠️ **No video was produced.** That breaks the rule that every run is recorded; see the run."
             fi
             echo
-            cat report.md 2>/dev/null || echo "The tests produced no results."
+            if [ -n "$runner" ]; then
+              cat report.md 2>/dev/null || echo "The tests produced no results."
+              echo
+              echo "macOS runner time: $((seconds / 60)) min $((seconds % 60)) s."
+            fi
             echo
-            echo "macOS runner time: $((seconds / 60)) min $((seconds % 60)) s. [Run]($RUN_URL) for commit ${COMMIT:0:7}."
+            echo "[Run]($RUN_URL) for commit ${COMMIT:0:7}."
           } >comment.md
           # One comment per pull request, replaced on every run.
           existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- om-e2e-report -->")) | .id' | head -n 1)
