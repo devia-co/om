@@ -28,3 +28,4 @@ One file per decision, numbered, never renumbered.
 | 0018 | The application's database role is created in SQL | accepted |
 | 0019 | Sign-in: enrolment by command, 30-day sessions, lockout | accepted |
 | 0020 | Files are uploaded by hash, then referenced by entries | accepted |
+| 0021 | The API is described with OpenAPI, generated from the code | accepted |

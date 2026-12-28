@@ -225,3 +225,24 @@ pub fn code<T: std::fmt::Debug>(result: Result<T, sqlx::Error>) -> String {
         .expect("an error code")
         .into_owned()
 }
+
+/// Fails unless the API's documentation says that `method path` can answer
+/// with `status`. Called for every reply the HTTP tests receive, so that the
+/// documentation cannot fall behind what the server does.
+pub fn assert_documented(method: &str, path: &str, status: u16) {
+    // Any request can fail with 500; that is said once, not per route.
+    if status == 500 {
+        return;
+    }
+    let document: serde_json::Value = serde_json::from_str(&om_backend::openapi()).unwrap();
+    let path = path.split('?').next().unwrap();
+    let template = match path.strip_prefix("/blobs/") {
+        Some(_) => "/blobs/{hash}",
+        None => path,
+    };
+    let responses = &document["paths"][template][method.to_lowercase()]["responses"];
+    assert!(
+        responses.get(status.to_string()).is_some(),
+        "{method} {template} answered {status}, which the API documentation does not mention"
+    );
+}

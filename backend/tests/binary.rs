@@ -368,3 +368,20 @@ fn refuses_a_command_it_does_not_know() {
         stderr(&output)
     );
 }
+
+#[test]
+fn prints_the_description_of_the_api_that_is_kept_in_the_repository() {
+    let output = Command::new(env!("CARGO_BIN_EXE_om-backend"))
+        .arg("openapi")
+        .env_remove("OM_LISTEN")
+        .env_remove("OM_DATABASE_URL")
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        include_str!("../../docs/api/openapi.json"),
+        "docs/api/openapi.json is out of date: run `cargo run -- openapi > ../docs/api/openapi.json` in backend/"
+    );
+}

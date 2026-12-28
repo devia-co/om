@@ -52,14 +52,16 @@ Each step is one pull request with green CI.
 3. Terraform base: state bucket, Neon project, B2 buckets and scoped keys, GitHub Actions secrets.
 4. Backend data: migrations, immutability by privileges and trigger, integration tests.
 5. Backend API and sign-in: create an entry with audio, list the timeline, serve audio, TOTP sign-in.
-6. Backend transcription: `Transcriber` trait, `whisper-rs`, background jobs, measurement on the real machine.
-7. Terraform compute and deploy: Hetzner machine, stable address, firewall, HTTPS, automatic deploy.
+6. Terraform compute and deploy: Hetzner machine, stable address, firewall, HTTPS, automatic deploy.
+7. Backend transcription: `Transcriber` trait, `whisper-rs`, background jobs, measurement on the real machine.
 8. App: sign-in, timeline and detail.
 9. App: recording, test mode with a fixture, upload and retry.
 10. Keyword search.
 11. Mutation testing on the backend; bring this document up to date.
 
-Asked for by the owner on 2026-12-28, not yet placed in the order: **documentation of the API**, readable without opening the Rust code. Proposed, and not yet confirmed: an OpenAPI document generated from the code, kept in the repository and checked by CI, shown as a web page served by the backend at `/docs`. The page viewer would be a new tool and needs the owner's agreement (rule 13).
+Steps 6 and 7 were swapped on 2026-12-28: transcription has to be measured on the real machine, so the machine comes first.
+
+The API is documented in `docs/api/openapi.json`, generated from the code and checked by the tests (ADR 0021). Still to decide with the owner: the page that renders it and where that page is published. Proposed: a viewer page served by the backend at `/docs`.
 
 ## Data model
 
@@ -100,7 +102,7 @@ Decided in ADR 0010 and ADR 0019. In short:
 
 ### The API
 
-Every request except `GET /health` and `POST /session` needs a session. Decided in ADR 0019 and ADR 0020; the table at the top of `backend/src/lib.rs` is kept in step with the code.
+Every request except `GET /health` and `POST /session` needs a session. Decided in ADR 0019 and ADR 0020. The full description, with every field and every answer, is `docs/api/openapi.json` (ADR 0021).
 
 | Request | Does |
 |---|---|

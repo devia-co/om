@@ -1,12 +1,13 @@
 name: Backend
 
-# Runs only when the backend (or this file) changes.
+# Runs only when the backend, the API description it is checked against, or
+# this file changes.
 on:
   pull_request:
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "docs/api/**", ".github/workflows/backend.yml"]
   push:
     branches: [main]
-    paths: ["backend/**", ".github/workflows/backend.yml"]
+    paths: ["backend/**", "docs/api/**", ".github/workflows/backend.yml"]
 
 permissions:
   contents: read

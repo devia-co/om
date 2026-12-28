@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use time::OffsetDateTime;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 /// The only kind of entry the first version accepts.
@@ -60,11 +61,13 @@ pub async fn blob_mime_for(
 }
 
 /// What a client sends to create an entry.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct NewEntry {
     /// Chosen by the client, so that sending the same entry twice cannot
     /// create two.
     pub id: Uuid,
+    /// Only `voice` for now.
+    #[schema(example = "voice")]
     pub kind: String,
     /// When it happened, which may be well before it reaches the server.
     #[serde(with = "time::serde::rfc3339")]
@@ -74,7 +77,7 @@ pub struct NewEntry {
 }
 
 /// An entry as shown in the timeline.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct Entry {
     pub id: Uuid,
     pub kind: String,
@@ -90,7 +93,7 @@ pub struct Entry {
     pub transcription: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct Blob {
     pub hash: String,
     pub mime: String,
@@ -98,12 +101,13 @@ pub struct Blob {
     pub duration_ms: Option<i64>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct Transcript {
     pub text: String,
     /// Which model produced it.
     pub model: String,
     /// Language, timed segments and whatever else the model reported.
+    #[schema(value_type = Object)]
     pub detail: serde_json::Value,
 }
 
@@ -211,7 +215,7 @@ async fn fetch(
 }
 
 /// One page of the timeline.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 pub struct Page {
     pub entries: Vec<Entry>,
     /// Pass this back as `before` to get the next, older page. Absent on the

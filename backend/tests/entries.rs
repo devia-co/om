@@ -94,6 +94,7 @@ impl Client {
             .oneshot(request.body(Body::from(body)).unwrap())
             .await
             .unwrap();
+        assert_documented(method, path, response.status().as_u16());
         Reply {
             status: response.status(),
             content_type: response
