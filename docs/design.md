@@ -59,6 +59,8 @@ Each step is one pull request with green CI.
 10. Keyword search.
 11. Mutation testing on the backend; bring this document up to date.
 
+Asked for by the owner on 2026-12-28, not yet placed in the order: **documentation of the API**, readable without opening the Rust code. Proposed, and not yet confirmed: an OpenAPI document generated from the code, kept in the repository and checked by CI, shown as a web page served by the backend at `/docs`. The page viewer would be a new tool and needs the owner's agreement (rule 13).
+
 ## Data model
 
 The first migration, `backend/migrations/0001_facts_and_derivations.sql`, is the reference; it is commented and meant to be read. In short:
@@ -95,6 +97,21 @@ Decided in ADR 0010 and ADR 0019. In short:
 - The app sends the six digits to `POST /session` and gets a token, which it keeps in the Keychain and sends as `Authorization: Bearer <token>`.
 - A session ends after 30 days without use, or on `DELETE /session`.
 - Three wrong codes lock sign-in for an hour; each wrong code after that doubles the lock, up to a day.
+
+### The API
+
+Every request except `GET /health` and `POST /session` needs a session. Decided in ADR 0019 and ADR 0020; the table at the top of `backend/src/lib.rs` is kept in step with the code.
+
+| Request | Does |
+|---|---|
+| `GET /health` | says the service is up |
+| `POST /session`, `GET /session`, `DELETE /session` | sign in with a code, check a session, sign out |
+| `PUT /blobs/{sha256}` | stores a recording; refused if the contents do not match the hash or are not FLAC |
+| `GET /blobs/{sha256}` | returns a recording that one of the owner's entries uses |
+| `POST /entries` | creates a voice entry for a stored recording and queues its transcription |
+| `GET /entries` | the timeline, newest first, in pages, each entry with its file, newest transcript and transcription state |
+
+The app records, uploads the file, then creates the entry. Both requests can be repeated safely after a failure.
 
 ### Staying easy to change
 

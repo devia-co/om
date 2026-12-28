@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT mime FROM blobs\n         WHERE hash = $1\n           AND EXISTS (SELECT 1 FROM entries WHERE blob_hash = blobs.hash AND owner_id = $2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mime",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "blobs",
+            "name": "mime"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ae4a43edfae4616998ad0529caf639d798fde864aa461f86d01c86b23bbcee5a"
+}

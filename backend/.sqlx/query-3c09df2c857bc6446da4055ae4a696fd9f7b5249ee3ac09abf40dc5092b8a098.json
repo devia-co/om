@@ -1,0 +1,164 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT e.id, e.kind, e.occurred_at, e.recorded_at,\n                  b.hash AS \"blob_hash?\", b.mime AS \"blob_mime?\", b.bytes AS \"blob_bytes?\",\n                  b.duration_ms AS \"blob_duration_ms?\",\n                  t.content AS \"transcript_text?\", t.model AS \"transcript_model?\",\n                  t.detail AS \"transcript_detail?\",\n                  j.status AS \"transcription?\"\n           FROM entries e\n           LEFT JOIN blobs b ON b.hash = e.blob_hash\n           LEFT JOIN LATERAL (\n               SELECT content, model, detail FROM derivations\n               WHERE entry_id = e.id AND kind = 'transcript'\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) t ON true\n           LEFT JOIN LATERAL (\n               SELECT status FROM jobs\n               WHERE entry_id = e.id AND kind = 'transcribe'\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) j ON true\n           WHERE e.owner_id = $1\n             AND ($2::uuid IS NULL OR e.id = $2)\n             AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))\n           ORDER BY e.occurred_at DESC, e.id DESC\n           LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "occurred_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "occurred_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "recorded_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "recorded_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "blob_hash?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "blobs",
+            "name": "hash"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "blob_mime?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "blobs",
+            "name": "mime"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "blob_bytes?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "blobs",
+            "name": "bytes"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "blob_duration_ms?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "blobs",
+            "name": "duration_ms"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "transcript_text?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "derivations",
+            "name": "content"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "transcript_model?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "derivations",
+            "name": "model"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "transcript_detail?",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "derivations",
+            "name": "detail"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "transcription?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3c09df2c857bc6446da4055ae4a696fd9f7b5249ee3ac09abf40dc5092b8a098"
+}

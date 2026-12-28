@@ -502,7 +502,7 @@ async fn send(
         None => request.body(Body::empty()),
     }
     .unwrap();
-    let response = om_backend::router(database.app.clone())
+    let response = om_backend::router(database.app.clone(), std::sync::Arc::new(BrokenStore))
         .oneshot(request)
         .await
         .unwrap();
@@ -629,7 +629,7 @@ async fn health_needs_no_session_and_unknown_paths_are_not_found() {
     let database = Database::start().await;
     let get = |path: &'static str| {
         let request = Request::builder().uri(path).body(Body::empty()).unwrap();
-        om_backend::router(database.app.clone()).oneshot(request)
+        om_backend::router(database.app.clone(), std::sync::Arc::new(BrokenStore)).oneshot(request)
     };
 
     let health = get("/health").await.unwrap();

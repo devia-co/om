@@ -1,0 +1,614 @@
+//! Storing recordings and building the timeline, over the HTTP routes, with a
+//! real Postgres and a real S3-compatible file store.
+
+mod common;
+
+use std::sync::Arc;
+
+use axum::{
+    body::Body,
+    http::{Request, StatusCode},
+};
+use common::*;
+use http_body_util::BodyExt;
+use om_backend::{MAX_BLOB_BYTES, auth, blobs::BlobStore};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use sqlx::Row;
+use time::OffsetDateTime;
+use totp_rs::Totp;
+use tower::ServiceExt;
+
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// A different valid recording each time: the fixture with `tag` appended.
+/// Decoders ignore what follows the audio, and the hash changes.
+fn recording(tag: &str) -> Vec<u8> {
+    [ONE_SECOND, tag.as_bytes()].concat()
+}
+
+struct Reply {
+    status: StatusCode,
+    content_type: Option<String>,
+    bytes: Vec<u8>,
+}
+
+impl Reply {
+    fn json(&self) -> Value {
+        serde_json::from_slice(&self.bytes).expect("a JSON reply")
+    }
+}
+
+/// The owner, signed in, talking to a server with working stores.
+struct Client {
+    database: Database,
+    storage: Storage,
+    store: Arc<dyn BlobStore>,
+    bearer: Option<String>,
+}
+
+impl Client {
+    async fn signed_in() -> Client {
+        let database = Database::start().await;
+        let storage = Storage::start().await;
+        let enrolment = auth::enrol(&database.owner).await.unwrap();
+        let now = OffsetDateTime::now_utc();
+        let code = Totp::from_url(&enrolment.url)
+            .unwrap()
+            .generate(now.unix_timestamp() as u64)
+            .to_string();
+        let auth::SignIn::SignedIn { token } =
+            auth::sign_in(&database.app, now, &code).await.unwrap()
+        else {
+            panic!("the right code signs in");
+        };
+        let store = storage.store();
+        Client {
+            database,
+            storage,
+            store,
+            bearer: Some(format!("Bearer {token}")),
+        }
+    }
+
+    async fn send(
+        &self,
+        method: &str,
+        path: &str,
+        content_type: Option<&str>,
+        body: Vec<u8>,
+    ) -> Reply {
+        let mut request = Request::builder().method(method).uri(path);
+        if let Some(bearer) = &self.bearer {
+            request = request.header("Authorization", bearer);
+        }
+        if let Some(content_type) = content_type {
+            request = request.header("Content-Type", content_type);
+        }
+        let response = om_backend::router(self.database.app.clone(), self.store.clone())
+            .oneshot(request.body(Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        Reply {
+            status: response.status(),
+            content_type: response
+                .headers()
+                .get("Content-Type")
+                .map(|value| value.to_str().unwrap().to_string()),
+            bytes: response
+                .into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes()
+                .to_vec(),
+        }
+    }
+
+    async fn get(&self, path: &str) -> Reply {
+        self.send("GET", path, None, Vec::new()).await
+    }
+
+    async fn upload(&self, file: &[u8]) -> Reply {
+        let path = format!("/blobs/{}", sha256(file));
+        self.send("PUT", &path, Some("audio/flac"), file.to_vec())
+            .await
+    }
+
+    async fn create(&self, entry: Value) -> Reply {
+        self.send(
+            "POST",
+            "/entries",
+            Some("application/json"),
+            entry.to_string().into_bytes(),
+        )
+        .await
+    }
+
+    /// Uploads a new recording and creates a voice entry for it at
+    /// `occurred_at`. Returns the entry's id.
+    async fn record(&self, number: u32, occurred_at: &str) -> String {
+        let file = recording(&number.to_string());
+        assert_eq!(self.upload(&file).await.status, StatusCode::CREATED);
+        let id = format!("019b0000-0000-7000-8000-{number:012}");
+        let reply = self
+            .create(json!({ "id": id, "kind": "voice", "occurred_at": occurred_at, "blob_hash": sha256(&file) }))
+            .await;
+        assert_eq!(
+            reply.status,
+            StatusCode::CREATED,
+            "{}",
+            String::from_utf8_lossy(&reply.bytes)
+        );
+        id
+    }
+
+    /// The ids on one page of the timeline, and the cursor for the next.
+    async fn page(&self, query: &str) -> (Vec<String>, Option<String>) {
+        let reply = self.get(&format!("/entries{query}")).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        let body = reply.json();
+        let ids = body["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| entry["id"].as_str().unwrap().to_string())
+            .collect();
+        (ids, body["next"].as_str().map(str::to_string))
+    }
+}
+
+const ID: &str = "019b0000-0000-7000-8000-000000000001";
+
+fn voice_entry(file: &[u8]) -> Value {
+    json!({ "id": ID, "kind": "voice", "occurred_at": "2026-12-27T10:15:30.25Z", "blob_hash": sha256(file) })
+}
+
+#[tokio::test]
+async fn a_recording_is_stored_becomes_an_entry_and_plays_back_unchanged() {
+    let client = Client::signed_in().await;
+    let hash = sha256(ONE_SECOND);
+
+    let uploaded = client.upload(ONE_SECOND).await;
+    let created = client.create(voice_entry(ONE_SECOND)).await;
+
+    assert_eq!(uploaded.status, StatusCode::CREATED);
+    assert_eq!(created.status, StatusCode::CREATED);
+    // The timeline shows it, waiting to be transcribed.
+    let timeline = client.get("/entries").await.json();
+    assert_eq!(timeline["next"], Value::Null);
+    let entries = timeline["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    let entry = &entries[0];
+    assert_eq!(
+        *entry,
+        created.json(),
+        "creating returns what the timeline shows"
+    );
+    assert_eq!(entry["id"], ID);
+    assert_eq!(entry["kind"], "voice");
+    assert_eq!(entry["occurred_at"], "2026-12-27T10:15:30.25Z");
+    assert_eq!(
+        entry["blob"],
+        json!({ "hash": hash, "mime": "audio/flac", "bytes": ONE_SECOND.len(), "duration_ms": 1000 })
+    );
+    assert_eq!(entry["transcript"], Value::Null);
+    assert_eq!(entry["transcription"], "waiting");
+    let recorded_at = entry["recorded_at"].as_str().unwrap();
+    assert!(
+        recorded_at.starts_with(&OffsetDateTime::now_utc().year().to_string()),
+        "{recorded_at}"
+    );
+    // The audio comes back byte for byte.
+    let audio = client.get(&format!("/blobs/{hash}")).await;
+    assert_eq!(audio.status, StatusCode::OK);
+    assert_eq!(audio.content_type.as_deref(), Some("audio/flac"));
+    assert_eq!(audio.bytes, ONE_SECOND);
+    // And it really is in the bucket, named by its hash.
+    assert_eq!(client.storage.store().get(&hash).await.unwrap(), ONE_SECOND);
+}
+
+#[tokio::test]
+async fn uploading_the_same_file_twice_stores_it_once() {
+    let client = Client::signed_in().await;
+
+    let first = client.upload(ONE_SECOND).await;
+    let second = client.upload(ONE_SECOND).await;
+
+    assert_eq!(first.status, StatusCode::CREATED);
+    assert_eq!(second.status, StatusCode::OK);
+    assert_eq!(count(&client.database.owner, "blobs").await, 1);
+}
+
+#[tokio::test]
+async fn a_damaged_or_unsuitable_upload_is_refused_and_leaves_nothing() {
+    let client = Client::signed_in().await;
+    let hash = sha256(ONE_SECOND);
+    let path = format!("/blobs/{hash}");
+    let mut damaged = ONE_SECOND.to_vec();
+    damaged[100] ^= 1;
+    let text = b"this is not audio".to_vec();
+
+    let cases = [
+        (
+            "damaged on the way",
+            client.send("PUT", &path, Some("audio/flac"), damaged).await,
+            422,
+            "hash_mismatch",
+        ),
+        (
+            "not FLAC",
+            client
+                .send(
+                    "PUT",
+                    &format!("/blobs/{}", sha256(&text)),
+                    Some("audio/flac"),
+                    text,
+                )
+                .await,
+            422,
+            "not_flac",
+        ),
+        (
+            "another type",
+            client
+                .send("PUT", &path, Some("audio/mpeg"), ONE_SECOND.to_vec())
+                .await,
+            415,
+            "unsupported_type",
+        ),
+        (
+            "no type",
+            client.send("PUT", &path, None, ONE_SECOND.to_vec()).await,
+            415,
+            "unsupported_type",
+        ),
+    ];
+
+    for (case, reply, status, reason) in cases {
+        assert_eq!(reply.status.as_u16(), status, "{case}");
+        assert_eq!(reply.json(), json!({ "error": reason }), "{case}");
+    }
+    assert_eq!(count(&client.database.owner, "blobs").await, 0);
+    assert!(
+        client.storage.store().get(&hash).await.is_err(),
+        "nothing reached the bucket"
+    );
+}
+
+#[tokio::test]
+async fn a_file_over_the_size_limit_is_refused() {
+    let client = Client::signed_in().await;
+    let mut huge = ONE_SECOND.to_vec();
+    huge.resize(MAX_BLOB_BYTES + 1, 0);
+
+    let reply = client.upload(&huge).await;
+
+    assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(count(&client.database.owner, "blobs").await, 0);
+    assert_eq!(MAX_BLOB_BYTES, 64 * 1024 * 1024);
+}
+
+#[tokio::test]
+async fn nothing_works_without_signing_in() {
+    let mut client = Client::signed_in().await;
+    client.record(1, "2026-12-27T10:00:00Z").await;
+    let hash = sha256(&recording("1"));
+    client.bearer = None;
+
+    let replies = [
+        client.upload(ONE_SECOND).await,
+        client.get(&format!("/blobs/{hash}")).await,
+        client.create(voice_entry(&recording("1"))).await,
+        client.get("/entries").await,
+    ];
+
+    for reply in replies {
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(reply.json(), json!({ "error": "not_signed_in" }));
+    }
+    assert_eq!(count(&client.database.owner, "blobs").await, 1);
+    assert_eq!(count(&client.database.owner, "entries").await, 1);
+}
+
+#[tokio::test]
+async fn sending_the_same_entry_again_changes_nothing() {
+    let client = Client::signed_in().await;
+    client.upload(ONE_SECOND).await;
+
+    let first = client.create(voice_entry(ONE_SECOND)).await;
+    let again = client.create(voice_entry(ONE_SECOND)).await;
+
+    assert_eq!(first.status, StatusCode::CREATED);
+    assert_eq!(again.status, StatusCode::OK);
+    assert_eq!(again.json(), first.json());
+    assert_eq!(count(&client.database.owner, "entries").await, 1);
+    assert_eq!(count(&client.database.owner, "jobs").await, 1);
+}
+
+#[tokio::test]
+async fn an_id_cannot_be_reused_for_a_different_entry() {
+    let client = Client::signed_in().await;
+    client.upload(ONE_SECOND).await;
+    client.upload(&recording("other")).await;
+    let original = client.create(voice_entry(ONE_SECOND)).await.json();
+
+    let mut another_time = voice_entry(ONE_SECOND);
+    another_time["occurred_at"] = json!("2026-12-27T10:15:31Z");
+    let another_file = voice_entry(&recording("other"));
+
+    for different in [another_time, another_file] {
+        let reply = client.create(different).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT);
+        assert_eq!(reply.json(), json!({ "error": "id_taken" }));
+    }
+    assert_eq!(
+        client.get("/entries").await.json()["entries"],
+        json!([original])
+    );
+    assert_eq!(count(&client.database.owner, "jobs").await, 1);
+}
+
+#[tokio::test]
+async fn an_entry_that_makes_no_sense_is_refused() {
+    let client = Client::signed_in().await;
+    client.upload(ONE_SECOND).await;
+
+    let never_stored = client.create(voice_entry(b"never uploaded")).await;
+    assert_eq!(never_stored.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(never_stored.json(), json!({ "error": "unknown_blob" }));
+
+    let mut other_kind = voice_entry(ONE_SECOND);
+    other_kind["kind"] = json!("drawing");
+    let other_kind = client.create(other_kind).await;
+    assert_eq!(other_kind.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(other_kind.json(), json!({ "error": "unsupported_kind" }));
+
+    for (field, value) in [
+        ("id", json!("not-an-id")),
+        ("occurred_at", json!("yesterday")),
+        ("occurred_at", json!("2026-12-27 10:15:30")),
+        ("blob_hash", Value::Null),
+    ] {
+        let mut malformed = voice_entry(ONE_SECOND);
+        malformed[field] = value.clone();
+        let reply = client.create(malformed).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{field} = {value}"
+        );
+    }
+    assert_eq!(count(&client.database.owner, "entries").await, 0);
+    assert_eq!(count(&client.database.owner, "jobs").await, 0);
+}
+
+#[tokio::test]
+async fn the_timeline_is_ordered_by_when_things_happened_not_when_they_arrived() {
+    let client = Client::signed_in().await;
+    let noon = client.record(1, "2026-12-27T12:00:00Z").await;
+    let morning = client.record(2, "2026-12-27T08:00:00Z").await;
+    let evening = client.record(3, "2026-12-27T20:00:00Z").await;
+    // Said in another time zone, an hour after `noon`.
+    let abroad = client.record(4, "2026-12-27T08:00:00-05:00").await;
+
+    let (ids, next) = client.page("").await;
+
+    assert_eq!(ids, [evening, abroad, noon, morning]);
+    assert_eq!(next, None);
+}
+
+#[tokio::test]
+async fn the_timeline_comes_in_pages_that_neither_repeat_nor_skip() {
+    let client = Client::signed_in().await;
+    let mut expected = Vec::new();
+    for number in 1..=5 {
+        // Entries 2, 3 and 4 share a moment; the page boundary falls among them.
+        let time = match number {
+            1 => "2026-12-27T09:00:00Z",
+            5 => "2026-12-27T11:00:00Z",
+            _ => "2026-12-27T10:00:00Z",
+        };
+        expected.push(client.record(number, time).await);
+    }
+    expected.reverse();
+
+    let (first, after_first) = client.page("?limit=2").await;
+    let (second, after_second) = client
+        .page(&format!("?limit=2&before={}", after_first.clone().unwrap()))
+        .await;
+    let (third, after_third) = client
+        .page(&format!(
+            "?limit=2&before={}",
+            after_second.clone().unwrap()
+        ))
+        .await;
+
+    assert_eq!([first, second, third].concat(), expected);
+    assert_eq!(after_third, None);
+    // A page that ends exactly at the end has no next page either.
+    let (all, after_all) = client.page("?limit=5").await;
+    assert_eq!(all, expected);
+    assert_eq!(after_all, None);
+}
+
+#[tokio::test]
+async fn the_page_size_is_kept_within_bounds_and_a_bad_cursor_is_refused() {
+    let client = Client::signed_in().await;
+    for number in 1..=3 {
+        client.record(number, "2026-12-27T10:00:00Z").await;
+    }
+
+    assert_eq!(client.page("?limit=0").await.0.len(), 1);
+    assert_eq!(client.page("?limit=-5").await.0.len(), 1);
+    assert_eq!(client.page("?limit=100000").await.0.len(), 3);
+    for query in ["?before=nonsense", "?before=", "?limit=abc"] {
+        let reply = client.get(&format!("/entries{query}")).await;
+        assert!(reply.status.is_client_error(), "{query}: {}", reply.status);
+    }
+    assert_eq!(
+        client.get("/entries?before=nonsense").await.json(),
+        json!({ "error": "bad_cursor" })
+    );
+}
+
+#[tokio::test]
+async fn no_more_than_two_hundred_entries_come_back_at_once() {
+    let client = Client::signed_in().await;
+    client.upload(ONE_SECOND).await;
+    sqlx::query(
+        "INSERT INTO entries (id, owner_id, occurred_at, kind, blob_hash)
+         SELECT uuidv7(), (SELECT id FROM owners), now() - make_interval(secs => n), 'voice', $1
+         FROM generate_series(1, 201) AS n",
+    )
+    .bind(sha256(ONE_SECOND))
+    .execute(&client.database.app)
+    .await
+    .unwrap();
+
+    let (default_page, _) = client.page("").await;
+    let (largest_page, next) = client.page("?limit=100000").await;
+
+    assert_eq!(default_page.len(), 50);
+    assert_eq!(largest_page.len(), 200);
+    let (rest, end) = client
+        .page(&format!("?limit=200&before={}", next.unwrap()))
+        .await;
+    assert_eq!(rest.len(), 1);
+    assert_eq!(end, None);
+}
+
+#[tokio::test]
+async fn the_timeline_shows_the_newest_transcript_and_the_state_of_the_job() {
+    let client = Client::signed_in().await;
+    let id = client.record(1, "2026-12-27T10:00:00Z").await;
+    for (model, text, seconds_ago) in [
+        ("whisper-small", "ola mundo", 60),
+        ("whisper-large", "Olá, mundo.", 0),
+    ] {
+        sqlx::query(
+            "INSERT INTO derivations (entry_id, kind, model, content, detail, created_at)
+             VALUES ($1::uuid, 'transcript', $2, $3, '{\"language\": \"pt\"}', now() - make_interval(secs => $4))",
+        )
+        .bind(&id)
+        .bind(model)
+        .bind(text)
+        .bind(seconds_ago)
+        .execute(&client.database.app)
+        .await
+        .unwrap();
+    }
+    // Another kind of derivation is not mistaken for the transcript.
+    sqlx::query("INSERT INTO derivations (entry_id, kind, model, content) VALUES ($1::uuid, 'summary', 'm', 'later')")
+        .bind(&id)
+        .execute(&client.database.app)
+        .await
+        .unwrap();
+    execute(&client.database.app, "UPDATE jobs SET status = 'done'")
+        .await
+        .unwrap();
+
+    let entry = client.get("/entries").await.json()["entries"][0].clone();
+
+    assert_eq!(
+        entry["transcript"],
+        json!({ "text": "Olá, mundo.", "model": "whisper-large", "detail": { "language": "pt" } })
+    );
+    assert_eq!(entry["transcription"], "done");
+}
+
+#[tokio::test]
+async fn another_owners_entries_and_files_stay_out_of_sight() {
+    let client = Client::signed_in().await;
+    let mine = client.record(1, "2026-12-27T10:00:00Z").await;
+    // Someone else, with an entry and a file of their own, put there directly.
+    let theirs = recording("theirs");
+    let their_hash = sha256(&theirs);
+    client
+        .store
+        .put(&their_hash, theirs.clone().into())
+        .await
+        .unwrap();
+    let other_owner = client.database.add_owner().await;
+    client.database.add_blob(&their_hash).await;
+    let their_entry = client
+        .database
+        .add_entry(&other_owner, "voice", Some(&their_hash), None)
+        .await
+        .unwrap();
+
+    assert_eq!(client.page("").await.0, [mine]);
+    let their_file = client.get(&format!("/blobs/{their_hash}")).await;
+    assert_eq!(their_file.status, StatusCode::NOT_FOUND);
+    assert_eq!(their_file.json(), json!({ "error": "not_found" }));
+    assert_eq!(
+        client
+            .get(&format!("/blobs/{}", "0".repeat(64)))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    // Their entry's id is taken, and trying it reveals and changes nothing.
+    let mut clash = voice_entry(&recording("1"));
+    clash["id"] = json!(their_entry);
+    assert_eq!(client.create(clash).await.status, StatusCode::CONFLICT);
+    let owner_of_their_entry: String =
+        sqlx::query("SELECT owner_id::text FROM entries WHERE id = $1::uuid")
+            .bind(&their_entry)
+            .fetch_one(&client.database.owner)
+            .await
+            .unwrap()
+            .get(0);
+    assert_eq!(owner_of_their_entry, other_owner);
+}
+
+#[tokio::test]
+async fn when_the_file_store_is_down_nothing_is_recorded_and_a_retry_succeeds() {
+    let mut client = Client::signed_in().await;
+    let working = client.store.clone();
+    client.store = Arc::new(BrokenStore);
+
+    let failed = client.upload(ONE_SECOND).await;
+
+    assert_eq!(failed.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(failed.json(), json!({ "error": "internal" }));
+    assert_eq!(count(&client.database.owner, "blobs").await, 0);
+    // The store comes back; the same upload now goes through.
+    client.store = working;
+    assert_eq!(client.upload(ONE_SECOND).await.status, StatusCode::CREATED);
+    client.create(voice_entry(ONE_SECOND)).await;
+    // And if it goes down again, playing the file fails cleanly.
+    client.store = Arc::new(BrokenStore);
+    let playback = client.get(&format!("/blobs/{}", sha256(ONE_SECOND))).await;
+    assert_eq!(playback.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(playback.json(), json!({ "error": "internal" }));
+}
+
+#[tokio::test]
+async fn an_entry_without_a_file_shows_in_the_timeline_with_nothing_to_play_or_transcribe() {
+    let client = Client::signed_in().await;
+    // The API does not create such entries yet; the data model allows them.
+    let owner: String = sqlx::query("SELECT id::text FROM owners")
+        .fetch_one(&client.database.app)
+        .await
+        .unwrap()
+        .get(0);
+    let note = client
+        .database
+        .add_entry(&owner, "text", None, None)
+        .await
+        .unwrap();
+
+    let entry = client.get("/entries").await.json()["entries"][0].clone();
+
+    assert_eq!(entry["id"], note);
+    assert_eq!(entry["kind"], "text");
+    assert_eq!(entry["blob"], Value::Null);
+    assert_eq!(entry["transcript"], Value::Null);
+    assert_eq!(entry["transcription"], Value::Null);
+}

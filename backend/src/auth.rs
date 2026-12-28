@@ -51,7 +51,7 @@ fn totp(secret: &[u8]) -> Totp {
 /// A new random session token, as 64 hexadecimal characters.
 fn new_token() -> String {
     let bytes: [u8; 32] = rand::random();
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    crate::hex(&bytes)
 }
 
 /// What is stored in place of a token.

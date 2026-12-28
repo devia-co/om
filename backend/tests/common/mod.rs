@@ -6,12 +6,81 @@
 // Each test file uses a different part of this.
 #![allow(dead_code)]
 
-use om_backend::db;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use bytes::Bytes;
+use om_backend::{
+    blobs::{BlobError, BlobStore, S3BlobStore, S3Settings},
+    db,
+};
 use sqlx::{PgPool, Row};
 use testcontainers_modules::{
+    minio::MinIO,
     postgres::Postgres,
     testcontainers::{ContainerAsync, ImageExt, runners::AsyncRunner},
 };
+
+/// A one-second recording: FLAC, mono, 16 kHz.
+pub const ONE_SECOND: &[u8] = include_bytes!("../fixtures/one-second.flac");
+
+/// A local S3-compatible server with one empty bucket. Tests never touch
+/// Backblaze.
+pub struct Storage {
+    _container: ContainerAsync<MinIO>,
+    pub endpoint: String,
+}
+
+impl Storage {
+    pub const BUCKET: &str = "om-test";
+    pub const REGION: &str = "us-east-1";
+    pub const KEY_ID: &str = "minioadmin";
+    pub const KEY: &str = "minioadmin";
+
+    pub async fn start() -> Storage {
+        let container = MinIO::default()
+            // A folder in the server's data directory is a bucket.
+            .with_copy_to(format!("/data/{}/.keep", Self::BUCKET), Vec::new())
+            // As root, so that the server may write into that folder.
+            .with_user("0")
+            .start()
+            .await
+            .unwrap();
+        let host = container.get_host().await.unwrap();
+        let port = container.get_host_port_ipv4(9000).await.unwrap();
+        Storage {
+            _container: container,
+            endpoint: format!("http://{host}:{port}"),
+        }
+    }
+
+    pub fn store(&self) -> Arc<dyn BlobStore> {
+        Arc::new(
+            S3BlobStore::new(S3Settings {
+                endpoint: self.endpoint.clone(),
+                region: Self::REGION.to_string(),
+                bucket: Self::BUCKET.to_string(),
+                key_id: Self::KEY_ID.to_string(),
+                key: Self::KEY.to_string(),
+            })
+            .unwrap(),
+        )
+    }
+}
+
+/// A file store that is down: every call fails.
+pub struct BrokenStore;
+
+#[async_trait]
+impl BlobStore for BrokenStore {
+    async fn put(&self, _hash: &str, _bytes: Bytes) -> Result<(), BlobError> {
+        Err(BlobError("the store is down".to_string()))
+    }
+
+    async fn get(&self, _hash: &str) -> Result<Bytes, BlobError> {
+        Err(BlobError("the store is down".to_string()))
+    }
+}
 
 /// Postgres error codes the tests expect.
 pub const INSUFFICIENT_PRIVILEGE: &str = "42501";
