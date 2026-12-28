@@ -61,7 +61,7 @@ Each step is one pull request with green CI.
 
 Steps 6 and 7 were swapped on 2026-12-28: transcription has to be measured on the real machine, so the machine comes first.
 
-The API is documented in `docs/api/openapi.json`, generated from the code and checked by the tests (ADR 0021). Still to decide with the owner: the page that renders it and where that page is published. Proposed: a viewer page served by the backend at `/docs`.
+The API is documented in `docs/api/openapi.json`, generated from the code and checked by the tests (ADR 0021). It is read as a page, `docs/api/index.html`, opened from the repository in a browser. The owner does not want the documentation public, so the server serves none of it (ADR 0024).
 
 ## Data model
 

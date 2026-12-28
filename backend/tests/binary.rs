@@ -455,6 +455,22 @@ fn refuses_a_command_it_does_not_know() {
 }
 
 #[test]
+fn prints_the_page_of_the_api_that_is_kept_in_the_repository() {
+    let output = Command::new(env!("CARGO_BIN_EXE_om-backend"))
+        .arg("api-page")
+        .env_remove("OM_LISTEN")
+        .env_remove("OM_DATABASE_URL")
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        String::from_utf8(output.stdout).unwrap() == include_str!("../../docs/api/index.html"),
+        "docs/api/index.html is out of date: run `cargo run -- api-page > ../docs/api/index.html` in backend/"
+    );
+}
+
+#[test]
 fn prints_the_description_of_the_api_that_is_kept_in_the_repository() {
     let output = Command::new(env!("CARGO_BIN_EXE_om-backend"))
         .arg("openapi")

@@ -65,6 +65,7 @@ struct App {
         title = "om",
         description = "The API of om, a personal, append-only log of facts.\n\nEvery request except `GET /health` and `POST /session` needs a session: sign in with `POST /session` and send the token it returns as `Authorization: Bearer <token>`.\n\nRefusals carry a JSON body `{\"error\": \"<reason>\"}` with a short, stable reason. Any request can also fail with status 500 and the reason `internal`, which means something went wrong on the server; the detail is in its log."
     ),
+    servers((url = "https://om.devia.co")),
     modifiers(&SessionToken),
     tags(
         (name = "service", description = "Whether the service is up"),
@@ -117,6 +118,16 @@ pub fn openapi() -> String {
         .expect("the description is plain data");
     text.push('\n');
     text
+}
+
+/// The description of the API as a page to open in a browser, kept in
+/// `docs/api/index.html`. The description is written into the page, because
+/// a page opened from a file cannot read another file. See ADR 0024.
+pub fn api_page() -> String {
+    // `</` cannot appear inside a script element without ending it; `<\/`
+    // means the same in JSON.
+    let description = openapi().replace("</", "<\\/");
+    include_str!("api_page.html").replace("{{openapi}}", description.trim_end())
 }
 
 /// Which build of the program this is: the commit it was built from when CI

@@ -29,11 +29,14 @@ backend/scripts/prepare-queries.sh
 
 The backend program has three commands, described at the top of `backend/src/main.rs` together with the settings each needs: no argument serves requests, `migrate` updates the database schema, `enrol` sets up the authenticator app.
 
-The description of the API, `docs/api/openapi.json`, is generated from the backend's code, and the tests fail when it is out of date. After changing a route, refresh it:
+To read the API, open `docs/api/index.html` in a browser (double-click it in Finder). Nothing is served and the page makes no network requests.
+
+That page and the description behind it, `docs/api/openapi.json`, are generated from the backend's code, and the tests fail when either is out of date. After changing a route, refresh both:
 
 ```sh
 cd backend
 cargo run -- openapi > ../docs/api/openapi.json
+cargo run -- api-page > ../docs/api/index.html
 ```
 
 The backend's tests also start a local S3-compatible server in Docker for files. They never use Backblaze.

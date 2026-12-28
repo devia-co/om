@@ -10,6 +10,8 @@
 //!
 //! - `om-backend openapi` prints the description of the API, which is kept
 //!   in `docs/api/openapi.json`. Needs no settings.
+//! - `om-backend api-page` prints the same description as a page to read in
+//!   a browser, kept in `docs/api/index.html`. Needs no settings.
 //!
 //! - `om-backend app-password` lets the application role sign in to the
 //!   database with the password in `OM_APP_PASSWORD`. The deploy runs it
@@ -39,6 +41,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Some("app-password") => app_password().await,
         Some("openapi") => {
             print!("{}", om_backend::openapi());
+            Ok(())
+        }
+        Some("api-page") => {
+            print!("{}", om_backend::api_page());
             Ok(())
         }
         Some(other) => Err(format!("unknown command: {other}").into()),
