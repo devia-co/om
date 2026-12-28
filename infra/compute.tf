@@ -106,44 +106,11 @@ locals {
       ed25519_public  = tls_private_key.host.public_key_openssh
     }
 
-    write_files = [
-      {
-        path        = "/usr/local/bin/om-update"
-        permissions = "0755"
-        content     = file("${path.module}/server/om-update")
-      },
-      {
-        path        = "/etc/systemd/system/om-update.service"
-        permissions = "0644"
-        content     = file("${path.module}/server/om-update.service")
-      },
-      {
-        path        = "/etc/systemd/system/om-update.timer"
-        permissions = "0644"
-        content     = file("${path.module}/server/om-update.timer")
-      },
-      {
-        path        = "/etc/systemd/system/om-backend.service"
-        permissions = "0644"
-        content     = file("${path.module}/server/om-backend.service")
-      },
-      {
-        path        = "/etc/systemd/system/om-caddy.service"
-        permissions = "0644"
-        content     = file("${path.module}/server/om-caddy.service")
-      },
-      {
-        path        = "/etc/caddy/Caddyfile"
-        permissions = "0644"
-        content     = file("${path.module}/server/Caddyfile")
-      },
-    ]
-
+    # The server's own files (scripts, services) are not written here but
+    # copied in afterwards, with the settings: what is written at first boot
+    # can only be changed by replacing the machine.
     runcmd = [
       "install --directory --mode 0700 /etc/om /var/lib/om",
-      "systemctl daemon-reload",
-      "systemctl enable om-backend",
-      "systemctl enable --now om-caddy",
     ]
   }
 }
@@ -162,6 +129,13 @@ resource "hcloud_server" "om" {
     ipv4_enabled = true
     ipv4         = hcloud_primary_ip.om.id
     ipv6_enabled = false
+  }
+
+  lifecycle {
+    # user_data is read once, when the machine first boots. Hetzner can only
+    # change it by destroying the machine, which would be pointless: nothing
+    # reads it again. A new machine gets the current text.
+    ignore_changes = [user_data]
   }
 }
 
@@ -191,6 +165,18 @@ locals {
 
   # What the serving container gets: the application role and the storage
   # key that cannot delete.
+  # The server's own files: the update script, the services and Caddy's
+  # configuration. Copied onto the machine by `server_settings` below, and
+  # copied again whenever one of them changes.
+  server_files = {
+    "/usr/local/bin/om-update"               = file("${path.module}/server/om-update")
+    "/etc/systemd/system/om-update.service"  = file("${path.module}/server/om-update.service")
+    "/etc/systemd/system/om-update.timer"    = file("${path.module}/server/om-update.timer")
+    "/etc/systemd/system/om-backend.service" = file("${path.module}/server/om-backend.service")
+    "/etc/systemd/system/om-caddy.service"   = file("${path.module}/server/om-caddy.service")
+    "/etc/caddy/Caddyfile"                   = file("${path.module}/server/Caddyfile")
+  }
+
   app_settings = join("\n", [
     "OM_LISTEN=0.0.0.0:8080",
     "OM_DATABASE_URL=postgres://om_app:${random_password.app_database.result}@${neon_project.om.primary_compute.host}/${neon_project.om.database_name}?sslmode=verify-full",
@@ -204,10 +190,15 @@ locals {
 }
 
 resource "terraform_data" "server_settings" {
-  # Copied again when the machine is replaced or the application's settings
-  # change. After changing the owner role's password in Neon or the registry
-  # token, run `./tf apply -var ssh_open=true -replace=terraform_data.server_settings`.
-  triggers_replace = [hcloud_server.om.id, sha256(local.app_settings)]
+  # Copied again when the machine is replaced, or when the application's
+  # settings or one of the server's files change. After changing the owner
+  # role's password in Neon or the registry token, run
+  # `./tf apply -var ssh_open=true -replace=terraform_data.server_settings`.
+  triggers_replace = [
+    hcloud_server.om.id,
+    sha256(local.app_settings),
+    sha256(jsonencode(local.server_files)),
+  ]
 
   connection {
     type        = "ssh"
@@ -219,7 +210,36 @@ resource "terraform_data" "server_settings" {
 
   # Wait for the first boot to finish installing things.
   provisioner "remote-exec" {
-    inline = ["cloud-init status --wait >/dev/null"]
+    inline = [
+      "cloud-init status --wait >/dev/null",
+      "install --directory /etc/caddy",
+    ]
+  }
+
+  # The server's own files. One block each: Terraform cannot loop here.
+  provisioner "file" {
+    content     = local.server_files["/usr/local/bin/om-update"]
+    destination = "/usr/local/bin/om-update"
+  }
+  provisioner "file" {
+    content     = local.server_files["/etc/systemd/system/om-update.service"]
+    destination = "/etc/systemd/system/om-update.service"
+  }
+  provisioner "file" {
+    content     = local.server_files["/etc/systemd/system/om-update.timer"]
+    destination = "/etc/systemd/system/om-update.timer"
+  }
+  provisioner "file" {
+    content     = local.server_files["/etc/systemd/system/om-backend.service"]
+    destination = "/etc/systemd/system/om-backend.service"
+  }
+  provisioner "file" {
+    content     = local.server_files["/etc/systemd/system/om-caddy.service"]
+    destination = "/etc/systemd/system/om-caddy.service"
+  }
+  provisioner "file" {
+    content     = local.server_files["/etc/caddy/Caddyfile"]
+    destination = "/etc/caddy/Caddyfile"
   }
 
   # Read by the serving container.
@@ -251,6 +271,17 @@ resource "terraform_data" "server_settings" {
       "chmod 0600 /etc/om/app.env /etc/om/owner.env /etc/om/registry-token",
       "docker login ghcr.io --username ${local.registry_user} --password-stdin < /etc/om/registry-token",
       "rm /etc/om/registry-token",
+      "chmod 0755 /usr/local/bin/om-update",
+      # Where om-update keeps the speech model, and the setting that names
+      # it, which om-update fills in once the model is on disk. The service
+      # needs both to exist.
+      "install --directory --mode 0755 /var/lib/om/models",
+      "touch /etc/om/whisper.env",
+      "systemctl daemon-reload",
+      "systemctl enable om-backend",
+      "systemctl enable --now om-caddy",
+      # Only if it is running: before the first deploy there is no image.
+      "systemctl try-restart om-backend",
       "systemctl enable --now om-update.timer",
     ]
   }
