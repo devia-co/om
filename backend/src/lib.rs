@@ -119,15 +119,26 @@ pub fn openapi() -> String {
     text
 }
 
+/// Which build of the program this is: the commit it was built from when CI
+/// built it for the server, `dev` anywhere else. Fixed when the program is
+/// compiled, from the `OM_VERSION` variable of the build.
+const VERSION: &str = match option_env!("OM_VERSION") {
+    Some(version) => version,
+    None => "dev",
+};
+
 #[derive(Serialize, ToSchema)]
 struct Health {
     /// Always `ok`.
     status: &'static str,
+    /// The commit this build was made from, or `dev` for a local build.
+    version: &'static str,
 }
 
 /// Is the service up?
 ///
-/// Used by the deploy and by the Mac app. Needs no session.
+/// Used by the deploy, which also reads `version` to know that the server is
+/// running the build it just published, and by the Mac app. Needs no session.
 #[utoipa::path(
     get,
     path = "/health",
@@ -135,7 +146,10 @@ struct Health {
     responses((status = 200, description = "The service is up", body = Health))
 )]
 async fn health() -> Json<Health> {
-    Json(Health { status: "ok" })
+    Json(Health {
+        status: "ok",
+        version: VERSION,
+    })
 }
 
 /// Why a request was refused.

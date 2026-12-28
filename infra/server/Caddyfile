@@ -1,0 +1,10 @@
+# Caddy answers on ports 80 and 443, obtains and renews the certificate for
+# this name by itself, and passes every request to the backend.
+{
+	# Certificates come from Let's Encrypt only.
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+}
+
+om.devia.co {
+	reverse_proxy 127.0.0.1:8080
+}

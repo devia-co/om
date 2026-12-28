@@ -22,6 +22,19 @@ fn run(command: &str, url: &str) -> Output {
         .unwrap()
 }
 
+/// A password of the kind the deploy generates: long, letters and digits.
+const APP_PASSWORD: &str = "Zx81Spectrum48kAmstradCpc464Msx2";
+
+/// Runs `om-backend app-password` against the database at `url`.
+fn set_app_password(url: &str, password: &str) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_om-backend"))
+        .arg("app-password")
+        .env("OM_DATABASE_URL", url)
+        .env("OM_APP_PASSWORD", password)
+        .output()
+        .unwrap()
+}
+
 fn stderr(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
@@ -38,18 +51,14 @@ impl Prepared {
         let server = Server::start().await;
         let migrated = run("migrate", &server.owner_url());
         assert!(migrated.status.success(), "{}", stderr(&migrated));
-        execute(
-            &server.owner().await,
-            "ALTER ROLE om_app LOGIN PASSWORD 'app'",
-        )
-        .await
-        .unwrap();
+        let allowed = set_app_password(&server.owner_url(), APP_PASSWORD);
+        assert!(allowed.status.success(), "{}", stderr(&allowed));
         let storage = Storage::start().await;
         Prepared { server, storage }
     }
 
     fn app_url(&self) -> String {
-        self.server.url_as("om_app", "app")
+        self.server.url_as("om_app", APP_PASSWORD)
     }
 
     /// The server program, set up to use this database and file store but
@@ -156,7 +165,10 @@ async fn the_owner_enrols_signs_in_and_the_server_stops_cleanly_on_terminate() {
     let server = Program::start(&prepared);
     let health = server.request("GET", "/health", "", "");
     assert!(health.starts_with("HTTP/1.1 200"), "{health}");
-    assert!(health.ends_with(r#"{"status":"ok"}"#), "{health}");
+    assert!(
+        health.ends_with(r#"{"status":"ok","version":"dev"}"#),
+        "{health}"
+    );
 
     // The code on the phone signs in.
     let code = phone.generate(OffsetDateTime::now_utc().unix_timestamp() as u64);
@@ -270,6 +282,79 @@ async fn the_application_role_can_neither_enrol_nor_migrate() {
     .unwrap();
     let migrated = run("migrate", &fresh.url_as("om_app", "app"));
     assert!(!migrated.status.success());
+}
+
+#[tokio::test]
+async fn the_application_role_cannot_sign_in_until_it_is_given_a_password() {
+    let server = Server::start().await;
+    assert!(run("migrate", &server.owner_url()).status.success());
+    let url = server.url_as("om_app", APP_PASSWORD);
+    assert!(sqlx::PgPool::connect(&url).await.is_err());
+
+    let allowed = set_app_password(&server.owner_url(), APP_PASSWORD);
+    assert!(allowed.status.success(), "{}", stderr(&allowed));
+    assert_eq!(
+        String::from_utf8_lossy(&allowed.stdout),
+        "the application role can sign in\n"
+    );
+    let app = sqlx::PgPool::connect(&url).await.unwrap();
+    assert_eq!(count(&app, "entries").await, 0);
+
+    // Every deploy sets it again.
+    let again = set_app_password(&server.owner_url(), APP_PASSWORD);
+    assert!(again.status.success(), "{}", stderr(&again));
+    assert!(sqlx::PgPool::connect(&url).await.is_ok());
+}
+
+#[tokio::test]
+async fn refuses_a_password_that_could_not_be_written_into_a_statement_safely() {
+    let server = Server::start().await;
+    assert!(run("migrate", &server.owner_url()).status.success());
+    let short = "abc123";
+    let quoted = "Zx81Spectrum48kAmstradCpc464Msx2' SUPERUSER PASSWORD 'x";
+    for password in [short, quoted] {
+        let refused = set_app_password(&server.owner_url(), password);
+        assert!(!refused.status.success());
+        assert!(
+            stderr(&refused).contains("at least 32 characters, letters and digits only"),
+            "{}",
+            stderr(&refused)
+        );
+    }
+    let owner = server.owner().await;
+    let row = sqlx::query("SELECT rolcanlogin, rolsuper FROM pg_roles WHERE rolname = 'om_app'")
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+    use sqlx::Row;
+    assert!(!row.get::<bool, _>("rolcanlogin"));
+    assert!(!row.get::<bool, _>("rolsuper"));
+}
+
+#[tokio::test]
+async fn the_application_role_cannot_change_its_own_way_in() {
+    let prepared = Prepared::start().await;
+    let other = "Msx2Zx81Spectrum48kAmstradCpc464";
+    let refused = set_app_password(&prepared.app_url(), other);
+    assert!(!refused.status.success());
+    assert!(
+        stderr(&refused).contains("permission denied"),
+        "{}",
+        stderr(&refused)
+    );
+    let url = prepared.server.url_as("om_app", other);
+    assert!(sqlx::PgPool::connect(&url).await.is_err());
+}
+
+#[test]
+fn fails_when_no_application_password_is_given() {
+    let output = run("app-password", "postgres://nobody@127.0.0.1:1/none");
+    assert!(!output.status.success());
+    assert!(
+        stderr(&output).contains("set OM_APP_PASSWORD"),
+        "{}",
+        stderr(&output)
+    );
 }
 
 #[tokio::test]

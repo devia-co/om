@@ -640,7 +640,7 @@ async fn health_needs_no_session_and_unknown_paths_are_not_found() {
     let body = health.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(
         serde_json::from_slice::<Value>(&body).unwrap(),
-        json!({ "status": "ok" })
+        json!({ "status": "ok", "version": "dev" })
     );
     assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
 }

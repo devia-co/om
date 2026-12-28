@@ -21,7 +21,7 @@ Read `docs/design.md` before planning anything non-trivial. Decisions live in `d
 | Backend | Rust |
 | Database | Postgres on Neon, accessed with `sqlx`, migrations with `sqlx migrate` (plain SQL files) |
 | Files | Backblaze B2 (S3-compatible), region `eu-central-003` |
-| Compute | Hetzner Cloud, the cheapest always-on machine, running the backend container at `https://om.devia.co` behind a stable IP |
+| Compute | Hetzner Cloud, the cheapest always-on machine, running the backend container at `https://om.devia.co` behind Caddy (HTTPS) and a stable IP. See ADR 0022 |
 | Sign-in | One user, authenticator-app codes (TOTP). See ADR 0010 |
 | Infrastructure | Terraform, everything declared, including GitHub Actions secrets |
 
@@ -70,6 +70,7 @@ Bootstrap credentials are in the macOS Keychain (account = the macOS user). The 
 | `hetzner-api-token-personal-log` | Hetzner Cloud token, read/write, project `personal-log` |
 | `backblaze-key-id-personal-log` | Backblaze B2 key ID |
 | `backblaze-app-key-personal-log` | Backblaze B2 application key (all buckets) |
+| `github-packages-token-personal-log` | GitHub token that can only read packages; the server uses it to fetch the backend's image |
 
 Read one with `security find-generic-password -a "$USER" -s <service> -w`, into an environment variable, never to the terminal.
 
@@ -85,5 +86,6 @@ This repo is `devia-co/om`. It belongs to the `devia-co` organisation and is dri
 ## Operations
 
 - `terraform apply` runs from the owner's Mac, with the Keychain credentials (`infra/tf`). Run `plan` first and tell the owner what it would add, change and destroy before applying. CI only checks formatting and validity and holds no infrastructure credentials (ADR 0017).
-- The backend deploys automatically on every merge to `main`.
+- The backend deploys automatically on every merge to `main`, after the tests pass: CI publishes the image and the server fetches it within a minute. The deploy also migrates the production database.
+- `infra/ssh` opens a shell on the server. `infra/enrol` is for the owner to run himself, never the assistant: it shows the authenticator secret.
 - The DNS record for `om.devia.co` is created by hand at Gandi (see `docs/design.md`).

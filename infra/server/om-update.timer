@@ -1,0 +1,10 @@
+# Checks for a new version of the backend once a minute.
+[Unit]
+Description=Check for a new om backend every minute
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=60s
+
+[Install]
+WantedBy=timers.target

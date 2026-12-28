@@ -1,0 +1,33 @@
+#!/bin/bash
+# Opens a shell on the server as its administrator, or runs one command there.
+#
+# The firewall keeps SSH closed. This opens it, connects, and closes it again
+# when the session ends, whichever way it ends.
+#
+# The administrator's key lives in Terraform's state. It is handed to the SSH
+# agent for one minute and never written to disk. The server's identity is
+# checked against the one Terraform generated, so no other machine can answer.
+#
+# Usage, from infra/:   ./ssh          ./ssh systemctl status om-backend
+set -euo pipefail
+cd "$(dirname "$0")"
+
+address="$(./tf output -raw server_address)"
+known_hosts="$(mktemp)"
+
+firewall() {
+  ./tf apply -input=false -auto-approve -target=hcloud_firewall.om -var "ssh_open=$1" >/dev/null
+}
+close() {
+  rm -f "$known_hosts"
+  echo "closing SSH in the firewall" >&2
+  firewall false
+}
+trap close EXIT
+
+echo "opening SSH in the firewall" >&2
+firewall true
+./tf output -raw server_host_key > "$known_hosts"
+./tf output -raw admin_private_key | ssh-add -q -t 60 -
+
+ssh -o UserKnownHostsFile="$known_hosts" -o StrictHostKeyChecking=yes "root@$address" "$@"

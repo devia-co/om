@@ -1,0 +1,15 @@
+#!/bin/bash
+# Connects the owner's authenticator app to om: shows a QR code to scan.
+#
+# Run by the owner, in the owner's own terminal: the secret behind the QR code
+# is shown once, here, and nowhere else. Running it again replaces the secret,
+# which is also how a lost phone or a locked sign-in is recovered (ADR 0019).
+#
+# It runs on the server, with the database owner's settings that only the
+# update otherwise uses.
+#
+# Usage, from infra/:   ./enrol
+set -euo pipefail
+cd "$(dirname "$0")"
+
+./ssh -t docker run --rm --env-file /etc/om/owner.env om-backend:current enrol

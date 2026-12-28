@@ -20,3 +20,50 @@ pub async fn connect(url: &str) -> Result<PgPool, sqlx::Error> {
 pub async fn migrate(pool: &PgPool) -> Result<(), MigrateError> {
     MIGRATIONS.run(pool).await
 }
+
+/// Why the application role's password was not set.
+#[derive(Debug)]
+pub enum PasswordError {
+    /// The password is not one this program will put into a statement.
+    Unsuitable,
+    Database(sqlx::Error),
+}
+
+impl std::fmt::Display for PasswordError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PasswordError::Unsuitable => write!(
+                f,
+                "the password must be at least 32 characters, letters and digits only"
+            ),
+            PasswordError::Database(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+impl std::error::Error for PasswordError {}
+
+impl From<sqlx::Error> for PasswordError {
+    fn from(error: sqlx::Error) -> Self {
+        PasswordError::Database(error)
+    }
+}
+
+/// Lets the application role, `om_app`, sign in to the database with
+/// `password`. The first migration creates that role unable to sign in
+/// (ADR 0018); the deploy runs this after migrating. Must run as the
+/// database owner. Setting the same password again is harmless.
+///
+/// Postgres does not take a password as a bound parameter, so it has to be
+/// written into the statement. Only long passwords made of letters and
+/// digits are accepted, which leaves nothing that could end the quoted text.
+pub async fn set_app_password(pool: &PgPool, password: &str) -> Result<(), PasswordError> {
+    if password.len() < 32 || !password.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+        return Err(PasswordError::Unsuitable);
+    }
+    let statement = format!("ALTER ROLE om_app LOGIN PASSWORD '{password}'");
+    sqlx::query(sqlx::AssertSqlSafe(statement))
+        .execute(pool)
+        .await?;
+    Ok(())
+}
