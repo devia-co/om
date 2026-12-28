@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE jobs\n                 SET status = CASE WHEN attempts >= $2 THEN 'failed' ELSE 'waiting' END,\n                     last_error = $3,\n                     updated_at = now()\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c3ceeaa8914bed9ea4c1ab71353e2f25b75f3d11cbac4e44ae0e3ba754c55fb2"
+}
