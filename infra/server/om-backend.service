@@ -1,0 +1,24 @@
+# Runs the backend container and keeps it running.
+[Unit]
+Description=om backend
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+# Containers may not read the machine's cloud metadata, which holds the
+# server's SSH host key.
+ExecStartPre=/bin/sh -c 'iptables -C DOCKER-USER -d 169.254.169.254 -j REJECT 2>/dev/null || iptables -I DOCKER-USER -d 169.254.169.254 -j REJECT'
+ExecStartPre=-/usr/bin/docker rm --force om-backend
+# Reachable only from this machine: Caddy is what faces the internet.
+ExecStart=/usr/bin/docker run --rm --name om-backend \
+  --env-file /etc/om/app.env \
+  --publish 127.0.0.1:8080:8080 \
+  --read-only --cap-drop ALL --security-opt no-new-privileges \
+  om-backend:current
+ExecStop=/usr/bin/docker stop om-backend
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

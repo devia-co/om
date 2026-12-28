@@ -1,0 +1,49 @@
+#!/bin/sh
+# Installs a new version of the backend. Runs as root on the server.
+#
+# This is the only thing the deploy key from CI may run (see compute.tf). It
+# takes a compressed Docker image on its input, and then:
+#   1. brings the database schema up to date, as the database owner;
+#   2. lets the application role sign in to the database;
+#   3. restarts the service on the new image;
+#   4. goes back to the previous image if the new one does not answer.
+set -eu
+
+image="$(gunzip | docker load | sed -n 's/^Loaded image: //p')"
+case "$image" in
+  om-backend:*) ;;
+  *) echo "expected one image named om-backend, got: $image" >&2; exit 1 ;;
+esac
+
+docker run --rm --env-file /etc/om/owner.env "$image" migrate
+docker run --rm --env-file /etc/om/owner.env "$image" app-password
+
+previous="$(docker image inspect --format '{{.Id}}' om-backend:current 2>/dev/null || true)"
+
+healthy() {
+  for _ in $(seq 30); do
+    if curl --silent --fail --max-time 2 http://127.0.0.1:8080/health >/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+docker tag "$image" om-backend:current
+systemctl restart om-backend
+if healthy; then
+  echo "now running $image"
+  # Keep only the image in use.
+  docker image prune --all --force >/dev/null
+  exit 0
+fi
+
+echo "$image did not answer on /health" >&2
+journalctl --unit om-backend --lines 30 --no-pager >&2 || true
+if [ -n "$previous" ]; then
+  docker tag "$previous" om-backend:current
+  systemctl restart om-backend
+  echo "went back to the previous version" >&2
+fi
+exit 1

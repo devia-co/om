@@ -11,8 +11,12 @@
 //! - `om-backend openapi` prints the description of the API, which is kept
 //!   in `docs/api/openapi.json`. Needs no settings.
 //!
-//! `migrate` and `enrol` need `OM_DATABASE_URL` connecting as the database
-//! owner; the application role is not allowed to do either.
+//! - `om-backend app-password` lets the application role sign in to the
+//!   database with the password in `OM_APP_PASSWORD`. The deploy runs it
+//!   after `migrate`.
+//!
+//! `migrate`, `enrol` and `app-password` need `OM_DATABASE_URL` connecting as
+//! the database owner; the application role is not allowed to do any of them.
 
 use std::{error::Error, sync::Arc};
 
@@ -32,6 +36,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         None => serve().await,
         Some("migrate") => migrate().await,
         Some("enrol") => enrol().await,
+        Some("app-password") => app_password().await,
         Some("openapi") => {
             print!("{}", om_backend::openapi());
             Ok(())
@@ -96,6 +101,19 @@ async fn serve() -> Result<(), Box<dyn Error>> {
 async fn migrate() -> Result<(), Box<dyn Error>> {
     db::migrate(&database().await?).await?;
     println!("the database is up to date");
+    Ok(())
+}
+
+async fn app_password() -> Result<(), Box<dyn Error>> {
+    let password = setting(
+        "OM_APP_PASSWORD",
+        "the password the application role signs in with",
+    )?;
+    // Turned into its text so the reason is printed in words.
+    if let Err(error) = db::set_app_password(&database().await?, &password).await {
+        return Err(error.to_string().into());
+    }
+    println!("the application role can sign in");
     Ok(())
 }
 

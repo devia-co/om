@@ -1,8 +1,10 @@
 name: Backend
 
 # Runs only when the backend, the API description it is checked against, or
-# this file changes.
+# this file changes. On main, once the tests pass, it also deploys.
 on:
+  # A button in the Actions tab, to deploy main again without a new merge.
+  workflow_dispatch:
   pull_request:
     paths: ["backend/**", "docs/api/**", ".github/workflows/backend.yml"]
   push:
@@ -12,9 +14,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request replaces the run in progress. On main runs
+# are never cancelled, so a deploy is not cut off half way.
 concurrency:
   group: backend-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -40,3 +44,31 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Tests with 100% line and function coverage
         run: cargo llvm-cov --locked --fail-under-lines 100 --fail-under-functions 100 --show-missing-lines
+
+  # The backend deploys on every merge to main (ADR 0014). CI builds the image
+  # and hands it to the server over SSH, with a key that can do only that
+  # (ADR 0022). The key and the server's address and identity are put in the
+  # repository's settings by Terraform.
+  deploy:
+    name: Deploy to om.devia.co
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the image
+        run: docker build --tag "om-backend:${GITHUB_SHA}" backend
+      - name: Hand the image to the server, which migrates the database and restarts
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
+        run: |
+          install --directory --mode 0700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
+          chmod 0600 ~/.ssh/deploy
+          # Only the machine Terraform created is accepted.
+          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
+          docker save "om-backend:${GITHUB_SHA}" | gzip \
+            | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "deploy@${DEPLOY_HOST}"

@@ -64,4 +64,21 @@ cd infra
 ./tf apply       # asks before changing anything
 ```
 
+The server (ADR 0022):
+
+```sh
+./ssh                                  # a shell on the server, as its administrator
+./ssh journalctl -u om-backend -n 50   # or one command: here, the backend's latest log lines
+./enrol                                # connect your authenticator app (shows a QR code)
+```
+
+Every merge to `main` that touches the backend is deployed once its tests pass. To deploy `main` again without a merge, use "Run workflow" on the Backend workflow in the Actions tab.
+
+To build and try the server's image locally:
+
+```sh
+docker build --tag om-backend:local backend
+docker run --rm om-backend:local openapi
+```
+
 `infra/bootstrap/` was applied once to create the bucket that holds Terraform's state. It does not need running again.

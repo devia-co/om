@@ -12,7 +12,11 @@ secret() {
 B2_APPLICATION_KEY_ID="$(secret backblaze-key-id-personal-log)"
 B2_APPLICATION_KEY="$(secret backblaze-app-key-personal-log)"
 NEON_API_KEY="$(secret neon-api-key-personal-log)"
-export B2_APPLICATION_KEY_ID B2_APPLICATION_KEY NEON_API_KEY
+HCLOUD_TOKEN="$(secret hetzner-api-token-personal-log)"
+# The GitHub token of the account that drives this repository, taken from gh
+# without changing which account gh uses by default.
+GITHUB_TOKEN="$(gh auth token --user zesantos)"
+export B2_APPLICATION_KEY_ID B2_APPLICATION_KEY NEON_API_KEY HCLOUD_TOKEN GITHUB_TOKEN
 
 # The state bucket is reached through B2's S3-compatible API, which takes the
 # same key pair under AWS's variable names.

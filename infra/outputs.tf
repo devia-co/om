@@ -43,3 +43,19 @@ output "backend_dev_key" {
   value     = b2_application_key.backend_dev.application_key
   sensitive = true
 }
+
+output "server_address" {
+  description = "The server's public IPv4 address: what the DNS record for om.devia.co points at."
+  value       = hcloud_primary_ip.om.ip_address
+}
+
+output "server_host_key" {
+  description = "The server's SSH identity, as a known_hosts line."
+  value       = "${hcloud_primary_ip.om.ip_address} ${trimspace(tls_private_key.host.public_key_openssh)}"
+}
+
+output "admin_private_key" {
+  description = "For infra/ssh. Do not print."
+  value       = tls_private_key.admin.private_key_openssh
+  sensitive   = true
+}
