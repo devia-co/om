@@ -5,11 +5,14 @@ edition = "2024"
 
 [dependencies]
 async-trait = "0.1.95"
+audioadapter-buffers = "5.2.0"
 axum = "0.8.9"
 bytes = "1.12.2"
+claxon = "0.4.3"
 object_store = { version = "0.14.3", features = ["aws"] }
 qrcode = { version = "0.15.0", default-features = false }
 rand = "0.10.5"
+rubato = "5.2.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
@@ -20,6 +23,7 @@ totp-rs = { version = "6.0.0", features = ["otpauth", "gen_secret"] }
 utoipa = { version = "6.0.0", features = ["uuid", "time"] }
 utoipa-axum = "0.3.0"
 uuid = { version = "1.30.0", features = ["serde"] }
+whisper-rs = "0.16.0"
 
 [dev-dependencies]
 async-trait = "0.1.95"

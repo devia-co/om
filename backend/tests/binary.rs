@@ -23,6 +23,14 @@ fn run(command: &str, url: &str) -> Output {
 }
 
 /// A password of the kind the deploy generates: long, letters and digits.
+/// A short spoken recording, and the smallest Whisper model to transcribe
+/// it with (`scripts/fetch-test-model.sh` downloads it).
+const ENGLISH: &[u8] = include_bytes!("fixtures/english-44k-mono.flac");
+const TEST_MODEL: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/target/test-models/ggml-tiny-q5_1.bin"
+);
+
 const APP_PASSWORD: &str = "Zx81Spectrum48kAmstradCpc464Msx2";
 
 /// Runs `om-backend app-password` against the database at `url`.
@@ -83,6 +91,7 @@ fn server_command() -> Command {
         .env("OM_BLOB_BUCKET", Storage::BUCKET)
         .env("OM_BLOB_KEY_ID", Storage::KEY_ID)
         .env("OM_BLOB_KEY", Storage::KEY)
+        .env_remove("OM_WHISPER_MODEL")
         .env_remove("OM_DATABASE_URL");
     command
 }
@@ -96,23 +105,26 @@ impl Program {
     /// Starts the server on any free port and waits until it says where it
     /// listens.
     fn start(prepared: &Prepared) -> Program {
-        let mut process = prepared
-            .server_command()
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
+        Program::start_command(prepared.server_command()).0
+    }
 
+    /// Starts `command` and waits until it says where it listens. Also
+    /// returns the line it prints next, about transcription.
+    fn start_command(mut command: Command) -> (Program, String) {
+        let mut process = command.stdout(Stdio::piped()).spawn().unwrap();
+
+        let mut output = BufReader::new(process.stdout.take().unwrap());
         let mut first_line = String::new();
-        BufReader::new(process.stdout.take().unwrap())
-            .read_line(&mut first_line)
-            .unwrap();
+        output.read_line(&mut first_line).unwrap();
         let address = first_line
             .trim()
             .strip_prefix("listening on ")
             .expect("the program announces its address first")
             .to_string();
+        let mut second_line = String::new();
+        output.read_line(&mut second_line).unwrap();
 
-        Program { process, address }
+        (Program { process, address }, second_line.trim().to_string())
     }
 
     /// Sends one HTTP request and returns the whole reply, as bytes.
@@ -238,6 +250,103 @@ async fn the_owner_enrols_signs_in_and_the_server_stops_cleanly_on_terminate() {
     );
 
     assert!(server.stop_with("-TERM").success());
+}
+
+#[tokio::test]
+async fn a_recording_sent_to_the_server_is_transcribed_in_the_background() {
+    let prepared = Prepared::start().await;
+    let enrolled = run("enrol", &prepared.server.owner_url());
+    let shown = String::from_utf8(enrolled.stdout).unwrap();
+    let address = shown
+        .lines()
+        .find_map(|line| line.strip_prefix("The same, as an address: "))
+        .expect("the address is printed");
+    let phone = Totp::from_url(address).unwrap();
+
+    let mut command = prepared.server_command();
+    command.env("OM_WHISPER_MODEL", TEST_MODEL);
+    let (server, said) = Program::start_command(command);
+    assert_eq!(said, "transcribing with whisper.cpp ggml-tiny-q5_1");
+
+    let code = phone.generate(OffsetDateTime::now_utc().unix_timestamp() as u64);
+    let signed_in = server.request(
+        "POST",
+        "/session",
+        "Content-Type: application/json\r\n",
+        &format!(r#"{{"code":"{code}"}}"#),
+    );
+    let token = signed_in
+        .rsplit_once(r#"{"token":""#)
+        .expect("a token is returned")
+        .1
+        .trim_end_matches(r#""}"#);
+    let authorization = format!("Authorization: Bearer {token}\r\n");
+
+    let hash = "c2b975157c77f94807080f076dc555f78a9bfe954203e80ef9a657a282bf6a76";
+    let uploaded = server.request_bytes(
+        "PUT",
+        &format!("/blobs/{hash}"),
+        &format!("{authorization}Content-Type: audio/flac\r\n"),
+        ENGLISH,
+    );
+    assert!(
+        uploaded.starts_with(b"HTTP/1.1 201"),
+        "{}",
+        String::from_utf8_lossy(&uploaded)
+    );
+    let created = server.request(
+        "POST",
+        "/entries",
+        &format!("{authorization}Content-Type: application/json\r\n"),
+        &format!(
+            r#"{{"id":"019b0000-0000-7000-8000-000000000002","kind":"voice","occurred_at":"2026-12-28T10:00:00Z","blob_hash":"{hash}"}}"#
+        ),
+    );
+    assert!(created.starts_with("HTTP/1.1 201"), "{created}");
+
+    // The worker looks for work every two seconds and the smallest model
+    // needs about one for this recording.
+    let mut timeline = String::new();
+    for _ in 0..120 {
+        timeline = server.request("GET", "/entries", &authorization, "");
+        if timeline.contains(r#""transcription":"done""#) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    let shown = timeline.to_lowercase();
+    assert!(shown.contains("thinking about the project"), "{timeline}");
+    assert!(shown.contains(r#""language":"en""#), "{timeline}");
+    assert!(
+        timeline.contains(r#""model":"whisper.cpp ggml-tiny-q5_1""#),
+        "{timeline}"
+    );
+
+    assert!(server.stop_with("-TERM").success());
+}
+
+#[tokio::test]
+async fn says_that_transcription_is_off_when_no_model_is_given() {
+    let prepared = Prepared::start().await;
+
+    let (server, said) = Program::start_command(prepared.server_command());
+
+    assert_eq!(said, "transcription is off: OM_WHISPER_MODEL is not set");
+    assert!(server.stop_with("-TERM").success());
+}
+
+#[tokio::test]
+async fn fails_when_the_model_cannot_be_loaded() {
+    let prepared = Prepared::start().await;
+
+    let output = prepared
+        .server_command()
+        .env("OM_WHISPER_MODEL", "/nowhere/ggml-missing.bin")
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty(), "it must not start listening");
 }
 
 #[tokio::test]
