@@ -1,0 +1,25 @@
+# Runs Caddy, which faces the internet: HTTPS on 443, and 80 for certificate
+# checks and redirects. The version is fixed here and changed on purpose.
+[Unit]
+Description=Caddy in front of the om backend
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+ExecStartPre=-/usr/bin/docker rm --force om-caddy
+# On the machine's own network, so it can reach the backend on 127.0.0.1.
+# The certificate and its key are kept in a Docker volume across restarts.
+ExecStart=/usr/bin/docker run --rm --name om-caddy \
+  --network host \
+  --volume /etc/caddy/Caddyfile:/etc/caddy/Caddyfile:ro \
+  --volume om-caddy-data:/data \
+  --volume om-caddy-config:/config \
+  --cap-drop ALL --cap-add NET_BIND_SERVICE \
+  caddy:2.11.9
+ExecStop=/usr/bin/docker stop om-caddy
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

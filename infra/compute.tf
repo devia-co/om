@@ -95,12 +95,12 @@ locals {
   cloud_config = {
     package_update  = true
     package_upgrade = true
-    packages        = ["docker.io", "caddy", "curl"]
+    packages        = ["docker.io", "curl"]
 
     # Passwords never work over SSH; only keys do.
     ssh_pwauth      = false
     ssh_deletekeys  = true
-    ssh_genkeytypes = []
+    ssh_genkeytypes = ["ed25519"]
     ssh_keys = {
       ed25519_private = tls_private_key.host.private_key_openssh
       ed25519_public  = tls_private_key.host.public_key_openssh
@@ -128,6 +128,11 @@ locals {
         content     = file("${path.module}/server/om-backend.service")
       },
       {
+        path        = "/etc/systemd/system/om-caddy.service"
+        permissions = "0644"
+        content     = file("${path.module}/server/om-caddy.service")
+      },
+      {
         path        = "/etc/caddy/Caddyfile"
         permissions = "0644"
         content     = file("${path.module}/server/Caddyfile")
@@ -138,7 +143,7 @@ locals {
       "install --directory --mode 0700 /etc/om /var/lib/om",
       "systemctl daemon-reload",
       "systemctl enable om-backend",
-      "systemctl restart caddy",
+      "systemctl enable --now om-caddy",
     ]
   }
 }

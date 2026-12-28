@@ -10,7 +10,7 @@ ADR 0010 puts the backend on the internet at `https://om.devia.co` with certific
 
 **The machine.** One Hetzner Cloud `cx23` (2 shared vCPU, 4 GB) in Falkenstein, running Ubuntu 26.04. It costs the same as the smallest machine with 2 GB. Its IPv4 address is a Hetzner primary IP, a resource of its own that is kept when the machine is destroyed. A firewall lets in ports 80 and 443.
 
-**HTTPS.** Caddy, installed on the machine, obtains and renews the certificate from Let's Encrypt and passes requests to the backend, which listens only on the machine itself. The owner chose Caddy over nginx with certbot (two parts to wire together) and over doing it inside the backend (delicate code of our own, hard to test). The certificate and its key exist only on the machine.
+**HTTPS.** Caddy, run on the machine from its official image at a fixed version (Ubuntu's own package is years behind), obtains and renews the certificate from Let's Encrypt and passes requests to the backend, which listens only on the machine itself. The owner chose Caddy over nginx with certbot (two parts to wire together) and over doing it inside the backend (delicate code of our own, hard to test). The certificate and its key exist only on the machine.
 
 **The backend** runs as a Docker container kept alive by systemd, as an ordinary user, with a read-only file system.
 
