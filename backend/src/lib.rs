@@ -1,11 +1,13 @@
 //! The om backend: an HTTP service in front of the log of facts.
 
+pub mod audio;
 pub mod auth;
 pub mod blobs;
 pub mod db;
 pub mod entries;
 pub mod flac;
 pub mod transcription;
+pub mod whisper;
 
 use std::{future::Future, sync::Arc};
 

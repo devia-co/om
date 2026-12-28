@@ -121,7 +121,7 @@ The bucket of original files plus the minimal entry rows are the source of truth
 
 ## Transcription
 
-Start with `whisper-rs` (Rust bindings to whisper.cpp, an open speech-recognition model that runs locally) behind a `Transcriber` trait. It is a placeholder; an AI API is expected to replace it.
+Start with `whisper-rs` (Rust bindings to whisper.cpp, an open speech-recognition model that runs locally) behind a `Transcriber` trait. It is a placeholder; an AI API is expected to replace it. The model is `medium`, quantised, chosen by measuring on the server: about four and a half minutes for a minute of audio (ADR 0026). Jobs are tried three times (ADR 0025).
 
 - It runs as a **background job** (ADR 0011), on the cheapest Hetzner machine to begin with (ADR 0014). Which model fits and how long it takes is to be measured there.
 - The app records **FLAC mono** (ADR 0012); the backend decodes it for the transcriber.
@@ -206,7 +206,7 @@ As of 2026-12-27 the owner's Mac has macOS 26.7.5, Xcode 27.3 (macOS 27.3 SDK, S
 ## Open questions
 
 1. Which transcription API replaces the placeholder, and when.
-2. Which Whisper model fits the cheapest machine, and how long a typical note takes there.
+2. How the chosen Whisper model does on real recordings of the owner's voice. It was chosen on synthetic speech (ADR 0026).
 3. How long an end-to-end run really takes on a macOS runner, and so how many fit in a month (ADR 0015).
 4. Sample rate and bit depth of recordings (ADR 0012).
 

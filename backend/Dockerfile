@@ -7,6 +7,17 @@
 # one pinned in rust-toolchain.toml, installed by the step below.
 FROM rust:1.100-slim-trixie AS build
 WORKDIR /src
+# Whisper (the speech model's program) is C++ and is compiled here, as part
+# of building the backend: it needs a C++ compiler, cmake and make to drive it, and
+# libclang to read its headers.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends cmake make g++ libclang-dev \
+    && rm -rf /var/lib/apt/lists/*
+# By default Whisper is compiled for the exact processor of the machine that
+# compiles it, which is CI's, not the server's. Name the processor features
+# instead: the ones every x86-64 server of the last ten years has. Without
+# them a transcription takes several times longer.
+ENV GGML_NATIVE=OFF GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON
 COPY rust-toolchain.toml .
 RUN rustup toolchain install
 # Check the SQL against the records in .sqlx instead of a live database.
