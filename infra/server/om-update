@@ -10,10 +10,56 @@
 #   3. restarts the service on the new image;
 #   4. goes back to the previous image if the new one does not answer.
 # An image that failed is remembered and not tried again every minute.
+#
+# It also puts the speech model on disk, once: a large file the backend
+# reads to transcribe recordings (ADR 0026, ADR 0027).
 set -eu
 
 published=ghcr.io/devia-co/om-backend:main
 failed_file=/var/lib/om/failed
+
+# --- The speech model ---------------------------------------------------------
+
+# Published for whisper.cpp at huggingface.co/ggerganov/whisper.cpp. The
+# checksum is the one published there; a file with any other contents is
+# thrown away. To change model, change both lines.
+model=ggml-medium-q5_0.bin
+model_sha256=19fea4b380c3a618ec4723c3eef2eb785ffba0d0538cf43f8f235e7b3b34220f
+models=/var/lib/om/models
+# Read by the backend's service. Empty until the model is on disk, so the
+# backend never starts pointing at a file that is not there.
+whisper_settings=/etc/om/whisper.env
+
+fetch_model() {
+  [ -f "$models/$model" ] && return 0
+  echo "fetching the speech model $model"
+  curl --fail --silent --show-error --location \
+    --output "$models/$model.part" \
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$model" || return 1
+  if ! echo "$model_sha256  $models/$model.part" | sha256sum --check --status; then
+    rm -f "$models/$model.part"
+    echo "the speech model that arrived is not the one expected" >&2
+    return 1
+  fi
+  chmod 0644 "$models/$model.part"
+  mv "$models/$model.part" "$models/$model"
+}
+
+# A failure here must not hold back a new version of the backend: it is
+# reported, and tried again in a minute.
+if fetch_model; then
+  wanted="OM_WHISPER_MODEL=/models/$model"
+  if [ "$(cat "$whisper_settings")" != "$wanted" ]; then
+    echo "$wanted" > "$whisper_settings"
+    # Only if it is running, so that it starts using the model.
+    systemctl try-restart om-backend
+    echo "the backend now transcribes with $model"
+  fi
+else
+  echo "could not fetch the speech model; transcription stays off for now" >&2
+fi
+
+# --- The backend ----------------------------------------------------------------
 
 docker pull --quiet "$published" >/dev/null
 new="$(docker image inspect --format '{{.Id}}' "$published")"

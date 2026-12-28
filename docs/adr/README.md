@@ -34,3 +34,4 @@ One file per decision, numbered, never renumbered.
 | 0024 | The API is read as a local page drawn by Scalar; nothing is served | accepted |
 | 0025 | A transcription job is tried three times, and a restart counts | accepted |
 | 0026 | Whisper `medium`, quantised, transcribes on the server | accepted |
+| 0027 | The server's files are copied in by Terraform; the server fetches the speech model | accepted |
