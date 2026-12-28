@@ -29,4 +29,4 @@ One file per decision, numbered, never renumbered.
 | 0019 | Sign-in: enrolment by command, 30-day sessions, lockout | accepted |
 | 0020 | Files are uploaded by hash, then referenced by entries | accepted |
 | 0021 | The API is described with OpenAPI, generated from the code | accepted |
-| 0022 | One machine behind Caddy; CI deploys by handing it an image over SSH | accepted |
+| 0022 | One machine behind Caddy; CI publishes an image and the server fetches it | accepted |

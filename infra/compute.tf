@@ -10,19 +10,13 @@ locals {
 # --- Keys and passwords, generated here so nobody picks or copies one -------
 
 # The server's own SSH identity. Generated here, not on the machine, so it
-# survives replacing the machine and CI can be told in advance whom to trust.
+# survives replacing the machine and infra/ssh knows in advance whom to trust.
 resource "tls_private_key" "host" {
   algorithm = "ED25519"
 }
 
 # For the owner's Mac to administer the server (infra/ssh).
 resource "tls_private_key" "admin" {
-  algorithm = "ED25519"
-}
-
-# For CI. On the server this key can run one program, om-deploy, and nothing
-# else: no shell, no file copy, no forwarding.
-resource "tls_private_key" "deploy" {
   algorithm = "ED25519"
 }
 
@@ -47,6 +41,17 @@ resource "hcloud_primary_ip" "om" {
   }
 }
 
+variable "ssh_open" {
+  description = <<-EOT
+    Whether the firewall lets SSH in. Nothing needs it day to day: deploys do
+    not use SSH. It has to be true while Terraform creates or replaces the
+    server, because Terraform copies the settings in over SSH. infra/ssh opens
+    it for the length of a session and closes it afterwards.
+  EOT
+  type        = bool
+  default     = false
+}
+
 resource "hcloud_firewall" "om" {
   name = "om"
 
@@ -64,12 +69,16 @@ resource "hcloud_firewall" "om" {
     port        = "443"
     source_ips  = ["0.0.0.0/0", "::/0"]
   }
-  rule {
-    description = "SSH, keys only: deploys from CI and the owner's Mac"
-    direction   = "in"
-    protocol    = "tcp"
-    port        = "22"
-    source_ips  = ["0.0.0.0/0", "::/0"]
+  # Closed unless asked for: see the variable.
+  dynamic "rule" {
+    for_each = var.ssh_open ? [1] : []
+    content {
+      description = "SSH, keys only: the owner's Mac administering the server"
+      direction   = "in"
+      protocol    = "tcp"
+      port        = "22"
+      source_ips  = ["0.0.0.0/0", "::/0"]
+    }
   }
 }
 
@@ -97,20 +106,21 @@ locals {
       ed25519_public  = tls_private_key.host.public_key_openssh
     }
 
-    users = [{
-      name        = "deploy"
-      shell       = "/bin/sh"
-      lock_passwd = true
-      ssh_authorized_keys = [
-        "restrict,command=\"sudo /usr/local/bin/om-deploy\" ${trimspace(tls_private_key.deploy.public_key_openssh)}",
-      ]
-    }]
-
     write_files = [
       {
-        path        = "/usr/local/bin/om-deploy"
+        path        = "/usr/local/bin/om-update"
         permissions = "0755"
-        content     = file("${path.module}/server/om-deploy")
+        content     = file("${path.module}/server/om-update")
+      },
+      {
+        path        = "/etc/systemd/system/om-update.service"
+        permissions = "0644"
+        content     = file("${path.module}/server/om-update.service")
+      },
+      {
+        path        = "/etc/systemd/system/om-update.timer"
+        permissions = "0644"
+        content     = file("${path.module}/server/om-update.timer")
       },
       {
         path        = "/etc/systemd/system/om-backend.service"
@@ -122,15 +132,10 @@ locals {
         permissions = "0644"
         content     = file("${path.module}/server/Caddyfile")
       },
-      {
-        path        = "/etc/sudoers.d/om-deploy"
-        permissions = "0440"
-        content     = "deploy ALL=(root) NOPASSWD: /usr/local/bin/om-deploy\n"
-      },
     ]
 
     runcmd = [
-      "install --directory --mode 0700 /etc/om",
+      "install --directory --mode 0700 /etc/om /var/lib/om",
       "systemctl daemon-reload",
       "systemctl enable om-backend",
       "systemctl restart caddy",
@@ -166,7 +171,19 @@ ephemeral "neon_connection_uri" "owner" {
   role       = neon_project.om.database_user
 }
 
+# Lets the server download the backend's image from GitHub's registry, which
+# is private. A token the owner makes by hand on GitHub, able to read packages
+# and nothing else, kept in the Keychain and passed in by ./tf. Ephemeral: it
+# is not written to Terraform's state.
+variable "registry_token" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+}
+
 locals {
+  registry_user = "zesantos"
+
   # What the serving container gets: the application role and the storage
   # key that cannot delete.
   app_settings = join("\n", [
@@ -183,8 +200,8 @@ locals {
 
 resource "terraform_data" "server_settings" {
   # Copied again when the machine is replaced or the application's settings
-  # change. After changing the owner role's password in Neon, run
-  # `./tf apply -replace=terraform_data.server_settings`.
+  # change. After changing the owner role's password in Neon or the registry
+  # token, run `./tf apply -var ssh_open=true -replace=terraform_data.server_settings`.
   triggers_replace = [hcloud_server.om.id, sha256(local.app_settings)]
 
   connection {
@@ -206,7 +223,7 @@ resource "terraform_data" "server_settings" {
     destination = "/etc/om/app.env"
   }
 
-  # Read only by om-deploy, for the two steps that need the database owner.
+  # Read only by om-update, for the two steps that need the database owner.
   # The serving container never sees it.
   provisioner "file" {
     content = join("\n", [
@@ -217,30 +234,19 @@ resource "terraform_data" "server_settings" {
     destination = "/etc/om/owner.env"
   }
 
-  provisioner "remote-exec" {
-    inline = ["chmod 0600 /etc/om/app.env /etc/om/owner.env"]
+  provisioner "file" {
+    content     = var.registry_token
+    destination = "/etc/om/registry-token"
   }
-}
 
-# --- What CI needs to deploy --------------------------------------------------
-
-# The only credential stored in GitHub. It cannot read Terraform's state, the
-# database or the files; it can hand the server a new image (ADR 0017).
-resource "github_actions_secret" "deploy_ssh_key" {
-  repository  = "om"
-  secret_name = "DEPLOY_SSH_KEY"
-  value       = tls_private_key.deploy.private_key_openssh
-}
-
-resource "github_actions_variable" "deploy_host" {
-  repository    = "om"
-  variable_name = "DEPLOY_HOST"
-  value         = hcloud_primary_ip.om.ip_address
-}
-
-# In the format of an SSH known_hosts line, so CI refuses any other machine.
-resource "github_actions_variable" "deploy_host_key" {
-  repository    = "om"
-  variable_name = "DEPLOY_HOST_KEY"
-  value         = "${hcloud_primary_ip.om.ip_address} ${trimspace(tls_private_key.host.public_key_openssh)}"
+  # Sign Docker in to the registry, and only then start checking for new
+  # versions, so the first check finds everything in place.
+  provisioner "remote-exec" {
+    inline = [
+      "chmod 0600 /etc/om/app.env /etc/om/owner.env /etc/om/registry-token",
+      "docker login ghcr.io --username ${local.registry_user} --password-stdin < /etc/om/registry-token",
+      "rm /etc/om/registry-token",
+      "systemctl enable --now om-update.timer",
+    ]
+  }
 }

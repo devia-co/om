@@ -17,11 +17,6 @@ terraform {
       source  = "hetznercloud/hcloud"
       version = "1.72.0"
     }
-    # Writes the deploy's credential into the repository's Actions secrets.
-    github = {
-      source  = "integrations/github"
-      version = "6.13.0"
-    }
     # Generates SSH keys and passwords, so no person ever picks or copies one.
     tls = {
       source  = "hashicorp/tls"
@@ -35,14 +30,9 @@ terraform {
 }
 
 # Credentials come from environment variables set by ./tf, never from files:
-# B2_APPLICATION_KEY_ID and B2_APPLICATION_KEY, NEON_API_KEY, HCLOUD_TOKEN
-# and GITHUB_TOKEN.
+# B2_APPLICATION_KEY_ID and B2_APPLICATION_KEY, NEON_API_KEY and HCLOUD_TOKEN.
 provider "b2" {}
 
 provider "neon" {}
 
 provider "hcloud" {}
-
-provider "github" {
-  owner = "devia-co"
-}

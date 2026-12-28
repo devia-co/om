@@ -317,7 +317,7 @@
           "service"
         ],
         "summary": "Is the service up?",
-        "description": "Used by the deploy and by the Mac app. Needs no session.",
+        "description": "Used by the deploy, which also reads `version` to know that the server is\nrunning the build it just published, and by the Mac app. Needs no session.",
         "operationId": "health",
         "responses": {
           "200": {
@@ -538,12 +538,17 @@
       "Health": {
         "type": "object",
         "required": [
-          "status"
+          "status",
+          "version"
         ],
         "properties": {
           "status": {
             "type": "string",
             "description": "Always `ok`."
+          },
+          "version": {
+            "type": "string",
+            "description": "The commit this build was made from, or `dev` for a local build."
           }
         }
       },

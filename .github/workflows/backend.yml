@@ -45,30 +45,42 @@ jobs:
       - name: Tests with 100% line and function coverage
         run: cargo llvm-cov --locked --fail-under-lines 100 --fail-under-functions 100 --show-missing-lines
 
-  # The backend deploys on every merge to main (ADR 0014). CI builds the image
-  # and hands it to the server over SSH, with a key that can do only that
-  # (ADR 0022). The key and the server's address and identity are put in the
-  # repository's settings by Terraform.
+  # The backend deploys on every merge to main (ADR 0014). CI publishes the
+  # image to GitHub's registry and the server fetches it within a minute
+  # (ADR 0022). CI never connects to the server and stores no secret for this:
+  # the token used to publish is the one GitHub gives every run.
   deploy:
     name: Deploy to om.devia.co
     needs: test
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/devia-co/om-backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the image
-        run: docker build --tag "om-backend:${GITHUB_SHA}" backend
-      - name: Hand the image to the server, which migrates the database and restarts
+        run: docker build --build-arg "OM_VERSION=${GITHUB_SHA}" --tag "${IMAGE}:${GITHUB_SHA}" --tag "${IMAGE}:main" backend
+      - name: Publish the image
         env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
-          DEPLOY_HOST_KEY: ${{ vars.DEPLOY_HOST_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          install --directory --mode 0700 ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy
-          chmod 0600 ~/.ssh/deploy
-          # Only the machine Terraform created is accepted.
-          printf '%s\n' "$DEPLOY_HOST_KEY" > ~/.ssh/known_hosts
-          docker save "om-backend:${GITHUB_SHA}" | gzip \
-            | ssh -i ~/.ssh/deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "deploy@${DEPLOY_HOST}"
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "${IMAGE}:${GITHUB_SHA}"
+          docker push "${IMAGE}:main"
+      - name: Wait until the server is running this version
+        run: |
+          for _ in $(seq 60); do
+            running="$(curl --silent --max-time 5 https://om.devia.co/health | jq --raw-output '.version' 2>/dev/null || true)"
+            if [ "$running" = "$GITHUB_SHA" ]; then
+              echo "om.devia.co is running ${GITHUB_SHA}"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "After 10 minutes om.devia.co is running '${running}', not ${GITHUB_SHA}." >&2
+          echo "The server keeps the previous version when a new one fails: see 'journalctl -u om-update' on the server." >&2
+          exit 1

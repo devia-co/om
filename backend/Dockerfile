@@ -12,6 +12,9 @@ RUN rustup toolchain install
 # Check the SQL against the records in .sqlx instead of a live database.
 ENV SQLX_OFFLINE=true
 COPY . .
+# The commit being built, compiled into the program and reported by /health.
+ARG OM_VERSION=dev
+ENV OM_VERSION=$OM_VERSION
 RUN cargo build --release --locked
 
 FROM debian:13-slim
@@ -24,4 +27,6 @@ RUN apt-get update \
 RUN useradd --system --uid 10001 --no-create-home om
 COPY --from=build /src/target/release/om-backend /usr/local/bin/om-backend
 USER om
+# Ties the published image to this repository on GitHub.
+LABEL org.opencontainers.image.source=https://github.com/devia-co/om
 ENTRYPOINT ["om-backend"]

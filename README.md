@@ -67,12 +67,12 @@ cd infra
 The server (ADR 0022):
 
 ```sh
-./ssh                                  # a shell on the server, as its administrator
+./ssh                                  # a shell on the server (opens SSH in the firewall, closes it after)
 ./ssh journalctl -u om-backend -n 50   # or one command: here, the backend's latest log lines
 ./enrol                                # connect your authenticator app (shows a QR code)
 ```
 
-Every merge to `main` that touches the backend is deployed once its tests pass. To deploy `main` again without a merge, use "Run workflow" on the Backend workflow in the Actions tab.
+Every merge to `main` that touches the backend is deployed once its tests pass: CI publishes the image to GitHub's registry, the server fetches it within a minute, and the run waits until `https://om.devia.co/health` reports the new commit. To deploy `main` again without a merge, use "Run workflow" on the Backend workflow in the Actions tab.
 
 To build and try the server's image locally:
 

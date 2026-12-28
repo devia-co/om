@@ -179,7 +179,7 @@ What exists (created 2026-12-27 by `infra/`):
 - Backblaze B2: `om-terraform-state` (Terraform's state), `om-blobs-prod` (Object Lock capability on, no retention) and `om-blobs-dev`. Two application keys, one per blob bucket. The production key can list, read and write, and cannot delete.
 - Neon: project `om-log` in Frankfurt, Postgres 18, database `om`, role `om_owner` (ADR 0016). The application's role, `om_app`, is created by the first migration and not by Terraform (ADR 0018).
 - Hetzner: one `cx23` machine in Falkenstein behind a firewall, with a primary IPv4 address that outlives the machine (ADR 0022). Caddy handles HTTPS; the backend runs as a container.
-- GitHub Actions: one secret, the deploy key, which can only hand the server a new image; and two variables, the server's address and SSH identity. Nothing in GitHub reaches Terraform's state, Backblaze or Neon.
+- GitHub: the backend's image, published by CI to the container registry (`ghcr.io/devia-co/om-backend`) and fetched by the server. No secrets are stored in GitHub Actions: nothing there reaches the server, Terraform's state, Backblaze or Neon.
 
 Deleting for real stays possible on purpose. The application cannot delete: its database role and its storage key do not allow it. The owner can, with the administrator role and the master key. People will eventually have to be able to ask for their data to be removed, which is one reason the production bucket has no retention period.
 

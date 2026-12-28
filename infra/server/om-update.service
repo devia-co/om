@@ -1,0 +1,10 @@
+# One check for a new version of the backend. Started by om-update.timer.
+[Unit]
+Description=Install the newest om backend, if there is one
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/om-update

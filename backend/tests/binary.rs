@@ -165,7 +165,10 @@ async fn the_owner_enrols_signs_in_and_the_server_stops_cleanly_on_terminate() {
     let server = Program::start(&prepared);
     let health = server.request("GET", "/health", "", "");
     assert!(health.starts_with("HTTP/1.1 200"), "{health}");
-    assert!(health.ends_with(r#"{"status":"ok"}"#), "{health}");
+    assert!(
+        health.ends_with(r#"{"status":"ok","version":"dev"}"#),
+        "{health}"
+    );
 
     // The code on the phone signs in.
     let code = phone.generate(OffsetDateTime::now_utc().unix_timestamp() as u64);

@@ -6,7 +6,7 @@
 # which is also how a lost phone or a locked sign-in is recovered (ADR 0019).
 #
 # It runs on the server, with the database owner's settings that only the
-# deploy otherwise uses.
+# update otherwise uses.
 #
 # Usage, from infra/:   ./enrol
 set -euo pipefail

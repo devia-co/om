@@ -1,0 +1,66 @@
+#!/bin/sh
+# Installs the newest version of the backend, if there is one. Runs as root on
+# the server, once a minute (om-update.timer).
+#
+# CI publishes the image to GitHub's registry; nothing from outside connects
+# to this machine to deploy. When the published image differs from the one
+# running, this:
+#   1. brings the database schema up to date, as the database owner;
+#   2. lets the application role sign in to the database;
+#   3. restarts the service on the new image;
+#   4. goes back to the previous image if the new one does not answer.
+# An image that failed is remembered and not tried again every minute.
+set -eu
+
+published=ghcr.io/devia-co/om-backend:main
+failed_file=/var/lib/om/failed
+
+docker pull --quiet "$published" >/dev/null
+new="$(docker image inspect --format '{{.Id}}' "$published")"
+current="$(docker image inspect --format '{{.Id}}' om-backend:current 2>/dev/null || true)"
+
+if [ "$new" = "$current" ]; then
+  exit 0
+fi
+if [ -f "$failed_file" ] && [ "$new" = "$(cat "$failed_file")" ]; then
+  exit 0
+fi
+
+give_up() {
+  echo "$1" >&2
+  echo "$new" > "$failed_file"
+  exit 1
+}
+
+healthy() {
+  for _ in $(seq 30); do
+    if curl --silent --fail --max-time 2 http://127.0.0.1:8080/health >/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+echo "installing $new"
+docker run --rm --env-file /etc/om/owner.env "$published" migrate \
+  || give_up "the migration failed; still running the previous version"
+docker run --rm --env-file /etc/om/owner.env "$published" app-password \
+  || give_up "could not set the application role's password; still running the previous version"
+
+docker tag "$published" om-backend:current
+systemctl restart om-backend
+if healthy; then
+  echo "now running $new"
+  # Keep only the images in use.
+  docker image prune --all --force >/dev/null
+  exit 0
+fi
+
+journalctl --unit om-backend --lines 30 --no-pager >&2 || true
+if [ -n "$current" ]; then
+  docker tag "$current" om-backend:current
+  systemctl restart om-backend
+  give_up "the new version did not answer on /health; went back to the previous one"
+fi
+give_up "the new version did not answer on /health"
