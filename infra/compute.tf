@@ -193,7 +193,7 @@ locals {
   # key that cannot delete.
   app_settings = join("\n", [
     "OM_LISTEN=0.0.0.0:8080",
-    "OM_DATABASE_URL=postgres://om_app:${random_password.app_database.result}@${neon_project.om.primary_compute.host}/${neon_project.om.database_name}?sslmode=require",
+    "OM_DATABASE_URL=postgres://om_app:${random_password.app_database.result}@${neon_project.om.primary_compute.host}/${neon_project.om.database_name}?sslmode=verify-full",
     "OM_BLOB_ENDPOINT=https://s3.eu-central-003.backblazeb2.com",
     "OM_BLOB_REGION=eu-central-003",
     "OM_BLOB_BUCKET=${b2_bucket.blobs_prod.bucket_name}",

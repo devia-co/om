@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use om_backend::db;
-use sqlx::Row;
+use sqlx::{Row, postgres::PgSslMode};
 
 #[tokio::test]
 async fn migrations_can_be_applied_again_without_effect() {
@@ -19,6 +19,51 @@ async fn migrations_can_be_applied_again_without_effect() {
 #[tokio::test]
 async fn connecting_with_an_unusable_address_fails() {
     assert!(db::connect("this is not a database address").await.is_err());
+}
+
+#[test]
+fn a_database_on_another_machine_is_always_verified() {
+    for asked in [
+        "",
+        "?sslmode=require",
+        "?sslmode=disable",
+        "?sslmode=prefer",
+    ] {
+        let options =
+            db::connect_options(&format!("postgres://om:secret@db.example.com/om{asked}")).unwrap();
+
+        assert!(
+            matches!(options.get_ssl_mode(), PgSslMode::VerifyFull),
+            "{asked:?} was not turned into full verification"
+        );
+    }
+}
+
+#[test]
+fn a_database_on_this_machine_is_left_as_the_address_asks() {
+    for host in ["localhost", "127.0.0.1", "[::1]"] {
+        let options =
+            db::connect_options(&format!("postgres://om:secret@{host}/om?sslmode=disable"))
+                .unwrap();
+
+        assert!(
+            matches!(options.get_ssl_mode(), PgSslMode::Disable),
+            "{host} was not left alone"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_database_on_another_machine_without_a_certificate_is_refused() {
+    let database = Database::start().await;
+    // The same test database, reached by a name that is not this machine's:
+    // it offers no certificate, so the connection must not be made.
+    let (_, port) = database.server.address.rsplit_once(':').unwrap();
+    let url = format!("postgres://postgres:postgres@localhost.:{port}/postgres");
+
+    let refusal = db::connect(&url).await.unwrap_err();
+
+    assert!(matches!(refusal, sqlx::Error::Tls(_)), "{refusal}");
 }
 
 #[tokio::test]
