@@ -32,3 +32,4 @@ One file per decision, numbered, never renumbered.
 | 0022 | One machine behind Caddy; CI publishes an image and the server fetches it | accepted |
 | 0023 | The backend always verifies the database's certificate | accepted |
 | 0024 | The API is read as a local page drawn by Scalar; nothing is served | accepted |
+| 0025 | A transcription job is tried three times, and a restart counts | accepted |

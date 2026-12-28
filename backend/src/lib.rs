@@ -5,6 +5,7 @@ pub mod blobs;
 pub mod db;
 pub mod entries;
 pub mod flac;
+pub mod transcription;
 
 use std::{future::Future, sync::Arc};
 
