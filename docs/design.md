@@ -59,6 +59,8 @@ Each step is one pull request with green CI.
 10. Keyword search.
 11. Mutation testing on the backend; bring this document up to date.
 
+Asked for by the owner on 2026-12-28, not yet placed in the order: **documentation of the API**, readable without opening the Rust code. Proposed, and not yet confirmed: an OpenAPI document generated from the code, kept in the repository and checked by CI, shown as a web page served by the backend at `/docs`. The page viewer would be a new tool and needs the owner's agreement (rule 13).
+
 ## Data model
 
 The first migration, `backend/migrations/0001_facts_and_derivations.sql`, is the reference; it is commented and meant to be read. In short:
