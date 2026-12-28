@@ -17,15 +17,20 @@
 //!   database with the password in `OM_APP_PASSWORD`. The deploy runs it
 //!   after `migrate`.
 //!
+//! Serving also takes `OM_WHISPER_MODEL`, the path of a Whisper model file.
+//! With it, waiting recordings are transcribed in the background; without
+//! it the server says so when it starts and recordings stay waiting.
+//!
 //! `migrate`, `enrol` and `app-password` need `OM_DATABASE_URL` connecting as
 //! the database owner; the application role is not allowed to do any of them.
 
-use std::{error::Error, sync::Arc};
+use std::{error::Error, sync::Arc, time::Duration};
 
 use om_backend::{
     auth,
-    blobs::{S3BlobStore, S3Settings},
-    db,
+    blobs::{BlobStore, S3BlobStore, S3Settings},
+    db, transcription,
+    whisper::Whisper,
 };
 use tokio::{
     net::TcpListener,
@@ -79,28 +84,78 @@ fn blob_store() -> Result<S3BlobStore, Box<dyn Error>> {
     Ok(S3BlobStore::new(settings)?)
 }
 
+/// How many processor threads a transcription may use: all of the server's.
+const WHISPER_THREADS: i32 = 2;
+
+/// How often the worker looks for recordings to transcribe when idle.
+const LOOK_FOR_WORK_EVERY: Duration = Duration::from_secs(2);
+
 async fn serve() -> Result<(), Box<dyn Error>> {
     // The address to listen on, for example `127.0.0.1:8080`. Required, so the
     // program never opens a port nobody asked for.
     let address = setting("OM_LISTEN", "the address to listen on")?;
-    let blobs = blob_store()?;
+    let blobs: Arc<dyn BlobStore> = Arc::new(blob_store()?);
     let db = database().await?;
+    // Loaded before listening: a server that cannot transcribe when it was
+    // asked to should not start at all.
+    let whisper = match std::env::var("OM_WHISPER_MODEL") {
+        Ok(path) => match Whisper::load(&path, WHISPER_THREADS) {
+            Ok(whisper) => Some(whisper),
+            Err(failure) => {
+                return Err(format!("the model at {path} cannot be loaded: {failure}").into());
+            }
+        },
+        Err(_) => None,
+    };
     let listener = TcpListener::bind(&address).await?;
     // Printed so whoever started the process (a person, the deploy, a test)
     // learns the real port when the configured one was 0 ("any free port").
     println!("listening on {}", listener.local_addr()?);
 
+    // The worker that transcribes waiting recordings, beside the server.
+    let worker = match whisper {
+        Some(whisper) => {
+            println!(
+                "transcribing with {}",
+                transcription::Transcriber::model(&whisper)
+            );
+            let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+            let task = tokio::spawn(transcription::run(
+                db.clone(),
+                blobs.clone(),
+                Arc::new(whisper),
+                LOOK_FOR_WORK_EVERY,
+                async move {
+                    // Either a message or the sender going away means stop.
+                    let _ = stopped.await;
+                },
+            ));
+            Some((stop, task))
+        }
+        None => {
+            println!("transcription is off: OM_WHISPER_MODEL is not set");
+            None
+        }
+    };
+
     // Registered before serving, so a signal that arrives early is not lost.
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
 
-    om_backend::serve(listener, db, Arc::new(blobs), async move {
+    om_backend::serve(listener, db, blobs, async move {
         tokio::select! {
             _ = terminate.recv() => {}
             _ = interrupt.recv() => {}
         }
     })
     .await?;
+
+    // A transcription in progress is abandoned; the next start picks its
+    // job up again (ADR 0025).
+    if let Some((stop, task)) = worker {
+        drop(stop);
+        task.await?;
+    }
     Ok(())
 }
 

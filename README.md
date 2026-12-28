@@ -12,10 +12,11 @@ A personal, chronological, append-only log of facts (voice notes, annotated imag
 
 ## Running the checks locally
 
-Backend, and each tool under `tools/` in the same way (needs `cargo-llvm-cov`, for example `brew install cargo-llvm-cov`). The backend's database tests start a real Postgres in Docker, so Docker must be running:
+Backend, and each tool under `tools/` in the same way (needs `cargo-llvm-cov`, for example `brew install cargo-llvm-cov`). The backend's database tests start a real Postgres in Docker, so Docker must be running. The backend also compiles Whisper, which is C++ and needs `cmake` (`brew install cmake`), and its tests need a small speech model that the first line below downloads once (32 MB):
 
 ```sh
 cd backend
+./scripts/fetch-test-model.sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo llvm-cov --fail-under-lines 100 --fail-under-functions 100 --show-missing-lines

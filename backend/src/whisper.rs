@@ -1,0 +1,107 @@
+//! The first real transcriber: Whisper, an open speech model, run on this
+//! machine by whisper.cpp. A placeholder until an API replaces it; the rest
+//! of the backend only knows the `Transcriber` trait.
+
+use std::{error::Error, path::Path, sync::Arc};
+
+use async_trait::async_trait;
+use bytes::Bytes;
+use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+
+use crate::{
+    audio,
+    transcription::{Segment, TranscribeError, Transcriber, Transcript},
+};
+
+type Failure = Box<dyn Error + Send + Sync>;
+
+/// A Whisper model, loaded into memory once and used for every recording.
+pub struct Whisper {
+    context: Arc<WhisperContext>,
+    model: String,
+    threads: i32,
+}
+
+impl Whisper {
+    /// Loads the model in the file at `path` (a `ggml-*.bin` file as
+    /// published for whisper.cpp). `threads` is how many processor threads a
+    /// transcription may use.
+    pub fn load(path: &str, threads: i32) -> Result<Whisper, Failure> {
+        // whisper.cpp writes its progress to the terminal unless told where
+        // else to send it. Nothing collects it here, so it is dropped.
+        whisper_rs::install_logging_hooks();
+        let context = WhisperContext::new_with_params(path, WhisperContextParameters::default())?;
+        // Stored with every transcript: which program and which model.
+        let file = Path::new(path).file_stem().unwrap_or_default();
+        Ok(Whisper {
+            context: Arc::new(context),
+            model: format!("whisper.cpp {}", file.to_string_lossy()),
+            threads,
+        })
+    }
+}
+
+/// Transcribes one recording. Takes as long as it takes: minutes for a
+/// recording of a minute on a small machine.
+fn hear(context: &WhisperContext, threads: i32, recording: &[u8]) -> Result<Transcript, Failure> {
+    let samples = audio::speech_samples(recording)?;
+
+    // The settings whisper.cpp's own program uses, which is what the model
+    // was measured with: at each step keep the five likeliest continuations.
+    let mut settings = FullParams::new(SamplingStrategy::BeamSearch {
+        beam_size: 5,
+        patience: -1.0,
+    });
+    settings.set_n_threads(threads);
+    // Notes are in Portuguese or English: let the model tell which.
+    settings.set_language(Some("auto"));
+    settings.set_print_special(false);
+    settings.set_print_progress(false);
+    settings.set_print_realtime(false);
+    settings.set_print_timestamps(false);
+
+    let mut state = context.create_state()?;
+    state.full(settings, &samples)?;
+
+    let mut segments = Vec::new();
+    for segment in state.as_iter() {
+        segments.push(Segment {
+            // Whisper counts time in hundredths of a second.
+            start_ms: segment.start_timestamp() * 10,
+            end_ms: segment.end_timestamp() * 10,
+            text: segment.to_str_lossy()?.trim().to_string(),
+        });
+    }
+    let pieces: Vec<&str> = segments
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .collect();
+    Ok(Transcript {
+        text: pieces.join(" "),
+        language: whisper_rs::get_lang_str(state.full_lang_id_from_state()).map(str::to_string),
+        segments,
+    })
+}
+
+/// `hear`, on a thread of its own so that serving requests is not held up.
+async fn hear_aside(
+    context: Arc<WhisperContext>,
+    threads: i32,
+    recording: Bytes,
+) -> Result<Transcript, Failure> {
+    tokio::task::spawn_blocking(move || hear(&context, threads, &recording)).await?
+}
+
+#[async_trait]
+impl Transcriber for Whisper {
+    fn model(&self) -> &str {
+        &self.model
+    }
+
+    async fn transcribe(&self, recording: Bytes) -> Result<Transcript, TranscribeError> {
+        match hear_aside(self.context.clone(), self.threads, recording).await {
+            Ok(transcript) => Ok(transcript),
+            Err(failure) => Err(TranscribeError(failure.to_string())),
+        }
+    }
+}
