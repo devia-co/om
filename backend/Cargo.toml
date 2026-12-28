@@ -5,9 +5,16 @@ edition = "2024"
 
 [dependencies]
 axum = "0.8.9"
+qrcode = { version = "0.15.0", default-features = false }
+rand = "0.10.5"
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-webpki", "migrate", "macros"] }
+sha2 = "0.11.3"
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls-ring-webpki", "migrate", "macros", "uuid", "time"] }
+time = "0.3.55"
 tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+totp-rs = { version = "6.0.0", features = ["otpauth", "gen_secret"] }
+uuid = "1.30.0"
 
 [dev-dependencies]
 http-body-util = "0.1.5"

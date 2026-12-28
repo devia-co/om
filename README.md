@@ -21,6 +21,14 @@ cargo clippy --all-targets -- -D warnings
 cargo llvm-cov --fail-under-lines 100 --fail-under-functions 100 --show-missing-lines
 ```
 
+The compiler checks the backend's SQL queries against records kept in `backend/.sqlx`. After changing a query or a migration, refresh them (needs Docker and `cargo install sqlx-cli`):
+
+```sh
+backend/scripts/prepare-queries.sh
+```
+
+The backend program has three commands, described at the top of `backend/src/main.rs`: no argument serves requests, `migrate` updates the database schema, `enrol` sets up the authenticator app.
+
 Mac app logic:
 
 ```sh
