@@ -3,16 +3,40 @@
 use sqlx::{
     PgPool,
     migrate::{MigrateError, Migrator},
+    postgres::{PgConnectOptions, PgSslMode},
 };
 
 /// The migrations in `backend/migrations`, compiled into the program so the
 /// deployed binary carries its own schema.
 static MIGRATIONS: Migrator = sqlx::migrate!("./migrations");
 
-/// Opens a pool of connections to the database at `url`
+/// How to connect to the database at `url`
 /// (`postgres://user:password@host/database`).
+///
+/// A database on another machine is always reached over an encrypted
+/// connection whose certificate is checked, both that a known authority
+/// signed it and that it names the host asked for. This holds whatever the
+/// address says: `sslmode=require` on its own encrypts but accepts any
+/// certificate, so anyone between this program and the database could pose
+/// as the database. See ADR 0023.
+///
+/// A database on this machine, as in tests and local development, is left
+/// as the address asks.
+pub fn connect_options(url: &str) -> Result<PgConnectOptions, sqlx::Error> {
+    let options: PgConnectOptions = url.parse()?;
+    if matches!(
+        options.get_host(),
+        "localhost" | "127.0.0.1" | "::1" | "[::1]"
+    ) {
+        Ok(options)
+    } else {
+        Ok(options.ssl_mode(PgSslMode::VerifyFull))
+    }
+}
+
+/// Opens a pool of connections to the database at `url`.
 pub async fn connect(url: &str) -> Result<PgPool, sqlx::Error> {
-    PgPool::connect(url).await
+    PgPool::connect_with(connect_options(url)?).await
 }
 
 /// Applies every migration that has not been applied yet. Must run as the
