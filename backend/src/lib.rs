@@ -17,15 +17,21 @@ use axum::{
         request::Parts,
     },
     response::{IntoResponse, Response},
-    routing::{get, post, put},
 };
 use bytes::Bytes;
-use serde::Deserialize;
-use serde_json::{Value, json};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use tokio::net::TcpListener;
+use utoipa::{
+    IntoParams, Modify, OpenApi, ToSchema,
+    openapi::security::{Http, HttpAuthScheme, SecurityScheme},
+};
+use utoipa_axum::{
+    router::{OpenApiRouter, UtoipaMethodRouterExt},
+    routes,
+};
 use uuid::Uuid;
 
 use auth::SignIn;
@@ -52,48 +58,97 @@ struct App {
     blobs: Arc<dyn BlobStore>,
 }
 
+/// The title page of the API's documentation. The routes add themselves.
+#[derive(OpenApi)]
+#[openapi(
+    info(
+        title = "om",
+        description = "The API of om, a personal, append-only log of facts.\n\nEvery request except `GET /health` and `POST /session` needs a session: sign in with `POST /session` and send the token it returns as `Authorization: Bearer <token>`.\n\nRefusals carry a JSON body `{\"error\": \"<reason>\"}` with a short, stable reason. Any request can also fail with status 500 and the reason `internal`, which means something went wrong on the server; the detail is in its log."
+    ),
+    modifiers(&SessionToken),
+    tags(
+        (name = "service", description = "Whether the service is up"),
+        (name = "session", description = "Signing in and out"),
+        (name = "files", description = "Recordings, named by the SHA-256 of their contents"),
+        (name = "entries", description = "The timeline"),
+    )
+)]
+struct Documentation;
+
+/// Describes how a session token is sent.
+struct SessionToken;
+
+impl Modify for SessionToken {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        openapi
+            .components
+            .get_or_insert_default()
+            .add_security_scheme(
+                "session",
+                SecurityScheme::Http(Http::new(HttpAuthScheme::Bearer)),
+            );
+    }
+}
+
+/// Every route, each bound to its documentation: a route cannot be served
+/// without being documented, nor documented without being served.
+fn routes() -> OpenApiRouter<App> {
+    OpenApiRouter::with_openapi(Documentation::openapi())
+        .routes(routes!(health))
+        .routes(routes!(create_session, check_session, delete_session))
+        .routes(routes!(put_blob, get_blob).layer(DefaultBodyLimit::max(MAX_BLOB_BYTES)))
+        .routes(routes!(create_entry, list_entries))
+}
+
 /// Builds the HTTP routes. Kept separate from `serve` so tests can call the
 /// routes directly, without opening a network port.
 ///
-/// | Request | Needs a session | Does |
-/// |---|---|---|
-/// | `GET /health` | no | says the service is up |
-/// | `POST /session` | no | signs in with a code, returns a session token |
-/// | `GET /session` | yes | confirms the token still works |
-/// | `DELETE /session` | yes | signs out |
-/// | `PUT /blobs/{hash}` | yes | stores a file under the SHA-256 of its contents |
-/// | `GET /blobs/{hash}` | yes | returns a file one of the owner's entries uses |
-/// | `POST /entries` | yes | creates an entry that refers to a stored file |
-/// | `GET /entries` | yes | the timeline, newest first, in pages |
-///
-/// A session token travels in the `Authorization: Bearer <token>` header.
+/// The routes are described in `docs/api/openapi.json`, which is generated
+/// from this file by `om-backend openapi`.
 pub fn router(db: PgPool, blobs: Arc<dyn BlobStore>) -> Router {
-    Router::new()
-        .route("/health", get(health))
-        .route(
-            "/session",
-            post(create_session)
-                .get(check_session)
-                .delete(delete_session),
-        )
-        .route(
-            "/blobs/{hash}",
-            put(put_blob)
-                .get(get_blob)
-                .layer(DefaultBodyLimit::max(MAX_BLOB_BYTES)),
-        )
-        .route("/entries", post(create_entry).get(list_entries))
-        .with_state(App { db, blobs })
+    routes().with_state(App { db, blobs }).split_for_parts().0
 }
 
-/// Answers "is the service up?". Used by the deploy and by the Mac app.
-async fn health() -> Json<Value> {
-    Json(json!({ "status": "ok" }))
+/// The description of the API as an OpenAPI document, in JSON.
+pub fn openapi() -> String {
+    let mut text = routes()
+        .into_openapi()
+        .to_pretty_json()
+        .expect("the description is plain data");
+    text.push('\n');
+    text
+}
+
+#[derive(Serialize, ToSchema)]
+struct Health {
+    /// Always `ok`.
+    status: &'static str,
+}
+
+/// Is the service up?
+///
+/// Used by the deploy and by the Mac app. Needs no session.
+#[utoipa::path(
+    get,
+    path = "/health",
+    tag = "service",
+    responses((status = 200, description = "The service is up", body = Health))
+)]
+async fn health() -> Json<Health> {
+    Json(Health { status: "ok" })
+}
+
+/// Why a request was refused.
+#[derive(Serialize, ToSchema)]
+struct Refusal {
+    /// A short, stable reason, such as `wrong_code` or `not_signed_in`.
+    error: String,
 }
 
 /// A refusal, as a status and a short machine-readable reason.
 fn refusal(status: StatusCode, reason: &str) -> Response {
-    (status, Json(json!({ "error": reason }))).into_response()
+    let error = reason.to_string();
+    (status, Json(Refusal { error })).into_response()
 }
 
 /// Something went wrong on our side. The detail goes to the server's log, not
@@ -119,12 +174,47 @@ impl IntoResponse for Failure {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
 struct SignInRequest {
     /// The six digits shown by the authenticator app.
+    #[schema(example = "123456")]
     code: String,
 }
 
+#[derive(Serialize, ToSchema)]
+struct Session {
+    /// The session token: 64 hexadecimal characters. Shown only this once.
+    token: String,
+}
+
+#[derive(Serialize, ToSchema)]
+struct Locked {
+    /// Always `locked`.
+    error: &'static str,
+    /// How long until a code will be looked at again.
+    retry_after_seconds: i64,
+}
+
+/// Sign in
+///
+/// Exchanges the six-digit code of the authenticator app for a session
+/// token. A code works once. Three wrong codes lock sign-in for an hour, and
+/// each wrong code after that doubles the lock, up to a day; while locked,
+/// the right code is refused too. A session ends after 30 days without use.
+#[utoipa::path(
+    post,
+    path = "/session",
+    tag = "session",
+    request_body = SignInRequest,
+    responses(
+        (status = 201, description = "Signed in", body = Session),
+        (status = 401, description = "`wrong_code`: wrong, already used, or nobody is enrolled", body = Refusal),
+        (status = 429, description = "`locked`: too many wrong codes", body = Locked),
+        (status = 400, description = "The body is not JSON"),
+        (status = 415, description = "The Content-Type is not `application/json`"),
+        (status = 422, description = "The body is not what is described here"),
+    )
+)]
 async fn create_session(
     State(app): State<App>,
     Json(request): Json<SignInRequest>,
@@ -132,15 +222,15 @@ async fn create_session(
     let now = OffsetDateTime::now_utc();
     Ok(match auth::sign_in(&app.db, now, &request.code).await? {
         SignIn::SignedIn { token } => {
-            (StatusCode::CREATED, Json(json!({ "token": token }))).into_response()
+            (StatusCode::CREATED, Json(Session { token })).into_response()
         }
         SignIn::WrongCode => refusal(StatusCode::UNAUTHORIZED, "wrong_code"),
         SignIn::Locked { until } => (
             StatusCode::TOO_MANY_REQUESTS,
-            Json(json!({
-                "error": "locked",
-                "retry_after_seconds": (until - now).whole_seconds(),
-            })),
+            Json(Locked {
+                error: "locked",
+                retry_after_seconds: (until - now).whole_seconds(),
+            }),
         )
             .into_response(),
     })
@@ -180,10 +270,36 @@ impl FromRequestParts<App> for SignedIn {
     }
 }
 
+/// Check a session
+///
+/// Says whether the token still works, and counts as using it.
+#[utoipa::path(
+    get,
+    path = "/session",
+    tag = "session",
+    security(("session" = [])),
+    responses(
+        (status = 204, description = "The session works"),
+        (status = 401, description = "`not_signed_in`", body = Refusal),
+    )
+)]
 async fn check_session(_session: SignedIn) -> StatusCode {
     StatusCode::NO_CONTENT
 }
 
+/// Sign out
+///
+/// Ends this session. Other devices stay signed in.
+#[utoipa::path(
+    delete,
+    path = "/session",
+    tag = "session",
+    security(("session" = [])),
+    responses(
+        (status = 204, description = "Signed out"),
+        (status = 401, description = "`not_signed_in`", body = Refusal),
+    )
+)]
 async fn delete_session(State(app): State<App>, session: SignedIn) -> Result<StatusCode, Failure> {
     auth::sign_out(&app.db, OffsetDateTime::now_utc(), &session.token).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -198,8 +314,27 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     text
 }
 
-/// Stores a file. The path names the SHA-256 of the body, which is checked:
-/// a file damaged on the way is refused rather than stored.
+/// Store a recording
+///
+/// The address names the SHA-256 of the body, which is checked: a file
+/// damaged on the way is refused rather than stored. Only FLAC is accepted,
+/// up to 64 MiB. Sending the same file again is harmless.
+#[utoipa::path(
+    put,
+    path = "/blobs/{hash}",
+    tag = "files",
+    security(("session" = [])),
+    params(("hash" = String, Path, description = "SHA-256 of the file: 64 lowercase hexadecimal characters")),
+    request_body(content = Vec<u8>, content_type = "audio/flac", description = "The file itself"),
+    responses(
+        (status = 201, description = "Stored"),
+        (status = 200, description = "Was stored before; nothing changed"),
+        (status = 401, description = "`not_signed_in`", body = Refusal),
+        (status = 413, description = "Larger than 64 MiB"),
+        (status = 415, description = "`unsupported_type`: the Content-Type is not `audio/flac`", body = Refusal),
+        (status = 422, description = "`hash_mismatch`: the contents do not match the address. `not_flac`: the contents are not a FLAC file", body = Refusal),
+    )
+)]
 async fn put_blob(
     State(app): State<App>,
     _session: SignedIn,
@@ -231,6 +366,22 @@ async fn put_blob(
     Ok(StatusCode::CREATED.into_response())
 }
 
+/// Fetch a recording
+///
+/// Returns the whole file. Only files used by one of the owner's entries
+/// can be fetched.
+#[utoipa::path(
+    get,
+    path = "/blobs/{hash}",
+    tag = "files",
+    security(("session" = [])),
+    params(("hash" = String, Path, description = "SHA-256 of the file")),
+    responses(
+        (status = 200, description = "The file", body = Vec<u8>, content_type = "audio/flac"),
+        (status = 401, description = "`not_signed_in`", body = Refusal),
+        (status = 404, description = "`not_found`: no entry of the owner uses such a file", body = Refusal),
+    )
+)]
 async fn get_blob(
     State(app): State<App>,
     session: SignedIn,
@@ -243,6 +394,27 @@ async fn get_blob(
     Ok(([(CONTENT_TYPE, mime)], bytes).into_response())
 }
 
+/// Create an entry
+///
+/// Creates a voice entry for a recording stored beforehand, and queues its
+/// transcription. The id is chosen by the client, so sending the very same
+/// entry again is harmless.
+#[utoipa::path(
+    post,
+    path = "/entries",
+    tag = "entries",
+    security(("session" = [])),
+    request_body = NewEntry,
+    responses(
+        (status = 201, description = "Created", body = entries::Entry),
+        (status = 200, description = "This very entry existed already; nothing changed", body = entries::Entry),
+        (status = 401, description = "`not_signed_in`", body = Refusal),
+        (status = 409, description = "`id_taken`: the id belongs to a different entry", body = Refusal),
+        (status = 400, description = "The body is not JSON"),
+        (status = 415, description = "The Content-Type is not `application/json`"),
+        (status = 422, description = "`unknown_blob`: the file was never stored. `unsupported_kind`: only `voice` is accepted. Or the body is not what is described here", body = Refusal),
+    )
+)]
 async fn create_entry(
     State(app): State<App>,
     session: SignedIn,
@@ -261,13 +433,31 @@ async fn create_entry(
     )
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, IntoParams)]
 struct TimelineQuery {
-    /// The `next` of the previous page.
+    /// The `next` of the previous page, to get the page after it.
     before: Option<String>,
+    /// How many entries to return: 50 if absent, at most 200.
     limit: Option<i64>,
 }
 
+/// The timeline
+///
+/// Entries, newest first by when they happened, in pages. Each comes with
+/// its file, its newest transcript and the state of its transcription.
+#[utoipa::path(
+    get,
+    path = "/entries",
+    tag = "entries",
+    security(("session" = [])),
+    params(TimelineQuery),
+    responses(
+        (status = 200, description = "One page", body = entries::Page),
+        (status = 400, description = "`limit` is not a number"),
+        (status = 401, description = "`not_signed_in`", body = Refusal),
+        (status = 422, description = "`bad_cursor`: `before` did not come from a previous page", body = Refusal),
+    )
+)]
 async fn list_entries(
     State(app): State<App>,
     session: SignedIn,

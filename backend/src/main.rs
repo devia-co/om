@@ -8,6 +8,9 @@
 //! - `om-backend enrol` creates the secret for the owner's authenticator app
 //!   and shows it once.
 //!
+//! - `om-backend openapi` prints the description of the API, which is kept
+//!   in `docs/api/openapi.json`. Needs no settings.
+//!
 //! `migrate` and `enrol` need `OM_DATABASE_URL` connecting as the database
 //! owner; the application role is not allowed to do either.
 
@@ -29,6 +32,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
         None => serve().await,
         Some("migrate") => migrate().await,
         Some("enrol") => enrol().await,
+        Some("openapi") => {
+            print!("{}", om_backend::openapi());
+            Ok(())
+        }
         Some(other) => Err(format!("unknown command: {other}").into()),
     }
 }

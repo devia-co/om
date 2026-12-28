@@ -507,6 +507,7 @@ async fn send(
         .await
         .unwrap();
     let status = response.status();
+    assert_documented(method, "/session", status.as_u16());
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     Reply { status, body }
