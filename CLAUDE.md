@@ -52,7 +52,7 @@ One repository on purpose: an API change and its client change ship in one PR an
 10. **Record decisions as ADRs.** A new decision that replaces an old one marks the old ADR as superseded and links to it. Do not edit the substance of an accepted ADR.
 11. **No architectural doctrine yet.** Keep it simple and conventional for each language; José will give direction later.
 12. **Do not copy code or concrete values from other codebases** into this one. Borrowing ideas and structure is fine.
-13. **No new languages or tools without asking the owner.** The languages here are Rust, Swift, SQL, Terraform and shell (with `jq` for JSON). Helper programs are written in Rust under `tools/`, with tests; a few lines of shell are fine for glue. Convenience is not a reason to add another language.
+13. **No new languages or tools without asking the owner.** The languages here are Rust, Swift, SQL, Terraform and shell (with `jq` for JSON). Helper programs are written in Rust under `tools/`, with tests; a few lines of shell are fine for glue. Convenience is not a reason to add another language. One exception the owner agreed to: `docs/api/scalar.js`, a third-party script kept at a fixed version, draws the API page (ADR 0024).
 
 ## Out of scope for now
 
