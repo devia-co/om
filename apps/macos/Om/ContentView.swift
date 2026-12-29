@@ -39,6 +39,12 @@ extension AppModel.Problem {
             "The server cannot be reached. Check the connection and try again."
         case .unexpected:
             "Something went wrong on the server. Try again in a moment."
+        case .microphoneRefused:
+            "om is not allowed to use the microphone. Allow it in System Settings, under Privacy & Security."
+        case .recordingFailed:
+            "The recording could not be saved."
+        case .playbackFailed:
+            "This recording could not be played."
         }
     }
 }

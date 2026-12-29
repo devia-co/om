@@ -12,7 +12,7 @@ struct TimelineView: View {
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320)
         } detail: {
             if let entry = model.selectedEntry {
-                EntryDetailView(entry: entry)
+                EntryDetailView(model: model, entry: entry)
             } else {
                 Text("Select an entry")
                     .foregroundStyle(.secondary)
@@ -20,6 +20,13 @@ struct TimelineView: View {
             }
         }
         .toolbar {
+            ToolbarItem {
+                Button("Record", systemImage: "record.circle") {
+                    Task { await model.startRecording() }
+                }
+                .disabled(model.capture != .idle)
+                .accessibilityIdentifier("toolbar.record")
+            }
             ToolbarItem {
                 Button("Refresh", systemImage: "arrow.clockwise") {
                     Task { await model.refresh() }
@@ -33,6 +40,8 @@ struct TimelineView: View {
                 .accessibilityIdentifier("toolbar.signout")
             }
         }
+        // What is playing belongs to the entry that was on screen.
+        .onChange(of: model.selection) { model.stopPlaying() }
         // While a transcript is on its way, look again every few seconds.
         .task {
             while !Task.isCancelled {
@@ -52,6 +61,19 @@ struct TimelineView: View {
                     .foregroundStyle(.red)
                     .padding(8)
                     .accessibilityIdentifier("timeline.problem")
+            }
+            if case .recording(let since) = model.capture {
+                RecordingBar(model: model, since: since)
+            }
+            if let problem = model.recordingProblem {
+                Text(problem.message)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .padding(8)
+                    .accessibilityIdentifier("recording.problem")
+            }
+            ForEach(model.unsent) { recording in
+                UnsentRow(model: model, recording: recording)
             }
             if model.entries.isEmpty {
                 ContentUnavailableView(
@@ -77,6 +99,73 @@ struct TimelineView: View {
                 .accessibilityIdentifier("timeline.list")
             }
         }
+    }
+}
+
+/// Shown while a voice note is being recorded.
+private struct RecordingBar: View {
+    let model: AppModel
+    let since: Date
+
+    var body: some View {
+        // Redrawn several times a second, for the clock and the level.
+        SwiftUI.TimelineView(.periodic(from: since, by: 0.1)) { moment in
+            HStack {
+                Image(systemName: "record.circle.fill")
+                    .foregroundStyle(.red)
+                Text(Duration.seconds(max(0, moment.date.timeIntervalSince(since))).formatted(.time(pattern: .minuteSecond)))
+                    .font(.body.monospacedDigit())
+                    .accessibilityIdentifier("recording.elapsed")
+                ProgressView(value: model.inputLevel)
+                    .accessibilityIdentifier("recording.level")
+                Button("Stop") {
+                    Task { await model.stopRecording() }
+                }
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("recording.stop")
+                Button("Cancel", role: .cancel) {
+                    model.cancelRecording()
+                }
+                .accessibilityIdentifier("recording.cancel")
+            }
+        }
+        .padding(8)
+    }
+}
+
+/// A recording that has not reached the server: being sent, or waiting to be
+/// tried again.
+private struct UnsentRow: View {
+    let model: AppModel
+    let recording: AppModel.Unsent
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(recording.occurredAt, format: .dateTime.day().month().year().hour().minute())
+                    .font(.headline)
+                Group {
+                    if recording.isSending {
+                        Text("Sending…")
+                    } else if let problem = recording.problem {
+                        Text("Not sent. \(Text(problem.message))")
+                    } else {
+                        Text("Not sent yet.")
+                    }
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("unsent.status")
+            }
+            Spacer()
+            if !recording.isSending {
+                Button("Try Again") {
+                    Task { await model.send(recording.id) }
+                }
+                .accessibilityIdentifier("unsent.retry")
+            }
+        }
+        .padding(8)
     }
 }
 
@@ -114,6 +203,7 @@ private struct EntryRow: View {
 
 /// Everything about one entry.
 private struct EntryDetailView: View {
+    let model: AppModel
     let entry: Entry
 
     var body: some View {
@@ -125,6 +215,25 @@ private struct EntryDetailView: View {
                 if let length = entry.lengthText {
                     Label(length, systemImage: "waveform")
                         .foregroundStyle(.secondary)
+                }
+                if entry.blob != nil {
+                    if model.playing == entry.id {
+                        Button("Stop", systemImage: "stop.fill") {
+                            model.stopPlaying()
+                        }
+                        .accessibilityIdentifier("detail.stop")
+                    } else {
+                        Button("Play", systemImage: "play.fill") {
+                            Task { await model.play(entry) }
+                        }
+                        .accessibilityIdentifier("detail.play")
+                    }
+                }
+                if let problem = model.playbackProblem {
+                    Text(problem.message)
+                        .font(.callout)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("detail.playproblem")
                 }
                 Divider()
                 if let transcript = entry.transcript {

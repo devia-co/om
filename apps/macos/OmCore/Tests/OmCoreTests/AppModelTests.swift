@@ -6,7 +6,9 @@ import Testing
 @MainActor
 @Suite struct AppModelTests {
     private func model(_ transport: FakeTransport, sessions: FakeSessions = FakeSessions()) -> AppModel {
-        AppModel(server: Server(baseURL: serverURL, transport: transport), sessions: sessions)
+        AppModel(
+            server: Server(baseURL: serverURL, transport: transport), sessions: sessions,
+            recorder: FakeRecorder(), player: FakePlayer(), outbox: temporaryOutbox())
     }
 
     private let signedIn = FakeTransport.Answer.reply(status: 201, body: #"{"token":"t0ken"}"#)

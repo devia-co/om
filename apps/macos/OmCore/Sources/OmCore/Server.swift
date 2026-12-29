@@ -74,6 +74,54 @@ public struct Server: Sendable {
         return try decode(Page.self, from: body, status: status)
     }
 
+    /// Stores a recording under the SHA-256 of its contents. Storing the same
+    /// file twice is harmless.
+    public func store(_ audio: Data, hash: String, token: String) async throws(ServerError) {
+        var request = URLRequest(url: baseURL.appending(path: "blobs").appending(path: hash))
+        request.httpMethod = "PUT"
+        request.setValue("audio/flac", forHTTPHeaderField: "Content-Type")
+        request.httpBody = audio
+        let (_, status) = try await send(request, token: token)
+        guard status == 200 || status == 201 else { throw Self.refusal(status) }
+    }
+
+    /// Creates the voice entry for a stored recording. The id is chosen by
+    /// the app, so asking twice gives the same entry, not two.
+    public func createEntry(
+        id: UUID, occurredAt: Date, blobHash: String, token: String
+    ) async throws(ServerError) -> Entry {
+        struct NewEntry: Encodable {
+            let id: String
+            let kind: String
+            let occurred_at: String
+            let blob_hash: String
+        }
+        let new = NewEntry(
+            id: id.uuidString.lowercased(), kind: "voice",
+            occurred_at: occurredAt.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)),
+            blob_hash: blobHash)
+
+        var request = URLRequest(url: baseURL.appending(path: "entries"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // The same entry is always written the same way, so that a second
+        // attempt is the very same request.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        request.httpBody = try? encoder.encode(new)
+        let (body, status) = try await send(request, token: token)
+        guard status == 200 || status == 201 else { throw Self.refusal(status) }
+        return try decode(Entry.self, from: body, status: status)
+    }
+
+    /// The recording itself, to listen to.
+    public func blob(hash: String, token: String) async throws(ServerError) -> Data {
+        let request = URLRequest(url: baseURL.appending(path: "blobs").appending(path: hash))
+        let (body, status) = try await send(request, token: token)
+        guard status == 200 else { throw Self.refusal(status) }
+        return body
+    }
+
     private func send(_ request: URLRequest, token: String? = nil) async throws(ServerError) -> (Data, Int) {
         var request = request
         if let token {

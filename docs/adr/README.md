@@ -36,3 +36,4 @@ One file per decision, numbered, never renumbered.
 | 0026 | Whisper `medium`, quantised, transcribes on the server | accepted |
 | 0027 | The server's files are copied in by Terraform; the server fetches the speech model | accepted |
 | 0028 | The Mac app is tested end to end against a stand-in server, and its API client is written by hand | accepted |
+| 0029 | How the Mac app records, keeps and sends a voice note | accepted |
