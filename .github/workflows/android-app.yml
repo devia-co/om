@@ -1,14 +1,16 @@
 name: Android app
 
-# Runs when the Android app changes, or the shared core it is built on, or
-# the server its end-to-end tests talk to.
+# Runs when the Android app changes, or the shared core it is built on. A
+# change to the server alone is checked against the core by the Core
+# workflow; running an emulator for it too would spend minutes for little.
+# One job, so that the core is compiled once (ADR 0015).
 # Linux runners: nothing here spends macOS minutes.
 on:
   pull_request:
-    paths: ["apps/android/**", "core/**", "backend/**", ".github/workflows/android-app.yml"]
+    paths: ["apps/android/**", "core/**", ".github/workflows/android-app.yml"]
   push:
     branches: [main]
-    paths: ["apps/android/**", "core/**", "backend/**", ".github/workflows/android-app.yml"]
+    paths: ["apps/android/**", "core/**", ".github/workflows/android-app.yml"]
 
 permissions:
   contents: read
@@ -18,40 +20,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Lint and build the app
-    runs-on: ubuntu-26.04
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: apps/android
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Use the Java version the build is written for
-        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-      - name: Install the Rust version pinned for the core, with the Android targets
-        working-directory: core
-        run: |
-          rustup toolchain install
-          rustup target add aarch64-linux-android x86_64-linux-android
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: |
-            core
-            core/bindgen
-      # Compiles the core for Android first (build-core.sh), then the app.
-      - name: Lint and build
-        run: ./gradlew --no-daemon lintDebug assembleDebug
-      - name: Keep the app, to install on a phone
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: om-android
-          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30
-
   # The app on an emulator, against the real server program (ADR 0041).
   end-to-end:
-    name: End-to-end tests on an emulator
+    name: Lint, build, and end-to-end tests on an emulator
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
@@ -71,6 +42,16 @@ jobs:
             core
             core/bindgen
           key: end-to-end
+      # The app the owner installs: built to talk to the real server.
+      - name: Lint and build the app
+        working-directory: apps/android
+        run: ./gradlew --no-daemon lintDebug assembleDebug
+      - name: Keep the app, to install on a phone
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: om-android
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
       # The emulator wants several gigabytes for its own disk, and the Rust
       # builds leave little. These come with the runner and are not used here.
       - name: Make room on the disk

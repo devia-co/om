@@ -1,5 +1,9 @@
 package co.devia.om
 
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -14,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import co.devia.om.core.Client
 import co.devia.om.core.NewEntry
+import java.io.File
 import java.nio.ByteBuffer
 import java.util.Locale
 import javax.crypto.Mac
@@ -33,6 +38,9 @@ import org.junit.runner.RunWith
  *
  * One journey, because the server takes each code once: a second sign-in
  * would have to wait half a minute for the next code.
+ *
+ * The phone's own picker and camera are not driven here: they are other
+ * apps' screens. The picture comes in where they would hand it over.
  */
 @RunWith(AndroidJUnit4::class)
 class EndToEndTest {
@@ -44,7 +52,7 @@ class EndToEndTest {
     private val sessions = KeystoreSessions(instrumentation.targetContext)
 
     @Test
-    fun aPersonSignsInReadsTheTimelineSearchesAndSignsOut() {
+    fun aPersonSignsInReadsSearchesAddsANoteAndAPictureAndSignsOut() {
         // Signing in: nothing to send until there are six digits.
         waitFor("signin.code")
         screen.onNodeWithTag("signin.submit").assertIsNotEnabled()
@@ -102,6 +110,38 @@ class EndToEndTest {
         look()
         screen.onNodeWithTag("timeline.search").performTextClearance()
         waitForEntries(3)
+
+        // Writing a note: it goes to the head of the timeline.
+        screen.onNodeWithTag("add.note").performClick()
+        waitFor("note.words")
+        screen.onNodeWithTag("note.add").assertIsNotEnabled()
+        screen.onNodeWithTag("note.words").performTextInput("Escrita no telemóvel")
+        look()
+        screen.onNodeWithTag("note.add").performClick()
+        waitForEntries(4)
+        screen.onNodeWithText("Escrita no telemóvel").assertIsDisplayed()
+        look()
+
+        // A picture, as the gallery or the camera would hand it over: it is
+        // sent, and shown in the timeline once fetched back.
+        val picture = File(instrumentation.targetContext.cacheDir, "picture.png")
+        picture.outputStream().use { file ->
+            val drawn = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
+            drawn.eraseColor(Color.rgb(31, 122, 92))
+            drawn.compress(Bitmap.CompressFormat.PNG, 100, file)
+        }
+        (instrumentation.targetContext.applicationContext as OmApplication).om.addPictures(listOf(Uri.fromFile(picture)))
+        waitForEntries(5)
+        waitFor("timeline.picture")
+        look()
+
+        // Something that is no picture is said to be none, and not kept.
+        picture.writeText("a letter")
+        (instrumentation.targetContext.applicationContext as OmApplication).om.addPictures(listOf(Uri.fromFile(picture)))
+        waitFor("timeline.problem")
+        screen.onNodeWithText("That is not a picture om can take: JPEG, PNG, WebP or HEIC.").assertIsDisplayed()
+        screen.onAllNodesWithTag("timeline.unsent").assertCountEquals(0)
+        look()
 
         // Signing out forgets the session, here and on the server.
         screen.onNodeWithTag("timeline.signout").performClick()

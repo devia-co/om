@@ -16,10 +16,10 @@ use crate::{
 };
 
 /// Keeps the session in memory, as the Keychain or the Keystore would.
-struct Kept(Mutex<Option<String>>);
+pub struct Kept(Mutex<Option<String>>);
 
 impl Kept {
-    fn token(&self) -> Option<String> {
+    pub fn token(&self) -> Option<String> {
         self.0.lock().unwrap().clone()
     }
 }
@@ -37,13 +37,13 @@ impl SessionStore for Kept {
 }
 
 /// Remembers everything the screens were told to show.
-struct Seen(Mutex<Vec<State>>);
+pub struct Seen(Mutex<Vec<State>>);
 
 impl Seen {
-    fn count(&self) -> usize {
+    pub fn count(&self) -> usize {
         self.0.lock().unwrap().len()
     }
-    fn all(&self) -> Vec<State> {
+    pub fn all(&self) -> Vec<State> {
         self.0.lock().unwrap().clone()
     }
 }
@@ -54,10 +54,27 @@ impl Watcher for Seen {
     }
 }
 
-fn app(server: &str, kept: Option<&str>) -> (App, Arc<Kept>, Arc<Seen>) {
+pub fn app(server: &str, kept: Option<&str>) -> (App, Arc<Kept>, Arc<Seen>) {
+    app_in(server, kept, &folder())
+}
+
+/// A folder of its own for what an app has not sent yet. Not there yet: the
+/// app makes it when first needed.
+pub fn folder() -> String {
+    let place = tempfile::tempdir().unwrap().keep();
+    place.join("unsent").to_str().unwrap().to_string()
+}
+
+/// An app that keeps what it has not sent in `folder`.
+pub fn app_in(server: &str, kept: Option<&str>, folder: &str) -> (App, Arc<Kept>, Arc<Seen>) {
     let kept = Arc::new(Kept(Mutex::new(kept.map(str::to_string))));
     let seen = Arc::new(Seen(Mutex::new(Vec::new())));
-    let app = App::new(server.to_string(), kept.clone(), seen.clone());
+    let app = App::new(
+        server.to_string(),
+        folder.to_string(),
+        kept.clone(),
+        seen.clone(),
+    );
     (app, kept, seen)
 }
 

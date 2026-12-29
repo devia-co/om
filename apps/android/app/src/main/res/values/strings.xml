@@ -22,4 +22,22 @@
     </plurals>
     <string name="problem_unreachable">The server cannot be reached. Check the connection and try again.</string>
     <string name="problem_unexpected">Something unexpected happened. Try again in a while.</string>
+    <string name="add_pictures">Photos</string>
+    <string name="take_photograph">Camera</string>
+    <string name="write_note">Write a Note</string>
+    <string name="add">Add</string>
+    <string name="cancel">Cancel</string>
+    <string name="note">Note</string>
+    <string name="sending">Sending…</string>
+    <string name="not_sent">Not sent. %1$s</string>
+    <string name="try_again">Try Again</string>
+    <string name="discard">Discard</string>
+    <string name="discard_title">Discard this?</string>
+    <string name="discard_warning">It was never sent and exists only on this phone. Discarding it cannot be undone.</string>
+    <string name="problem_too_large">It is %1$d MB, more than the server accepts (64 MB).</string>
+    <string name="problem_not_a_picture">That is not a picture om can take: JPEG, PNG, WebP or HEIC.</string>
+    <string name="problem_not_a_recording">The server could not read the recording.</string>
+    <string name="problem_refused">The server refused it (%1$d). Trying again will not help.</string>
+    <string name="problem_could_not_keep">It could not be saved on this phone. Check the free space.</string>
+    <string name="problem_missing">Its file is gone from this phone.</string>
 </resources>

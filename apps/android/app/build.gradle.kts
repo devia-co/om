@@ -12,8 +12,9 @@ android {
 
     defaultConfig {
         applicationId = "co.devia.om"
-        // Android 9: the oldest version the code that calls the core runs on.
-        minSdk = 28
+        // Android 10: the first where an app adds a photograph to the
+        // gallery without asking for permission over all of it.
+        minSdk = 29
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
