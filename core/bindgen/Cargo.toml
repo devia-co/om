@@ -1,0 +1,12 @@
+[package]
+name = "om-core-bindgen"
+version = "0.1.0"
+edition = "2024"
+description = "Writes the Swift and Kotlin code that calls the core (ADR 0039)"
+publish = false
+
+# A package of its own, so that the tool's dependencies are not the core's.
+[workspace]
+
+[dependencies]
+uniffi = { version = "0.33.0", features = ["cli"] }

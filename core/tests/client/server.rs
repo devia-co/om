@@ -14,10 +14,9 @@ use om_core::{
     api::{Client, Error, hash},
     entry::NewEntry,
 };
-use time::{OffsetDateTime, macros::datetime};
+use time::OffsetDateTime;
 use tokio::net::TcpListener;
 use totp_rs::Totp;
-use uuid::Uuid;
 
 /// The real server, listening on this machine, with one person enrolled.
 struct Running {
@@ -45,7 +44,7 @@ impl Running {
             _database: database,
             _storage: storage,
             // With a slash at the end, as a person might type it.
-            client: Client::new(&format!("http://{address}/")),
+            client: Client::new(format!("http://{address}/")),
             enrolment_url: enrolment.url,
         }
     }
@@ -70,17 +69,18 @@ impl Running {
     }
 }
 
-fn id(number: u32) -> Uuid {
+fn id(number: u32) -> String {
     format!("019b0000-0000-7000-8000-{number:012}")
-        .parse()
-        .unwrap()
 }
+
+/// 29 December 2026 at 15:00:00.25 UTC.
+const THEN: i64 = 1798556400250;
 
 fn new(number: u32, kind: &str) -> NewEntry {
     NewEntry {
         id: id(number),
         kind: kind.to_string(),
-        occurred_at: datetime!(2026-12-29 15:00:00.25 UTC),
+        occurred_at: THEN,
         blob_hash: None,
         body: None,
         parent_id: None,
@@ -101,28 +101,32 @@ async fn a_person_signs_in_keeps_a_log_and_signs_out() {
 
     // Signing in.
     assert_eq!(
-        client.sign_in(&server.wrong_code()).await,
+        client.sign_in(server.wrong_code()).await,
         Err(Error::WrongCode)
     );
-    let token = client.sign_in(&server.code()).await.unwrap();
+    let token = client.sign_in(server.code()).await.unwrap();
     assert_eq!(
-        client.entries("not a session", None, None).await,
+        client.entries("not a session".into(), None, None).await,
         Err(Error::NotSignedIn)
     );
     assert_eq!(
-        client.entries(&token, None, None).await.unwrap().entries,
+        client
+            .entries(token.clone(), None, None)
+            .await
+            .unwrap()
+            .entries,
         []
     );
 
     // A recording, stored twice and entered twice: one file, one entry.
     let recording = client
-        .store(ONE_SECOND.to_vec(), "audio/flac", &token)
+        .store(ONE_SECOND.to_vec(), "audio/flac".into(), token.clone())
         .await
         .unwrap();
     assert_eq!(recording, hash(ONE_SECOND));
     assert_eq!(
         client
-            .store(ONE_SECOND.to_vec(), "audio/flac", &token)
+            .store(ONE_SECOND.to_vec(), "audio/flac".into(), token.clone())
             .await,
         Ok(recording.clone())
     );
@@ -130,14 +134,19 @@ async fn a_person_signs_in_keeps_a_log_and_signs_out() {
         blob_hash: Some(recording.clone()),
         ..new(1, "voice")
     };
-    let spoken = client.create_entry(&voice, &token).await.unwrap();
+    let spoken = client
+        .create_entry(voice.clone(), token.clone())
+        .await
+        .unwrap();
     assert_eq!(
-        client.create_entry(&voice, &token).await,
+        client.create_entry(voice.clone(), token.clone()).await,
         Ok(spoken.clone())
     );
     assert_eq!(spoken.id, id(1));
     assert_eq!(spoken.kind, "voice");
-    assert_eq!(spoken.occurred_at, datetime!(2026-12-29 15:00:00.25 UTC));
+    assert_eq!(spoken.occurred_at, THEN);
+    let now = (OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64;
+    assert!((now - 60_000..=now).contains(&spoken.recorded_at));
     assert_eq!(spoken.transcription.as_deref(), Some("waiting"));
     assert_eq!(spoken.transcript, None);
     let file = spoken.blob.clone().unwrap();
@@ -149,22 +158,25 @@ async fn a_person_signs_in_keeps_a_log_and_signs_out() {
         file.duration_ms
             .is_some_and(|length| (900..=1100).contains(&length))
     );
-    assert_eq!(client.blob(&recording, &token).await.unwrap(), ONE_SECOND);
+    assert_eq!(
+        client.blob(recording.clone(), token.clone()).await.unwrap(),
+        ONE_SECOND
+    );
 
     // A picture with typed text, and a typed note about it.
     let png = [b"\x89PNG\r\n\x1a\n".as_slice(), b"a screenshot"].concat();
     let picture = client
-        .store(png.clone(), "image/png", &token)
+        .store(png.clone(), "image/png".into(), token.clone())
         .await
         .unwrap();
     let shown = client
         .create_entry(
-            &NewEntry {
+            NewEntry {
                 blob_hash: Some(picture.clone()),
                 body: Some("Quadro da reunião".to_string()),
                 ..new(2, "image")
             },
-            &token,
+            token.clone(),
         )
         .await
         .unwrap();
@@ -176,12 +188,12 @@ async fn a_person_signs_in_keeps_a_log_and_signs_out() {
     assert_eq!(shown.transcription, None);
     let note = client
         .create_entry(
-            &NewEntry {
+            NewEntry {
                 body: Some("The error shows after login.".to_string()),
                 parent_id: Some(id(2)),
                 ..new(3, "text")
             },
-            &token,
+            token.clone(),
         )
         .await
         .unwrap();
@@ -190,67 +202,78 @@ async fn a_person_signs_in_keeps_a_log_and_signs_out() {
 
     // The timeline, whole and searched. All three happened at the same
     // moment, so the newest id comes first.
-    let timeline = client.entries(&token, None, None).await.unwrap();
+    let timeline = client.entries(token.clone(), None, None).await.unwrap();
     assert_eq!(
         timeline.entries,
         [note.clone(), shown.clone(), spoken.clone()]
     );
     assert_eq!(timeline.next, None);
-    let found = client.entries(&token, None, Some("reuniao")).await.unwrap();
+    let found = client
+        .entries(token.clone(), None, Some("reuniao".into()))
+        .await
+        .unwrap();
     assert_eq!(found.entries, [shown]);
     // Only spaces is no search.
-    let all = client.entries(&token, None, Some("  ")).await.unwrap();
+    let all = client
+        .entries(token.clone(), None, Some("  ".into()))
+        .await
+        .unwrap();
     assert_eq!(all.entries.len(), 3);
 
     // What the server refuses, and why.
     assert_eq!(
-        client.store(png.clone(), "audio/flac", &token).await,
+        client
+            .store(png.clone(), "audio/flac".into(), token.clone())
+            .await,
         Err(refused(422, "not_flac"))
     );
     assert_eq!(
-        client.store(png, "image/gif", &token).await,
+        client.store(png, "image/gif".into(), token.clone()).await,
         Err(refused(415, "unsupported_type"))
     );
     assert_eq!(
         client
             .create_entry(
-                &NewEntry {
+                NewEntry {
                     body: Some("x".to_string()),
                     ..new(1, "text")
                 },
-                &token
+                token.clone()
             )
             .await,
         Err(refused(409, "id_taken"))
     );
     assert_eq!(
-        client.create_entry(&new(4, "voice"), &token).await,
+        client.create_entry(new(4, "voice"), token.clone()).await,
         Err(refused(422, "unknown_blob"))
     );
     assert_eq!(
-        client.blob(&"0".repeat(64), &token).await,
+        client.blob("0".repeat(64), token.clone()).await,
         Err(refused(404, "not_found"))
     );
 
     // Signing out ends the session for good.
-    assert_eq!(client.sign_out(&token).await, Ok(()));
+    assert_eq!(client.sign_out(token.clone()).await, Ok(()));
     assert_eq!(
-        client.entries(&token, None, None).await,
+        client.entries(token.clone(), None, None).await,
         Err(Error::NotSignedIn)
     );
-    assert_eq!(client.sign_out(&token).await, Err(Error::NotSignedIn));
+    assert_eq!(
+        client.sign_out(token.clone()).await,
+        Err(Error::NotSignedIn)
+    );
     assert_eq!(
         client
-            .store(ONE_SECOND.to_vec(), "audio/flac", &token)
+            .store(ONE_SECOND.to_vec(), "audio/flac".into(), token.clone())
             .await,
         Err(Error::NotSignedIn)
     );
     assert_eq!(
-        client.blob(&recording, &token).await,
+        client.blob(recording.clone(), token.clone()).await,
         Err(Error::NotSignedIn)
     );
     assert_eq!(
-        client.create_entry(&voice, &token).await,
+        client.create_entry(voice.clone(), token.clone()).await,
         Err(Error::NotSignedIn)
     );
 }
@@ -262,7 +285,7 @@ async fn wrong_codes_close_sign_in_for_an_hour() {
 
     let mut last = Ok(String::new());
     for _ in 0..4 {
-        last = server.client.sign_in(&wrong).await;
+        last = server.client.sign_in(wrong.clone()).await;
         if last != Err(Error::WrongCode) {
             break;
         }
@@ -280,7 +303,7 @@ async fn wrong_codes_close_sign_in_for_an_hour() {
     );
     // Closed even to the right code.
     assert!(matches!(
-        server.client.sign_in(&server.code()).await,
+        server.client.sign_in(server.code()).await,
         Err(Error::Locked { .. })
     ));
 }

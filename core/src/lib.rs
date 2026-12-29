@@ -3,6 +3,13 @@
 //! rule is written and tested once.
 //!
 //! So far: the client of the server's API.
+//!
+//! Swift and Kotlin call it through code that UniFFI generates from the
+//! `uniffi` marks on the types and functions here. That is why what crosses
+//! is kept plain: an id is its usual text, and a moment is milliseconds since
+//! 1970 (see `entry::moment`).
 
 pub mod api;
 pub mod entry;
+
+uniffi::setup_scaffolding!();

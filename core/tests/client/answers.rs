@@ -6,13 +6,11 @@ use om_core::{
     api::{Client, Error, LARGEST_FILE, hash},
     entry::NewEntry,
 };
-use time::OffsetDateTime;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
     sync::oneshot,
 };
-use uuid::Uuid;
 
 /// A server that answers one request with `answer`, as written, and tells
 /// what the request's first line was.
@@ -29,7 +27,7 @@ async fn saying(answer: &'static str) -> (Client, oneshot::Receiver<String>) {
         connection.write_all(answer.as_bytes()).await.unwrap();
         connection.shutdown().await.unwrap();
     });
-    (Client::new(&format!("http://{address}")), request)
+    (Client::new(format!("http://{address}")), request)
 }
 
 /// An address where nothing listens.
@@ -37,7 +35,7 @@ async fn nobody() -> Client {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     drop(listener);
-    Client::new(&format!("http://{address}"))
+    Client::new(format!("http://{address}"))
 }
 
 #[test]
@@ -52,16 +50,35 @@ fn a_file_is_addressed_by_the_sha_256_of_its_contents() {
     );
 }
 
+#[test]
+fn an_error_has_words_for_a_log() {
+    assert_eq!(Error::WrongCode.to_string(), "WrongCode");
+    assert_eq!(
+        Error::Refused {
+            status: 422,
+            reason: "not_flac".to_string()
+        }
+        .to_string(),
+        r#"Refused { status: 422, reason: "not_flac" }"#
+    );
+}
+
 #[tokio::test]
 async fn no_answer_means_unreachable() {
     let client = nobody().await;
 
-    assert_eq!(client.sign_in("123456").await, Err(Error::Unreachable));
     assert_eq!(
-        client.entries("t", None, None).await,
+        client.sign_in("123456".into()).await,
         Err(Error::Unreachable)
     );
-    assert_eq!(client.blob("abc", "t").await, Err(Error::Unreachable));
+    assert_eq!(
+        client.entries("t".into(), None, None).await,
+        Err(Error::Unreachable)
+    );
+    assert_eq!(
+        client.blob("abc".into(), "t".into()).await,
+        Err(Error::Unreachable)
+    );
 }
 
 #[tokio::test]
@@ -71,13 +88,15 @@ async fn a_file_past_the_limit_is_not_even_sent() {
     // Nobody is listening, so "too large" can only have been decided here.
     assert_eq!(
         client
-            .store(vec![0; LARGEST_FILE + 1], "audio/flac", "t")
+            .store(vec![0; LARGEST_FILE + 1], "audio/flac".into(), "t".into())
             .await,
         Err(Error::TooLarge)
     );
     // At the limit it is sent.
     assert_eq!(
-        client.store(vec![0; LARGEST_FILE], "audio/flac", "t").await,
+        client
+            .store(vec![0; LARGEST_FILE], "audio/flac".into(), "t".into())
+            .await,
         Err(Error::Unreachable)
     );
 }
@@ -87,7 +106,9 @@ async fn the_server_finding_a_file_too_large_says_so() {
     let (client, _) = saying("HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\n\r\n").await;
 
     assert_eq!(
-        client.store(vec![1, 2, 3], "audio/flac", "t").await,
+        client
+            .store(vec![1, 2, 3], "audio/flac".into(), "t".into())
+            .await,
         Err(Error::TooLarge)
     );
 }
@@ -100,7 +121,7 @@ async fn the_timeline_is_asked_for_by_page_and_by_words() {
     .await;
 
     let page = client
-        .entries("t", Some("cursor 1"), Some("café"))
+        .entries("t".into(), Some("cursor 1".into()), Some("café".into()))
         .await
         .unwrap();
 
@@ -117,7 +138,7 @@ async fn answers_that_are_not_the_servers_are_unexpected() {
     let (client, _) =
         saying("HTTP/1.1 500 Internal Server Error\r\nContent-Length: 6\r\n\r\n<html>").await;
     assert_eq!(
-        client.sign_in("123456").await,
+        client.sign_in("123456".into()).await,
         Err(Error::Unexpected { status: 500 })
     );
 
@@ -127,14 +148,14 @@ async fn answers_that_are_not_the_servers_are_unexpected() {
     )
     .await;
     assert_eq!(
-        client.entries("t", None, None).await,
+        client.entries("t".into(), None, None).await,
         Err(Error::Unexpected { status: 503 })
     );
 
     // Success, but not the JSON it should be.
     let (client, _) = saying("HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\nwelcome").await;
     assert_eq!(
-        client.sign_in("123456").await,
+        client.sign_in("123456".into()).await,
         Err(Error::Unexpected { status: 200 })
     );
 
@@ -143,14 +164,14 @@ async fn answers_that_are_not_the_servers_are_unexpected() {
         saying("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}")
             .await;
     assert_eq!(
-        client.sign_in("123456").await,
+        client.sign_in("123456".into()).await,
         Err(Error::Unexpected { status: 200 })
     );
     let (client, _) =
         saying("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}")
             .await;
     assert_eq!(
-        client.entries("t", None, None).await,
+        client.entries("t".into(), None, None).await,
         Err(Error::Unexpected { status: 200 })
     );
     let (client, _) = saying(
@@ -158,22 +179,22 @@ async fn answers_that_are_not_the_servers_are_unexpected() {
     )
     .await;
     let entry = NewEntry {
-        id: Uuid::nil(),
+        id: "019b0000-0000-7000-8000-000000000001".to_string(),
         kind: "text".to_string(),
-        occurred_at: OffsetDateTime::UNIX_EPOCH,
+        occurred_at: 0,
         blob_hash: None,
         body: Some("x".to_string()),
         parent_id: None,
     };
     assert_eq!(
-        client.create_entry(&entry, "t").await,
+        client.create_entry(entry, "t".into()).await,
         Err(Error::Unexpected { status: 201 })
     );
 
     // A file that stops before its end.
     let (client, _) = saying("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\nonly this").await;
     assert_eq!(
-        client.blob("abc", "t").await,
+        client.blob("abc".into(), "t".into()).await,
         Err(Error::Unexpected { status: 200 })
     );
 }
@@ -186,7 +207,7 @@ async fn refusals_are_read_by_status_and_reason() {
     )
     .await;
     assert_eq!(
-        client.sign_in("123456").await,
+        client.sign_in("123456".into()).await,
         Err(Error::Locked {
             retry_after_seconds: 0
         })
@@ -198,10 +219,84 @@ async fn refusals_are_read_by_status_and_reason() {
     )
     .await;
     assert_eq!(
-        client.sign_in("123456").await,
+        client.sign_in("123456".into()).await,
         Err(Error::Refused {
             status: 429,
             reason: "slow".to_string()
         })
+    );
+}
+
+#[test]
+fn a_moment_is_milliseconds_here_and_text_for_the_server() {
+    let entry = |occurred_at| NewEntry {
+        id: "019b0000-0000-7000-8000-000000000001".to_string(),
+        kind: "text".to_string(),
+        occurred_at,
+        blob_hash: None,
+        body: Some("x".to_string()),
+        parent_id: None,
+    };
+    let sent = |occurred_at| serde_json::to_value(entry(occurred_at)).unwrap();
+
+    assert_eq!(
+        sent(1_798_556_400_250),
+        serde_json::json!({
+            "id": "019b0000-0000-7000-8000-000000000001",
+            "kind": "text",
+            "occurred_at": "2026-12-29T15:00:00.25Z",
+            "body": "x",
+        })
+    );
+    assert_eq!(sent(0)["occurred_at"], "1970-01-01T00:00:00Z");
+    assert_eq!(sent(-1)["occurred_at"], "1969-12-31T23:59:59.999Z");
+    // Text holds the years 0 to 9999: anything beyond is the nearest of them.
+    assert_eq!(sent(i64::MAX)["occurred_at"], "9999-12-31T23:59:59.999Z");
+    assert_eq!(sent(i64::MIN)["occurred_at"], "0000-01-01T00:00:00Z");
+}
+
+#[tokio::test]
+async fn a_moment_the_server_writes_is_read_to_the_millisecond() {
+    let (client, _) = saying(concat!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 250\r\n\r\n",
+        r#"{"entries":[{"id":"019b0000-0000-7000-8000-000000000001","kind":"text","#,
+        r#""occurred_at":"2026-12-29T16:00:00.250999+01:00","recorded_at":"1970-01-01T00:00:00Z","#,
+        r#""body":"x","parent_id":null,"blob":null,"transcript":null,"transcription":null}],"next":null}"#,
+    ))
+    .await;
+
+    let page = client.entries("t".into(), None, None).await.unwrap();
+
+    assert_eq!(page.entries[0].occurred_at, 1_798_556_400_250);
+    assert_eq!(page.entries[0].recorded_at, 0);
+}
+
+#[tokio::test]
+async fn a_moment_that_is_not_one_is_an_answer_not_understood() {
+    let (client, _) = saying(concat!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 227\r\n\r\n",
+        r#"{"entries":[{"id":"019b0000-0000-7000-8000-000000000001","kind":"text","#,
+        r#""occurred_at":"yesterday","recorded_at":"1970-01-01T00:00:00Z","#,
+        r#""body":"x","parent_id":null,"blob":null,"transcript":null,"transcription":null}],"next":null}"#,
+    ))
+    .await;
+
+    assert_eq!(
+        client.entries("t".into(), None, None).await,
+        Err(Error::Unexpected { status: 200 })
+    );
+}
+
+/// Run by hand, with `cargo test -- --ignored`: the only test that leaves
+/// this machine. It shows that the certificate of the real server is
+/// accepted, by asking for the timeline without a session.
+#[tokio::test]
+#[ignore = "talks to the real server"]
+async fn the_real_server_is_reached_over_https() {
+    let client = Client::new("https://om.devia.co".into());
+
+    assert_eq!(
+        client.entries("not a session".into(), None, None).await,
+        Err(Error::NotSignedIn)
     );
 }
