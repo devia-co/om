@@ -6,6 +6,7 @@ A personal, chronological, append-only log of facts (voice notes, annotated imag
 - `docs/design.md`: reasoning behind the first decisions, the scope of the first version and the order of work.
 - `docs/adr/`: decisions.
 - `backend/`: Rust service.
+- `core/`: Rust library shared by every client (ADR 0039). So far, the client of the server's API. Its tests run it against the real server program, with the same rules as the backend (`cd core`, then the same commands).
 - `apps/macos/`: Swift app.
 - `infra/`: Terraform.
 - `tools/`: small Rust programs used by CI, held to the same test rules as the backend.
@@ -18,21 +19,21 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
+- [x] **The shared core: the server's client** (ADR 0039). A Rust library that signs in, reads the timeline and sends files and entries, tested against the real server program.
 - [x] **Notes and annotations in the Mac app** (PR 29). Write or record a note about any entry, and write a note of its own (ADR 0038).
 - [x] **Pictures in the Mac app** (PR 27). Add them from files, from Photos or by dragging them in; they are sent like recordings and shown in the timeline (ADR 0036).
 - [x] **Images: the server** (PR 25). Pictures, typed text and annotations are accepted as facts, next to voice notes (ADR 0035).
-- [x] **Install the app with one command** (PR 24). `apps/macos/install.sh` builds it and puts it in Applications.
 
 **Next, in order (the next six):**
 
-- [ ] **The shared core: the server's client** (ADR 0039). A Rust library that signs in, reads the timeline and sends files and entries, tested against the real server program.
 - [ ] **The Android app: sign in and the timeline** (ADR 0040). Built on the core, installed from a file CI builds, with end-to-end tests on an emulator.
 - [ ] **Android: photographs from the gallery, and taken in om.** One taken in om is saved to the phone's gallery first, so camera uploads keep working.
 - [ ] **The Mac app moves onto the shared core**, in steps, each keeping its end-to-end tests green.
 - [ ] **Paste a picture, and type its text as it is added** (Mac). Screenshots usually sit on the clipboard.
 - [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.
+- [ ] **Mutation testing in CI, on the lines a pull request changes**, for the backend and the core.
 
-The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: mutation testing on the lines a pull request changes, the hand-drawn diagram, and a vision model that reads what pictures say.
+The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: the hand-drawn diagram, and a vision model that reads what pictures say.
 
 ## Running the checks locally
 
