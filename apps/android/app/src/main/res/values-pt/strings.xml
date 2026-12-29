@@ -21,4 +21,22 @@
     </plurals>
     <string name="problem_unreachable">Não foi possível contactar o servidor. Verifique a ligação e tente de novo.</string>
     <string name="problem_unexpected">Aconteceu algo inesperado. Tente de novo daqui a pouco.</string>
+    <string name="add_pictures">Fotografias</string>
+    <string name="take_photograph">Câmara</string>
+    <string name="write_note">Escrever uma nota</string>
+    <string name="add">Adicionar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="note">Nota</string>
+    <string name="sending">A enviar…</string>
+    <string name="not_sent">Não enviado. %1$s</string>
+    <string name="try_again">Tentar de novo</string>
+    <string name="discard">Descartar</string>
+    <string name="discard_title">Descartar isto?</string>
+    <string name="discard_warning">Nunca foi enviado e só existe neste telemóvel. Descartar não pode ser desfeito.</string>
+    <string name="problem_too_large">Tem %1$d MB, mais do que o servidor aceita (64 MB).</string>
+    <string name="problem_not_a_picture">Isso não é uma imagem que o om aceite: JPEG, PNG, WebP ou HEIC.</string>
+    <string name="problem_not_a_recording">O servidor não conseguiu ler a gravação.</string>
+    <string name="problem_refused">O servidor recusou (%1$d). Tentar de novo não vai ajudar.</string>
+    <string name="problem_could_not_keep">Não foi possível guardar neste telemóvel. Verifique o espaço livre.</string>
+    <string name="problem_missing">O ficheiro desapareceu deste telemóvel.</string>
 </resources>

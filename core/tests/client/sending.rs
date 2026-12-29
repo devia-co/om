@@ -1,0 +1,310 @@
+//! What a person adds: kept on disk, sent, shown, and tried again or thrown
+//! away when the server will not have it. Against the real server program.
+
+use std::fs;
+
+use om_core::{
+    api::{LARGEST_FILE, hash},
+    app::{Phase, Problem, State},
+    outbox::Outbox,
+    picture::picture_type,
+};
+
+use crate::{
+    answers::nowhere,
+    app::{app_in, folder},
+    server::{ONE_SECOND, Running, THEN},
+};
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\na whiteboard";
+const JPEG: &[u8] = b"\xFF\xD8\xFF\xE0a photograph";
+
+fn now() -> i64 {
+    (time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64
+}
+
+/// What is on disk, waiting.
+fn on_disk(folder: &str) -> usize {
+    Outbox::new(folder.to_string()).all().len()
+}
+
+fn problems(state: &State) -> Vec<Option<Problem>> {
+    let unsent = state.unsent.iter();
+    unsent.map(|unsent| unsent.problem.clone()).collect()
+}
+
+#[test]
+fn a_picture_is_known_by_how_its_file_begins() {
+    let kind = |file: &[u8]| picture_type(file);
+    assert_eq!(kind(JPEG).as_deref(), Some("image/jpeg"));
+    assert_eq!(kind(PNG).as_deref(), Some("image/png"));
+    assert_eq!(
+        kind(b"RIFF\x10\0\0\0WEBPVP8 ").as_deref(),
+        Some("image/webp")
+    );
+    for brand in ["heic", "heix", "hevc", "heim", "heis", "mif1"] {
+        let file = format!("\0\0\0\x18ftyp{brand}\0\0\0\0");
+        assert_eq!(kind(file.as_bytes()).as_deref(), Some("image/heic"));
+    }
+    // A film, a sound, something cut short, nothing at all.
+    assert_eq!(kind(b"\0\0\0\x18ftypisom\0\0\0\0"), None);
+    assert_eq!(kind(b"RIFF\x10\0\0\0WAVEfmt "), None);
+    assert_eq!(kind(b"RIFF\x10\0\0\0WEB"), None);
+    assert_eq!(kind(b"\0\0\0\x18ftyphei"), None);
+    assert_eq!(kind(b"fLaC\0\0\0\x22"), None);
+    assert_eq!(kind(b""), None);
+}
+
+#[tokio::test]
+async fn what_a_person_adds_is_kept_sent_and_shown() {
+    let server = Running::start().await;
+    let folder = folder();
+    let (app, kept, seen) = app_in(&server.address, None, &folder);
+
+    // Nothing is added before signing in.
+    app.start().await;
+    app.add_note("Too early".to_string(), None).await;
+    assert_eq!(app.state().unsent, []);
+    assert_eq!(on_disk(&folder), 0);
+    assert_eq!(app.file(hash(PNG)).await, None);
+    app.sign_in(server.code()).await;
+    let token = kept.token().unwrap();
+
+    // A typed note, tidied. Only spaces is no note.
+    app.add_note("  Comprar pão \n".to_string(), None).await;
+    app.add_note(" \n ".to_string(), None).await;
+    let state = app.state();
+    assert_eq!(state.entries.len(), 1);
+    let note = state.entries[0].clone();
+    assert_eq!(
+        (note.kind.as_str(), note.body.as_deref()),
+        ("text", Some("Comprar pão"))
+    );
+    assert!((now() - 60_000..=now()).contains(&note.occurred_at));
+    assert_eq!((state.unsent.len(), on_disk(&folder)), (0, 0));
+    // On its way, it was shown as waiting.
+    let shown = seen.all();
+    let waiting = shown.iter().find(|state| !state.unsent.is_empty()).unwrap();
+    assert_eq!(waiting.unsent[0].id, note.id);
+    assert!(
+        shown
+            .iter()
+            .any(|state| state.unsent.iter().any(|unsent| unsent.sending))
+    );
+
+    // A picture with words, taken at a moment the phone knows.
+    app.add_picture(
+        PNG.to_vec(),
+        Some(THEN),
+        Some(" Quadro da reunião ".to_string()),
+    )
+    .await;
+    let picture = app.state().entries[0].clone();
+    assert_eq!(
+        (picture.kind.as_str(), picture.occurred_at),
+        ("image", THEN)
+    );
+    assert_eq!(picture.body.as_deref(), Some("Quadro da reunião"));
+    let stored = picture.blob.clone().unwrap();
+    assert_eq!(
+        (stored.hash.as_str(), stored.mime.as_str()),
+        (hash(PNG).as_str(), "image/png")
+    );
+    assert_eq!(app.file(stored.hash.clone()).await.as_deref(), Some(PNG));
+    // One without words, taken nobody knows when: now.
+    app.add_picture(JPEG.to_vec(), None, Some("  ".to_string()))
+        .await;
+    let photograph = app.state().entries[0].clone();
+    assert_eq!(photograph.body, None);
+    assert!((now() - 60_000..=now()).contains(&photograph.occurred_at));
+
+    // Not a picture: not kept, and said. The next thing added clears that.
+    app.add_picture(b"a letter".to_vec(), None, None).await;
+    let state = app.state();
+    assert_eq!(state.adding_problem, Some(Problem::NotAPicture));
+    assert_eq!(
+        (state.entries.len(), state.unsent.len(), on_disk(&folder)),
+        (3, 0, 0)
+    );
+
+    // Something said about the picture.
+    app.add_recording(ONE_SECOND.to_vec(), THEN + 5, Some(picture.id.clone()))
+        .await;
+    let state = app.state();
+    assert_eq!(state.adding_problem, None);
+    let spoken = state.entries[0].clone();
+    assert_eq!(
+        (spoken.kind.as_str(), spoken.occurred_at),
+        ("voice", THEN + 5)
+    );
+    assert_eq!(spoken.parent_id, Some(picture.id.clone()));
+    assert_eq!(spoken.blob.unwrap().mime, "audio/flac");
+
+    // What the server will not have stays, with the reason, until thrown away.
+    app.add_recording(b"not a recording".to_vec(), THEN, None)
+        .await;
+    app.add_note("About nothing".to_string(), Some(crate::server::id(999)))
+        .await;
+    let state = app.state();
+    assert_eq!(state.entries.len(), 4);
+    assert_eq!(
+        problems(&state),
+        [
+            Some(Problem::NotARecording),
+            Some(Problem::Refused { status: 422 })
+        ]
+    );
+    assert!(state.unsent.iter().all(|unsent| !unsent.sending));
+    assert_eq!(on_disk(&folder), 2);
+    let refused = state.unsent[0].id.clone();
+    assert_eq!(
+        app.unsent_file(refused.clone()).as_deref(),
+        Some(b"not a recording".as_slice())
+    );
+    // Trying again changes nothing; nor does throwing away what is not there.
+    app.send(refused.clone()).await;
+    assert_eq!(problems(&app.state())[0], Some(Problem::NotARecording));
+    let before = seen.count();
+    app.discard(crate::server::id(1));
+    app.send(crate::server::id(1)).await;
+    assert_eq!(seen.count(), before);
+    for unsent in state.unsent {
+        app.discard(unsent.id);
+    }
+    assert_eq!((app.state().unsent.len(), on_disk(&folder)), (0, 0));
+    assert_eq!(app.unsent_file(refused), None);
+
+    // Larger than the server accepts: not even sent.
+    let mut huge = PNG.to_vec();
+    huge.resize(LARGEST_FILE + 1, 0);
+    app.add_picture(huge, None, None).await;
+    let state = app.state();
+    assert_eq!(
+        problems(&state),
+        [Some(Problem::TooLarge { megabytes: 65 })]
+    );
+    app.discard(state.unsent[0].id.clone());
+
+    // Something added while searching might not match: the search is left.
+    app.search("quadro".to_string()).await;
+    assert_eq!(app.state().entries.len(), 1);
+    app.add_note("Outra coisa".to_string(), None).await;
+    let state = app.state();
+    assert_eq!(state.search, "");
+    assert_eq!(state.entries.len(), 5);
+    assert_eq!(state.entries[0].body.as_deref(), Some("Outra coisa"));
+
+    // A file the server does not have is simply not there.
+    assert_eq!(app.file("0".repeat(64)).await, None);
+    assert_eq!(app.state().phase, Phase::SignedIn);
+
+    // While something is on its way it cannot be thrown away.
+    let (slow, _, watched) = app_in(&nowhere().await, Some(&token), &folder);
+    slow.start().await;
+    slow.add_note("Fica".to_string(), None).await;
+    let stuck = slow.state().unsent[0].id.clone();
+    assert_eq!(problems(&slow.state()), [Some(Problem::Unreachable)]);
+    let before = watched.count();
+    tokio::join!(slow.send(stuck.clone()), async {
+        slow.discard(stuck.clone());
+    });
+    assert_eq!(slow.state().unsent.len(), 1);
+    assert_eq!(watched.count(), before + 2, "on its way, then stopped");
+
+    // The session is ended elsewhere. Asking for a file finds out.
+    let (second, kept_too, _) = crate::app::app(&server.address, Some(&token));
+    second.start().await;
+    server.client.sign_out(token.clone()).await.unwrap();
+    assert_eq!(second.file(stored.hash).await, None);
+    assert_eq!(
+        (second.state().phase, kept_too.token()),
+        (Phase::SignedOut, None)
+    );
+    // So does sending, and what was being sent stays on disk for next time.
+    app.add_note("Para depois".to_string(), None).await;
+    let state = app.state();
+    assert_eq!(
+        (state.phase, state.unsent.len(), kept.token()),
+        (Phase::SignedOut, 0, None)
+    );
+    assert_eq!(on_disk(&folder), 2);
+}
+
+#[tokio::test]
+async fn what_could_not_be_sent_waits_on_disk_for_another_day() {
+    let folder = folder();
+    let (offline, _, _) = app_in(&nowhere().await, Some("a session"), &folder);
+    offline.start().await;
+    offline
+        .add_note("Escrito no comboio".to_string(), None)
+        .await;
+    offline
+        .add_picture(PNG.to_vec(), Some(THEN), Some("Da janela".to_string()))
+        .await;
+    offline
+        .add_picture(JPEG.to_vec(), Some(THEN - 1), None)
+        .await;
+    let state = offline.state();
+    assert_eq!(state.entries, []);
+    assert_eq!(problems(&state), vec![Some(Problem::Unreachable); 3]);
+    assert_eq!(on_disk(&folder), 3);
+
+    // Things that are not ours, or are broken, are passed over.
+    let lost = state.unsent[2].id.clone();
+    fs::remove_file(format!("{folder}/{lost}.file")).unwrap();
+    fs::write(format!("{folder}/notes.txt"), "not ours").unwrap();
+    fs::write(format!("{folder}/broken.json"), "{").unwrap();
+    assert_eq!(on_disk(&folder), 2);
+    // The one whose file went missing says so when tried.
+    offline.send(lost.clone()).await;
+    assert_eq!(problems(&offline.state())[2], Some(Problem::Missing));
+    offline.discard(lost);
+
+    // Another day, with a network: there they are, oldest first, and they go.
+    let server = Running::start().await;
+    let (app, _, _) = app_in(&server.address, None, &folder);
+    app.start().await;
+    assert_eq!(app.state().unsent, []);
+    app.sign_in(server.code()).await;
+    let state = app.state();
+    let waiting: Vec<_> = state
+        .unsent
+        .iter()
+        .map(|unsent| unsent.kind.as_str())
+        .collect();
+    assert_eq!(waiting, ["image", "text"]);
+    assert_eq!(problems(&state), [None, None]);
+    for unsent in state.unsent {
+        app.send(unsent.id).await;
+    }
+    let state = app.state();
+    assert_eq!((state.unsent.len(), on_disk(&folder)), (0, 0));
+    let bodies: Vec<_> = state
+        .entries
+        .iter()
+        .map(|entry| entry.body.as_deref())
+        .collect();
+    assert_eq!(bodies, [Some("Escrito no comboio"), Some("Da janela")]);
+
+    // Kept from last time, they are there as soon as the app starts.
+    let folder = self::folder();
+    let (offline, _, _) = app_in(&nowhere().await, Some("a session"), &folder);
+    offline.start().await;
+    offline.add_note("Um".to_string(), None).await;
+    let (again, _, _) = app_in(&nowhere().await, Some("a session"), &folder);
+    again.start().await;
+    assert_eq!(again.state().unsent.len(), 1);
+}
+
+#[tokio::test]
+async fn what_cannot_be_written_to_disk_is_said_and_not_shown_as_waiting() {
+    // The folder cannot be made: something else has its name.
+    let folder = folder();
+    fs::write(&folder, "in the way").unwrap();
+    let (app, _, _) = app_in(&nowhere().await, Some("a session"), &folder);
+    app.start().await;
+    app.add_note("Perdida".to_string(), None).await;
+    let state = app.state();
+    assert_eq!(state.adding_problem, Some(Problem::CouldNotKeep));
+    assert_eq!(state.unsent, []);
+}

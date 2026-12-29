@@ -15,15 +15,15 @@ ndk="${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/* | sort -V | tail -1)}"
 tools=$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin | head -1)
 
 # Each build runs inside the core's folder, so that the Rust version pinned
-# there is the one used. Phones (arm64-v8a) and the emulator CI uses (x86_64). 28 is the oldest
+# there is the one used. Phones (arm64-v8a) and the emulator CI uses (x86_64). 29 is the oldest
 # Android the app runs on, as in app/build.gradle.kts.
 for pair in aarch64-linux-android:arm64-v8a x86_64-linux-android:x86_64; do
     target=${pair%%:*}
     abi=${pair##*:}
     name=$(echo "$target" | tr '[:lower:]-' '[:upper:]_')
     lower=$(echo "$target" | tr '-' '_')
-    env "CARGO_TARGET_${name}_LINKER=$tools/${target}28-clang" \
-        "CC_${lower}=$tools/${target}28-clang" \
+    env "CARGO_TARGET_${name}_LINKER=$tools/${target}29-clang" \
+        "CC_${lower}=$tools/${target}29-clang" \
         "AR_${lower}=$tools/llvm-ar" \
         ANDROID_NDK_HOME="$ndk" \
         sh -c 'cd "$1" && cargo build --locked --release --lib --target "$2"' sh "$core" "$target"

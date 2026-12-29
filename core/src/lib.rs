@@ -2,8 +2,8 @@
 //! shared core (ADR 0039). The Mac and Android apps call this library, so a
 //! rule is written and tested once.
 //!
-//! So far: the client of the server's API, and the state behind the sign-in
-//! screen and the timeline.
+//! So far: the client of the server's API, the state behind the sign-in
+//! screen and the timeline, and keeping and sending what a person adds.
 //!
 //! Swift and Kotlin call it through code that UniFFI generates from the
 //! `uniffi` marks on the types and functions here. That is why what crosses
@@ -14,5 +14,7 @@ pub mod api;
 pub mod app;
 pub mod entry;
 pub mod foreign;
+pub mod outbox;
+pub mod picture;
 
 uniffi::setup_scaffolding!();

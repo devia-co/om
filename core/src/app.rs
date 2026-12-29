@@ -1,16 +1,26 @@
 //! The state behind the screens: the session and the timeline. Each app
 //! shows what this says and tells it what the person did.
 //!
+//! Whatever the person adds (a picture, a recording, a typed note) is kept
+//! on disk first and sent after, and stays on disk until the server has it.
+//!
 //! One thing happens at a time. What is asked while something else is on
 //! its way waits its turn, except signing in, which is simply ignored: a
 //! second tap must not spend a second code.
 
-use std::sync::{Arc, Mutex};
+use std::{
+    sync::{Arc, Mutex},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+use uuid::Uuid;
 
 pub use crate::foreign::{SessionStore, Watcher};
 use crate::{
     api::{Client, Error},
-    entry::{Entry, Page},
+    entry::{Entry, NewEntry, Page},
+    outbox::{Kept, Outbox},
+    picture::picture_type,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
@@ -31,6 +41,42 @@ pub enum Problem {
     },
     Unreachable,
     Unexpected,
+    /// The file is larger than the server accepts. This is its size.
+    TooLarge {
+        megabytes: u64,
+    },
+    /// Not a picture, or not of a kind the server takes.
+    NotAPicture,
+    /// The server could not read the recording.
+    NotARecording,
+    /// The server understood and said no. Trying again will not help.
+    Refused {
+        status: u16,
+    },
+    /// It could not be written to this device's disk.
+    CouldNotKeep,
+    /// Its file is gone from this device's disk.
+    Missing,
+}
+
+/// Something that has not reached the server yet.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Unsent {
+    pub id: String,
+    /// Milliseconds since 1970.
+    pub occurred_at: i64,
+    /// `voice`, `image` or `text`.
+    pub kind: String,
+    /// The media type of its file. Nothing for a typed note.
+    pub mime: Option<String>,
+    /// The entry it is about, for an annotation.
+    pub parent_id: Option<String>,
+    /// Typed words.
+    pub body: Option<String>,
+    /// On its way right now.
+    pub sending: bool,
+    /// Why the last attempt failed.
+    pub problem: Option<Problem>,
 }
 
 /// Everything the screens show.
@@ -49,6 +95,10 @@ pub struct State {
     pub search: String,
     /// Some text is still being produced: worth refreshing in a while.
     pub waiting_for_transcripts: bool,
+    /// What has not reached the server yet, oldest first.
+    pub unsent: Vec<Unsent>,
+    /// Why the last thing added was not even kept.
+    pub adding_problem: Option<Problem>,
 }
 
 /// Six digits, ignoring spaces: worth sending to the server.
@@ -60,6 +110,44 @@ pub fn is_plausible(code: &str) -> bool {
 
 fn digits(code: &str) -> String {
     code.chars().filter(|char| !char.is_whitespace()).collect()
+}
+
+/// Typed words worth keeping: with something in them, and no space around.
+fn tidy(words: Option<String>) -> Option<String> {
+    words
+        .map(|words| words.trim().to_string())
+        .filter(|words| !words.is_empty())
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as i64)
+}
+
+fn waiting(id: String, kept: Kept) -> Unsent {
+    Unsent {
+        id,
+        occurred_at: kept.occurred_at,
+        kind: kept.kind,
+        mime: kept.mime,
+        parent_id: kept.parent_id,
+        body: kept.body,
+        sending: false,
+        problem: None,
+    }
+}
+
+/// Why something could not be sent. `bytes` is the size of its file.
+fn sending_problem(error: Error, bytes: usize) -> Problem {
+    match error {
+        Error::TooLarge => Problem::TooLarge {
+            megabytes: (bytes as u64).div_ceil(1024 * 1024),
+        },
+        Error::Refused { reason, .. } if reason == "not_flac" => Problem::NotARecording,
+        Error::Refused { status, .. } => Problem::Refused { status },
+        other => problem(other),
+    }
 }
 
 fn problem(error: Error) -> Problem {
@@ -96,6 +184,8 @@ impl Inner {
                 can_load_more: false,
                 search: String::new(),
                 waiting_for_transcripts: false,
+                unsent: Vec::new(),
+                adding_problem: None,
             },
             token: None,
             next: None,
@@ -109,6 +199,7 @@ pub struct App {
     client: Client,
     sessions: Arc<dyn SessionStore>,
     watcher: Arc<dyn Watcher>,
+    outbox: Outbox,
     inner: Mutex<Inner>,
     /// Held while something is on its way to the server.
     turn: tokio::sync::Mutex<()>,
@@ -117,14 +208,22 @@ pub struct App {
 #[uniffi::export(async_runtime = "tokio")]
 impl App {
     /// - `server`: the server's address, such as `https://om.devia.co`.
+    /// - `folder`: a folder of this app's own, where what has not been sent
+    ///   yet is kept. It is created when first needed.
     #[uniffi::constructor]
-    pub fn new(server: String, sessions: Arc<dyn SessionStore>, watcher: Arc<dyn Watcher>) -> App {
+    pub fn new(
+        server: String,
+        folder: String,
+        sessions: Arc<dyn SessionStore>,
+        watcher: Arc<dyn Watcher>,
+    ) -> App {
         let mut inner = Inner::signed_out();
         inner.state.phase = Phase::Starting;
         App {
             client: Client::new(server),
             sessions,
             watcher,
+            outbox: Outbox::new(folder),
             inner: Mutex::new(inner),
             turn: tokio::sync::Mutex::new(()),
         }
@@ -144,9 +243,11 @@ impl App {
         }
         match self.sessions.load() {
             Some(kept) => {
+                let unsent = self.kept();
                 self.change(|inner| {
                     inner.token = Some(kept);
                     inner.state.phase = Phase::SignedIn;
+                    inner.state.unsent = unsent;
                 });
                 self.read_newest().await;
             }
@@ -171,10 +272,12 @@ impl App {
         match self.client.sign_in(digits(&code)).await {
             Ok(token) => {
                 self.sessions.save(token.clone());
+                let unsent = self.kept();
                 self.change(|inner| {
                     inner.token = Some(token);
                     inner.state.phase = Phase::SignedIn;
                     inner.state.busy = false;
+                    inner.state.unsent = unsent;
                 });
                 self.read_newest().await;
             }
@@ -264,6 +367,110 @@ impl App {
         let _ = self.client.sign_out(token).await;
         self.forget_session();
     }
+
+    /// Adds a picture to the log, with words about it if any were typed.
+    /// - `taken_at`: when it was taken, if the device knows, in
+    ///   milliseconds since 1970. Otherwise it counts as happening now.
+    pub async fn add_picture(&self, file: Vec<u8>, taken_at: Option<i64>, words: Option<String>) {
+        let Some(mime) = picture_type(&file) else {
+            self.change(|inner| inner.state.adding_problem = Some(Problem::NotAPicture));
+            return;
+        };
+        let kept = Kept {
+            occurred_at: taken_at.unwrap_or_else(now),
+            kind: "image".to_string(),
+            mime: Some(mime),
+            parent_id: None,
+            body: tidy(words),
+        };
+        self.add(kept, Some(file)).await;
+    }
+
+    /// Adds a voice recording (FLAC) to the log.
+    /// - `started_at`: when the recording began, in milliseconds since 1970.
+    /// - `about`: the entry it is said about, for an annotation.
+    pub async fn add_recording(&self, file: Vec<u8>, started_at: i64, about: Option<String>) {
+        let kept = Kept {
+            occurred_at: started_at,
+            kind: "voice".to_string(),
+            mime: Some("audio/flac".to_string()),
+            parent_id: about,
+            body: None,
+        };
+        self.add(kept, Some(file)).await;
+    }
+
+    /// Adds a typed note to the log. Only spaces is no note.
+    /// - `about`: the entry it is written about, for an annotation.
+    pub async fn add_note(&self, words: String, about: Option<String>) {
+        let Some(body) = tidy(Some(words)) else {
+            return;
+        };
+        let kept = Kept {
+            occurred_at: now(),
+            kind: "text".to_string(),
+            mime: None,
+            parent_id: about,
+            body: Some(body),
+        };
+        self.add(kept, None).await;
+    }
+
+    /// Tries again to send something that is waiting.
+    pub async fn send(&self, id: String) {
+        let _turn = self.turn.lock().await;
+        let (token, waiting) = {
+            let inner = self.inner();
+            let waiting = inner.state.unsent.iter().find(|unsent| unsent.id == id);
+            (inner.token.clone(), waiting.cloned())
+        };
+        let (Some(token), Some(waiting)) = (token, waiting) else {
+            return;
+        };
+        self.settle(&id, true, None);
+        let file = match waiting.mime.as_ref().map(|_| self.outbox.contents(&id)) {
+            Some(Ok(file)) => Some(file),
+            Some(Err(_)) => return self.settle(&id, false, Some(Problem::Missing)),
+            None => None,
+        };
+        let bytes = file.as_ref().map_or(0, Vec::len);
+        match self.deliver(&waiting, file, token).await {
+            Ok(entry) => self.arrived(&id, entry).await,
+            Err(Error::NotSignedIn) => self.forget_session(),
+            Err(error) => self.settle(&id, false, Some(sending_problem(error, bytes))),
+        }
+    }
+
+    /// Throws away something that was never sent. It exists only on this
+    /// device, so this is the end of it. Ignored while it is on its way.
+    pub fn discard(&self, id: String) {
+        let idle = |unsent: &Unsent| unsent.id == id && !unsent.sending;
+        if !self.inner().state.unsent.iter().any(idle) {
+            return;
+        }
+        self.outbox.remove(&id);
+        self.change(|inner| inner.state.unsent.retain(|unsent| unsent.id != id));
+    }
+
+    /// A stored file, such as a picture to show. Nothing when it cannot be
+    /// had right now.
+    pub async fn file(&self, hash: String) -> Option<Vec<u8>> {
+        let token = self.inner().token.clone()?;
+        match self.client.blob(hash, token).await {
+            Ok(file) => Some(file),
+            Err(error) => {
+                if error == Error::NotSignedIn {
+                    self.forget_session();
+                }
+                None
+            }
+        }
+    }
+
+    /// The file of something that is waiting, such as a picture to show.
+    pub fn unsent_file(&self, id: String) -> Option<Vec<u8>> {
+        self.outbox.contents(&id).ok()
+    }
 }
 
 impl App {
@@ -288,6 +495,92 @@ impl App {
             inner.state.clone()
         };
         self.watcher.changed(state);
+    }
+
+    /// What is waiting on disk.
+    fn kept(&self) -> Vec<Unsent> {
+        let all = self.outbox.all().into_iter();
+        all.map(|(id, kept)| waiting(id, kept)).collect()
+    }
+
+    /// Keeps something on disk, shows it as waiting, and sends it.
+    async fn add(&self, kept: Kept, file: Option<Vec<u8>>) {
+        if self.inner().state.phase != Phase::SignedIn {
+            return;
+        }
+        let id = Uuid::now_v7().to_string();
+        if self.outbox.keep(&id, &kept, file.as_deref()).is_err() {
+            self.change(|inner| inner.state.adding_problem = Some(Problem::CouldNotKeep));
+            return;
+        }
+        self.change(|inner| {
+            inner.state.adding_problem = None;
+            inner.state.unsent.push(waiting(id.clone(), kept));
+        });
+        self.send(id).await;
+    }
+
+    /// Stores the file, if there is one, and enters the entry. Either can
+    /// be asked again with the same result, so trying again never makes two.
+    async fn deliver(
+        &self,
+        waiting: &Unsent,
+        file: Option<Vec<u8>>,
+        token: String,
+    ) -> Result<Entry, Error> {
+        let blob_hash = match (file, &waiting.mime) {
+            (Some(file), Some(mime)) => {
+                Some(self.client.store(file, mime.clone(), token.clone()).await?)
+            }
+            _ => None,
+        };
+        let entry = NewEntry {
+            id: waiting.id.clone(),
+            kind: waiting.kind.clone(),
+            occurred_at: waiting.occurred_at,
+            blob_hash,
+            body: waiting.body.clone(),
+            parent_id: waiting.parent_id.clone(),
+        };
+        self.client.create_entry(entry, token).await
+    }
+
+    /// The server has it: off the disk, and to the head of the timeline,
+    /// where the person sees that it arrived. While searching it might not
+    /// match and so be lost from view: back to the whole timeline.
+    async fn arrived(&self, id: &str, entry: Entry) {
+        self.outbox.remove(id);
+        let searching = !self.inner().state.search.is_empty();
+        self.change(|inner| {
+            inner.state.unsent.retain(|unsent| unsent.id != id);
+            if searching {
+                inner.wanted.clear();
+                inner.state.search.clear();
+                inner.state.entries.clear();
+                inner.next = None;
+            }
+            inner.state.entries.retain(|shown| shown.id != entry.id);
+            inner.state.entries.insert(0, entry);
+        });
+        if searching {
+            self.read_newest().await;
+        }
+    }
+
+    /// Marks something that is waiting as on its way, or as stopped with
+    /// the reason.
+    fn settle(&self, id: &str, sending: bool, problem: Option<Problem>) {
+        self.change(|inner| {
+            for unsent in inner
+                .state
+                .unsent
+                .iter_mut()
+                .filter(|unsent| unsent.id == id)
+            {
+                unsent.sending = sending;
+                unsent.problem = problem.clone();
+            }
+        });
     }
 
     async fn read_newest(&self) {

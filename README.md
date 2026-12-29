@@ -6,7 +6,7 @@ A personal, chronological, append-only log of facts (voice notes, annotated imag
 - `docs/design.md`: reasoning behind the first decisions, the scope of the first version and the order of work.
 - `docs/adr/`: decisions.
 - `backend/`: Rust service.
-- `core/`: Rust library shared by every client (ADR 0039): the client of the server's API, and the state behind the sign-in screen and the timeline. Its tests run it against the real server program, with the same rules as the backend (`cd core`, then the same commands, adding `--ignore-filename-regex 'src/foreign\.rs$'` to the coverage one: that file only declares what the apps provide). `core/bindgen` writes the Swift and Kotlin code that calls it.
+- `core/`: Rust library shared by every client (ADR 0039): the client of the server's API, the state behind the screens, and keeping and sending what a person adds.
 - `apps/macos/`: Swift app.
 - `apps/android/`: Kotlin app (ADR 0040). Screens and the phone itself; its rules are the core's.
 - `infra/`: Terraform.
@@ -20,15 +20,15 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
+- [x] **Android: photographs and typed notes** (ADR 0042). From the gallery, or taken with the phone's camera into the gallery. The core keeps each thing on disk until the server has it.
 - [x] **Android: end-to-end tests on an emulator, with video** (ADR 0041). In CI, against the real server program. The owner signed in on his own phone on 2026-12-29 and saw his notes.
 - [x] **The Android app: sign in and the timeline** (ADR 0040). Built on the core, which now also holds the state behind those two screens. Installed from a file CI builds.
 - [x] **The shared core: the server's client** (ADR 0039). A Rust library that signs in, reads the timeline and sends files and entries, tested against the real server program.
-- [x] **Notes and annotations in the Mac app** (PR 29). Write or record a note about any entry, and write a note of its own (ADR 0038).
 
 **Next, in order (the next six):**
 
 - [ ] **Android: a signing key of its own**, so that a new build installs over the old one. Needs a `terraform apply` by the owner.
-- [ ] **Android: photographs from the gallery, and taken in om.** One taken in om is saved to the phone's gallery first, so camera uploads keep working.
+- [ ] **Android: voice notes, and notes about an entry.** Recording moves into the core first.
 - [ ] **The Mac app moves onto the shared core**, in steps, each keeping its end-to-end tests green.
 - [ ] **Paste a picture, and type its text as it is added** (Mac). Screenshots usually sit on the clipboard.
 - [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.

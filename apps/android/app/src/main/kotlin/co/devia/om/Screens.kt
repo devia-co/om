@@ -1,17 +1,25 @@
 package co.devia.om
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +40,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +54,7 @@ import co.devia.om.core.Entry
 import co.devia.om.core.Phase
 import co.devia.om.core.Problem
 import co.devia.om.core.State
+import co.devia.om.core.Unsent
 import co.devia.om.core.isPlausible
 import java.time.Instant
 import java.time.ZoneId
@@ -54,6 +65,9 @@ import kotlinx.coroutines.delay
 /** How often the timeline is read again while a transcript is awaited. */
 private const val REFRESH_MILLISECONDS = 5_000L
 
+/** How many pictures can be chosen from the gallery at once. */
+private const val MOST_PICTURES = 20
+
 @Composable
 fun Root(om: Om) {
     val state by om.state.collectAsStateWithLifecycle()
@@ -63,14 +77,7 @@ fun Root(om: Om) {
             val shown = state
             when (shown?.phase) {
                 Phase.SIGNED_OUT -> SignIn(shown, om::signIn)
-                Phase.SIGNED_IN ->
-                    Timeline(
-                        state = shown,
-                        onRefresh = om::refresh,
-                        onSearch = om::search,
-                        onLoadMore = om::loadMore,
-                        onSignOut = om::signOut,
-                    )
+                Phase.SIGNED_IN -> Timeline(shown, om)
                 // Not known yet whether there is a session: nothing to show.
                 else -> Unit
             }
@@ -127,28 +134,64 @@ private fun SignIn(state: State, onCode: (String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Timeline(
-    state: State,
-    onRefresh: () -> Unit,
-    onSearch: (String) -> Unit,
-    onLoadMore: () -> Unit,
-    onSignOut: () -> Unit,
-) {
+private fun Timeline(state: State, om: Om) {
     var typed by rememberSaveable { mutableStateOf("") }
+    var writing by rememberSaveable { mutableStateOf(false) }
+    var discarding by rememberSaveable { mutableStateOf<String?>(null) }
+    val pictures by om.pictures.collectAsStateWithLifecycle()
+
+    // From the gallery: the phone's own picker, which needs no permission.
+    val gallery =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MOST_PICTURES)) { chosen ->
+            om.addPictures(chosen)
+        }
+    // A new photograph: the phone's own camera takes it, into the gallery.
+    var photograph by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val camera =
+        rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+            photograph?.let { if (taken) om.addPictures(listOf(it)) else om.forgetPhotograph(it) }
+            photograph = null
+        }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
-                    TextButton(onClick = onRefresh, modifier = Modifier.testTag("timeline.refresh")) {
+                    TextButton(onClick = om::refresh, modifier = Modifier.testTag("timeline.refresh")) {
                         Text(stringResource(R.string.refresh))
                     }
-                    TextButton(onClick = onSignOut, modifier = Modifier.testTag("timeline.signout")) {
+                    TextButton(onClick = om::signOut, modifier = Modifier.testTag("timeline.signout")) {
                         Text(stringResource(R.string.sign_out))
                     }
                 },
             )
+        },
+        bottomBar = {
+            BottomAppBar {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(
+                        onClick = {
+                            gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        modifier = Modifier.testTag("add.pictures"),
+                    ) {
+                        Text(stringResource(R.string.add_pictures))
+                    }
+                    TextButton(
+                        onClick = {
+                            photograph = om.newPhotograph()
+                            photograph?.let(camera::launch)
+                        },
+                        modifier = Modifier.testTag("add.photograph"),
+                    ) {
+                        Text(stringResource(R.string.take_photograph))
+                    }
+                    TextButton(onClick = { writing = true }, modifier = Modifier.testTag("add.note")) {
+                        Text(stringResource(R.string.write_note))
+                    }
+                }
+            }
         },
     ) { inside ->
         LazyColumn(modifier = Modifier.fillMaxSize().padding(inside).testTag("timeline.list")) {
@@ -157,14 +200,14 @@ private fun Timeline(
                     value = typed,
                     onValueChange = {
                         typed = it
-                        onSearch(it)
+                        om.search(it)
                     },
                     label = { Text(stringResource(R.string.search)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(16.dp).testTag("timeline.search"),
                 )
             }
-            state.timelineProblem?.let { problem ->
+            (state.timelineProblem ?: state.addingProblem)?.let { problem ->
                 item {
                     Text(
                         words(problem),
@@ -173,7 +216,11 @@ private fun Timeline(
                     )
                 }
             }
-            if (state.entries.isEmpty() && state.timelineProblem == null) {
+            items(state.unsent, key = { "unsent ${it.id}" }) { unsent ->
+                Waiting(unsent, onSend = { om.send(unsent.id) }, onDiscard = { discarding = unsent.id })
+                HorizontalDivider()
+            }
+            if (state.entries.isEmpty() && state.unsent.isEmpty() && state.timelineProblem == null) {
                 item {
                     Text(
                         stringResource(if (state.search.isEmpty()) R.string.nothing_yet else R.string.nothing_found),
@@ -182,13 +229,15 @@ private fun Timeline(
                 }
             }
             items(state.entries, key = { it.id }) { entry ->
-                Row(entry)
+                val hash = entry.blob?.hash?.takeIf { entry.kind == "image" }
+                if (hash != null) LaunchedEffect(hash) { om.wantPicture(hash) }
+                Row(entry, hash?.let(pictures::get))
                 HorizontalDivider()
             }
             if (state.canLoadMore) {
                 item {
                     TextButton(
-                        onClick = onLoadMore,
+                        onClick = om::loadMore,
                         enabled = !state.busy,
                         modifier = Modifier.fillMaxWidth().testTag("timeline.more"),
                     ) {
@@ -198,10 +247,92 @@ private fun Timeline(
             }
         }
     }
+
+    if (writing) {
+        WriteNote(
+            onAdd = {
+                // The search box would hide it: the core goes back to the whole timeline.
+                typed = ""
+                om.addNote(it)
+                writing = false
+            },
+            onCancel = { writing = false },
+        )
+    }
+    discarding?.let { id ->
+        AlertDialog(
+            onDismissRequest = { discarding = null },
+            title = { Text(stringResource(R.string.discard_title)) },
+            text = { Text(stringResource(R.string.discard_warning)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        om.discard(id)
+                        discarding = null
+                    },
+                    modifier = Modifier.testTag("discard.confirm"),
+                ) {
+                    Text(stringResource(R.string.discard))
+                }
+            },
+            dismissButton = { TextButton(onClick = { discarding = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }
 
 @Composable
-private fun Row(entry: Entry) {
+private fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit) {
+    var words by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.write_note)) },
+        text = {
+            OutlinedTextField(
+                value = words,
+                onValueChange = { words = it },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth().testTag("note.words"),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onAdd(words) }, enabled = words.isNotBlank(), modifier = Modifier.testTag("note.add")) {
+                Text(stringResource(R.string.add))
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Something that has not reached the server: what it is, why, and what to do about it. */
+@Composable
+private fun Waiting(unsent: Unsent, onSend: () -> Unit, onDiscard: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("timeline.unsent")) {
+        Text(unsent.body ?: kind(unsent.kind), maxLines = 3, overflow = TextOverflow.Ellipsis)
+        val problem = unsent.problem
+        when {
+            unsent.sending || problem == null ->
+                Text(stringResource(R.string.sending), style = MaterialTheme.typography.labelMedium)
+            else -> {
+                Text(
+                    stringResource(R.string.not_sent, words(problem)),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onSend, modifier = Modifier.testTag("unsent.send")) {
+                        Text(stringResource(R.string.try_again))
+                    }
+                    TextButton(onClick = onDiscard, modifier = Modifier.testTag("unsent.discard")) {
+                        Text(stringResource(R.string.discard))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Row(entry: Entry, picture: ImageBitmap?) {
     val transcript = entry.transcript
     val words =
         when {
@@ -209,22 +340,42 @@ private fun Row(entry: Entry) {
             transcript != null -> transcript.text
             entry.transcription == "waiting" || entry.transcription == "running" ->
                 stringResource(R.string.transcribing)
-            entry.kind == "image" -> stringResource(R.string.picture)
+            entry.kind == "image" -> null
             else -> stringResource(R.string.voice_note)
         }
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("timeline.entry")) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(moment(entry.occurredAt), style = MaterialTheme.typography.labelMedium)
-            if (entry.kind == "image" && entry.body != null) {
+            if (entry.kind == "image") {
                 Text(stringResource(R.string.picture), style = MaterialTheme.typography.labelMedium)
             }
             if (entry.parentId != null) {
                 Text(stringResource(R.string.about_another), style = MaterialTheme.typography.labelMedium)
             }
         }
-        Text(words.orEmpty(), maxLines = 6, overflow = TextOverflow.Ellipsis)
+        if (picture != null) {
+            Image(
+                bitmap = picture,
+                contentDescription = entry.body ?: stringResource(R.string.picture),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).padding(vertical = 8.dp).testTag("timeline.picture"),
+            )
+        }
+        if (words != null) {
+            Text(words, maxLines = 6, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
+
+@Composable
+private fun kind(kind: String): String =
+    stringResource(
+        when (kind) {
+            "image" -> R.string.picture
+            "voice" -> R.string.voice_note
+            else -> R.string.note
+        },
+    )
 
 @Composable
 private fun words(problem: Problem): String =
@@ -234,6 +385,12 @@ private fun words(problem: Problem): String =
             pluralStringResource(R.plurals.problem_locked, problem.minutes.toInt(), problem.minutes.toInt())
         is Problem.Unreachable -> stringResource(R.string.problem_unreachable)
         is Problem.Unexpected -> stringResource(R.string.problem_unexpected)
+        is Problem.TooLarge -> stringResource(R.string.problem_too_large, problem.megabytes.toInt())
+        is Problem.NotAPicture -> stringResource(R.string.problem_not_a_picture)
+        is Problem.NotARecording -> stringResource(R.string.problem_not_a_recording)
+        is Problem.Refused -> stringResource(R.string.problem_refused, problem.status.toInt())
+        is Problem.CouldNotKeep -> stringResource(R.string.problem_could_not_keep)
+        is Problem.Missing -> stringResource(R.string.problem_missing)
     }
 
 /** A moment in the phone's own time zone and manner of writing dates. */

@@ -1,11 +1,24 @@
 package co.devia.om
 
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import co.devia.om.core.App
 import co.devia.om.core.SessionStore
 import co.devia.om.core.State
 import co.devia.om.core.Watcher
+import java.io.File
+import java.nio.ByteBuffer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,20 +28,29 @@ import kotlinx.coroutines.launch
 
 /**
  * The shared core (ADR 0039), with what it says the screens should show as
- * something the screens can watch. All the rules are in the core.
+ * something the screens can watch, and the phone's own part: reading a
+ * picture the person chose, and making room in the gallery for a new
+ * photograph. All the rules are in the core.
  *
  * The core works on threads of its own, which Android only lends to Kotlin
  * for the length of one call. So nothing of the app's runs on them: what the
  * core says is handed to the main thread, and what the screens ask for is
  * asked from a background thread of the app's.
  */
-class Om(server: String, sessions: SessionStore) {
+class Om(context: Context, server: String, sessions: SessionStore) {
     private val shown = Shown()
-    private val app = App(server, sessions, shown)
+    private val resolver = context.contentResolver
+    private val app = App(server, File(context.filesDir, "unsent").path, sessions, shown)
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val main = Handler(Looper.getMainLooper())
+    private val asked = HashSet<String>()
+    private val decoded = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
 
     /** What the screens should show. Empty until the core has said. */
     val state: StateFlow<State?> = shown.state
+
+    /** The pictures fetched so far, small enough to show in a list, by the hash of their file. */
+    val pictures: StateFlow<Map<String, ImageBitmap>> = decoded
 
     init {
         work.launch { app.start() }
@@ -54,6 +76,82 @@ class Om(server: String, sessions: SessionStore) {
         work.launch { app.signOut() }
     }
 
+    fun addNote(words: String) {
+        work.launch { app.addNote(words, null) }
+    }
+
+    /**
+     * Adds pictures the person chose, or the photograph just taken. One that
+     * cannot be read is given to the core empty, which says it is no picture.
+     */
+    fun addPictures(chosen: List<Uri>) {
+        work.launch {
+            for (picture in chosen) {
+                val file = runCatching { resolver.openInputStream(picture)?.use { it.readBytes() } }.getOrNull()
+                app.addPicture(file ?: ByteArray(0), takenAt(picture), null)
+            }
+        }
+    }
+
+    fun send(id: String) {
+        work.launch { app.send(id) }
+    }
+
+    fun discard(id: String) {
+        work.launch { app.discard(id) }
+    }
+
+    /** Asks for a picture to show. It appears in [pictures] when it is here. Call from the main thread. */
+    fun wantPicture(hash: String) {
+        if (!asked.add(hash)) return
+        work.launch {
+            val picture = app.file(hash)?.let(::small)
+            main.post {
+                if (picture == null) asked.remove(hash) else decoded.value = decoded.value + (hash to picture)
+            }
+        }
+    }
+
+    /**
+     * Room in the phone's gallery for a photograph the camera is about to
+     * take: in the camera's own folder, named as the camera names its own,
+     * so that it is a photograph like any other to the gallery and to
+     * whatever backs the gallery up (ADR 0040).
+     */
+    fun newPhotograph(): Uri? {
+        val name = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date())
+        val values =
+            ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "IMG_$name.jpg")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera")
+            }
+        return runCatching { resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) }.getOrNull()
+    }
+
+    /** The camera was closed without taking the photograph: the room made for it is given back. */
+    fun forgetPhotograph(photograph: Uri) {
+        work.launch { runCatching { resolver.delete(photograph, null, null) } }
+    }
+
+    /** When the phone says a picture was taken, in milliseconds since 1970. */
+    private fun takenAt(picture: Uri): Long? =
+        runCatching {
+            resolver.query(picture, arrayOf(MediaStore.Images.Media.DATE_TAKEN), null, null, null)?.use { found ->
+                if (found.moveToFirst() && !found.isNull(0)) found.getLong(0).takeIf { it > 0 } else null
+            }
+        }.getOrNull()
+
+    /** A picture decoded no larger than a list needs, and the right way up. */
+    private fun small(file: ByteArray): ImageBitmap? =
+        runCatching {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(file))) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val longest = maxOf(info.size.width, info.size.height)
+                decoder.setTargetSampleSize(maxOf(1, longest / LONGEST_SIDE))
+            }.asImageBitmap()
+        }.getOrNull()
+
     private class Shown : Watcher {
         val state = MutableStateFlow<State?>(null)
         private val main = Handler(Looper.getMainLooper())
@@ -61,5 +159,9 @@ class Om(server: String, sessions: SessionStore) {
         override fun changed(state: State) {
             main.post { this.state.value = state }
         }
+    }
+
+    private companion object {
+        const val LONGEST_SIDE = 1024
     }
 }
