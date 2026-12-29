@@ -6,7 +6,7 @@ A personal, chronological, append-only log of facts (voice notes, annotated imag
 - `docs/design.md`: reasoning behind the first decisions, the scope of the first version and the order of work.
 - `docs/adr/`: decisions.
 - `backend/`: Rust service.
-- `core/`: Rust library shared by every client (ADR 0039). So far, the client of the server's API. Its tests run it against the real server program, with the same rules as the backend (`cd core`, then the same commands).
+- `core/`: Rust library shared by every client (ADR 0039): the client of the server's API, and the state behind the sign-in screen and the timeline. Its tests run it against the real server program, with the same rules as the backend (`cd core`, then the same commands, adding `--ignore-filename-regex 'src/foreign\.rs$'` to the coverage one: that file only declares what the apps provide). `core/bindgen` writes the Swift and Kotlin code that calls it.
 - `apps/macos/`: Swift app.
 - `infra/`: Terraform.
 - `tools/`: small Rust programs used by CI, held to the same test rules as the backend.

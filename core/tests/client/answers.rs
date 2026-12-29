@@ -13,8 +13,8 @@ use tokio::{
 };
 
 /// A server that answers one request with `answer`, as written, and tells
-/// what the request's first line was.
-async fn saying(answer: &'static str) -> (Client, oneshot::Receiver<String>) {
+/// what the request's first line was. Returns its address.
+pub async fn listening(answer: &'static str) -> (String, oneshot::Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let (heard, request) = oneshot::channel();
@@ -27,15 +27,24 @@ async fn saying(answer: &'static str) -> (Client, oneshot::Receiver<String>) {
         connection.write_all(answer.as_bytes()).await.unwrap();
         connection.shutdown().await.unwrap();
     });
-    (Client::new(format!("http://{address}")), request)
+    (format!("http://{address}"), request)
+}
+
+async fn saying(answer: &'static str) -> (Client, oneshot::Receiver<String>) {
+    let (address, request) = listening(answer).await;
+    (Client::new(address), request)
 }
 
 /// An address where nothing listens.
-async fn nobody() -> Client {
+pub async fn nowhere() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     drop(listener);
-    Client::new(format!("http://{address}"))
+    format!("http://{address}")
+}
+
+async fn nobody() -> Client {
+    Client::new(nowhere().await)
 }
 
 #[test]

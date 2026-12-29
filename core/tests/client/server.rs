@@ -8,7 +8,8 @@ mod common;
 
 use std::future::pending;
 
-use common::{Database, ONE_SECOND, Storage};
+pub use common::ONE_SECOND;
+use common::{Database, Storage};
 use om_backend::auth;
 use om_core::{
     api::{Client, Error, hash},
@@ -19,16 +20,17 @@ use tokio::net::TcpListener;
 use totp_rs::Totp;
 
 /// The real server, listening on this machine, with one person enrolled.
-struct Running {
+pub struct Running {
     // Kept so that the database and the file store live as long as the test.
     _database: Database,
     _storage: Storage,
-    client: Client,
+    pub client: Client,
+    pub address: String,
     enrolment_url: String,
 }
 
 impl Running {
-    async fn start() -> Running {
+    pub async fn start() -> Running {
         let database = Database::start().await;
         let storage = Storage::start().await;
         let enrolment = auth::enrol(&database.owner).await.unwrap();
@@ -45,12 +47,13 @@ impl Running {
             _storage: storage,
             // With a slash at the end, as a person might type it.
             client: Client::new(format!("http://{address}/")),
+            address: format!("http://{address}"),
             enrolment_url: enrolment.url,
         }
     }
 
     /// What the authenticator app shows right now.
-    fn code(&self) -> String {
+    pub fn code(&self) -> String {
         Totp::from_url(&self.enrolment_url)
             .unwrap()
             .generate(OffsetDateTime::now_utc().unix_timestamp() as u64)
@@ -58,7 +61,7 @@ impl Running {
     }
 
     /// Six digits that are not the right ones.
-    fn wrong_code(&self) -> String {
+    pub fn wrong_code(&self) -> String {
         let right = self.code();
         if right == "000000" {
             "111111"
@@ -69,14 +72,14 @@ impl Running {
     }
 }
 
-fn id(number: u32) -> String {
+pub fn id(number: u32) -> String {
     format!("019b0000-0000-7000-8000-{number:012}")
 }
 
 /// 29 December 2026 at 15:00:00.25 UTC.
-const THEN: i64 = 1798556400250;
+pub const THEN: i64 = 1798556400250;
 
-fn new(number: u32, kind: &str) -> NewEntry {
+pub fn new(number: u32, kind: &str) -> NewEntry {
     NewEntry {
         id: id(number),
         kind: kind.to_string(),
