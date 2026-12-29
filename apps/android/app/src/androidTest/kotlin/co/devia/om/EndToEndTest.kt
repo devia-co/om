@@ -135,7 +135,8 @@ class EndToEndTest {
             drawn.compress(Bitmap.CompressFormat.PNG, 100, file)
         }
         (instrumentation.targetContext.applicationContext as OmApplication).om.addPictures(listOf(Uri.fromFile(picture)))
-        waitForEntries(5)
+        // Not by counting rows: the list only has the rows that fit on the
+        // screen, and the picture takes the room of several.
         waitFor("timeline.picture")
         look()
 
