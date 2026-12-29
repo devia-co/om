@@ -393,6 +393,26 @@
           }
         }
       }
+    },
+    "Language heard: %@": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Língua ouvida: %@"
+          }
+        }
+      }
+    },
+    "Reached the server on %@": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chegou ao servidor a %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

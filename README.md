@@ -18,21 +18,21 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
+- [x] **Install the app with one command** (PR 24). `apps/macos/install.sh` builds it and puts it in Applications.
+- [x] **Loose ends of the first version** (PRs 21 to 24). The stand-in server is held to the API description (ADR 0032); an unsent recording says why and can be discarded (ADR 0033); a deploy takes about 7 minutes instead of 12 (ADR 0034); the detail shows the language heard and when the entry reached the server.
 - [x] **Mutation testing on the backend, and `docs/design.md` brought up to date** (step 11, PR 20). Six gaps found in the tests; five closed, one cannot be noticed. The last step of the first version.
-- [x] **First real recording against `om.devia.co`** (2026-12-29). The owner signed in, recorded, and read the transcripts in Portuguese and English: the first proof that the app, the microphone, the upload and the transcription work together in production.
-- [x] **Keyword search** (step 10, PR 17). `GET /entries?q=` and a search field in the app; accents and capitals do not matter.
-- [x] **App: record, send, try again, listen** (step 9, PR 16). Record, Stop and Cancel; a failed upload keeps the recording; Play in the detail.
+- [x] **First real recording against `om.devia.co`** (2026-12-29). The owner signed in, recorded, and read the transcripts in Portuguese and English.
 
 **Next, in order (the next six):**
 
-- [ ] **Loose ends of the first version.** Done: a test that the stand-in server the app is tested against answers as the API description says (ADR 0032); an unsent recording says why the server refused it and can be discarded (ADR 0033); a deploy builds the image beside the tests and keeps the compiled libraries (ADR 0034). Still to do: show the detected language and the time of arrival in the detail.
-- [ ] **Install the app with one command.** Today it is built by hand into a temporary folder. A command that builds it and puts it in Applications.
-- [ ] **Mutation testing in CI, on the lines a pull request changes.** Today it is run by hand (ADR 0031).
-- [ ] **Image with annotation** (second use case in `docs/design.md`). Upload a screenshot or photo and annotate it by text or voice.
-- [ ] **Hand-drawn diagram** (third use case). Photograph a sketch; a vision model turns it into a described, searchable diagram.
+- [ ] **Images: the server.** Accept photographs and screenshots as facts, next to voice notes.
+- [ ] **Images: from files and the gallery.** Choose pictures in the app, annotate them by text or voice, see them in the timeline.
+- [ ] **Images: take a photograph in om.** It must also land in the device's own gallery, as a photograph taken with the native camera does, so that other apps' camera uploads keep working.
+- [ ] **Hand-drawn diagram** (third use case in `docs/design.md`). Photograph a sketch; a vision model turns it into a described, searchable diagram.
 - [ ] **Record without opening the window.** A menu bar item and a global shortcut, left out of the first version.
+- [ ] **Mutation testing in CI, on the lines a pull request changes.** Today it is run by hand (ADR 0031).
 
-Everything here is the assistant's proposal for what follows and is the owner's to reorder.
+The owner asked for images next, on 2026-12-29, with the requirement about the gallery. How they are split and what follows them is the assistant's proposal and the owner's to reorder.
 
 ## Running the checks locally
 
@@ -80,6 +80,14 @@ cd apps/macos/OmCore
 swift test --enable-code-coverage
 jq '[.data[0].files[] | select(.filename | contains("/Sources/OmCore/")) | .summary.lines]' "$(swift test --show-codecov-path)"
 ```
+
+To put the app in Applications, built from this folder (quit om first):
+
+```sh
+apps/macos/install.sh
+```
+
+It is signed for this Mac only, so after each install macOS asks again for the microphone and may ask for the login password.
 
 Mac app end to end. The app talks to a stand-in server started by the tests, never to the real one, and "records" a prepared file instead of the microphone (ADR 0029). This opens the app on screen for about half a minute, takes over the mouse and keyboard meanwhile, and records the **whole screen** into the result bundle, so close anything private first and do not share a local result bundle. CI runs these on every pull request that touches the app:
 

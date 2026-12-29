@@ -7,6 +7,8 @@ public struct Entry: Decodable, Identifiable, Equatable, Sendable {
     public let kind: String
     /// When it happened, which may be well before it reached the server.
     public let occurredAt: Date
+    /// When the server received it.
+    public let recordedAt: Date
     public let blob: Blob?
     /// The newest transcript, once there is one.
     public let transcript: Transcript?
@@ -17,6 +19,7 @@ public struct Entry: Decodable, Identifiable, Equatable, Sendable {
     enum CodingKeys: String, CodingKey {
         case id, kind, blob, transcript, transcription
         case occurredAt = "occurred_at"
+        case recordedAt = "recorded_at"
     }
 
     /// The text is still on its way: worth asking the server again later.
@@ -45,10 +48,32 @@ public struct Transcript: Decodable, Equatable, Sendable {
     public let text: String
     /// Which model produced it.
     public let model: String
+    /// The language the model heard, as a short code such as `pt` or `en`.
+    /// `nil` when the model did not say.
+    public let language: String?
 
-    public init(text: String, model: String) {
+    public init(text: String, model: String, language: String? = nil) {
         self.text = text
         self.model = model
+        self.language = language
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case text, model, detail
+    }
+
+    /// What the model reported besides the text. Only the language is read;
+    /// the rest differs from model to model.
+    private struct Detail: Decodable {
+        let language: String?
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = try container.decode(String.self, forKey: .text)
+        model = try container.decode(String.self, forKey: .model)
+        // A detail of another shape is not a reason to refuse the entry.
+        language = (try? container.decode(Detail.self, forKey: .detail))?.language
     }
 }
 

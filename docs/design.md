@@ -46,7 +46,6 @@ Not in the first version: threads in the UI (the column exists and stays empty),
 Built differently from the description above, as of 2026-12-29:
 
 - The timeline is one list with the date on each row, not grouped by day. Older entries come with a "Load older entries" button, not on scroll.
-- The detail does not show the detected language or when the entry reached the server.
 - A recording the server refuses says why and can be discarded (ADR 0033). Nothing warns during recording that the 64 MB limit is near.
 
 ### Order of work

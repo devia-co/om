@@ -59,6 +59,8 @@ final class OmUITests: XCTestCase {
             text(of: element("detail.transcript", in: app)),
             "This morning I was thinking about the project. The server is in Germany.")
         XCTAssertTrue(text(of: element("detail.model", in: app)).contains("ggml-medium-q5_0"))
+        XCTAssertEqual(text(of: element("detail.language", in: app)), "Language heard: English")
+        XCTAssertTrue(text(of: element("detail.arrived", in: app)).hasPrefix("Reached the server on "))
 
         // An entry still being transcribed says so, and gets its text by
         // itself once the server has it.
