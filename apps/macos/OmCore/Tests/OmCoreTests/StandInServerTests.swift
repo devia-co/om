@@ -66,6 +66,10 @@ private final class RecordingTransport: Transport {
         let again = try await server.createEntry(id: entryID(7), occurredAt: moment, blobHash: hash, token: token)
         #expect(created == again)
         #expect(created.isBeingTranscribed)
+        // A recording larger than the server accepts.
+        stub.largestUpload = 8
+        await #expect(throws: ServerError.tooLarge) { try await server.store(audio, hash: hash, token: token) }
+        stub.largestUpload = nil
         // An entry for a file that was never stored.
         await #expect(throws: ServerError.unexpected(status: 422)) {
             try await server.createEntry(
@@ -112,7 +116,7 @@ private final class RecordingTransport: Transport {
                 "POST /session", "DELETE /session", "GET /entries", "POST /entries",
                 "PUT /blobs/{hash}", "GET /blobs/{hash}",
             ])
-        #expect(transport.exchanges.count == 19)
+        #expect(transport.exchanges.count == 20)
     }
 
     // The check above is worth something only if it can fail. These give it

@@ -45,6 +45,12 @@ extension AppModel.Problem {
             "The recording could not be saved."
         case .playbackFailed:
             "This recording could not be played."
+        case .tooLarge(let megabytes):
+            "It is \(megabytes) MB and the server accepts up to 64 MB, so trying again will not help."
+        case .notARecording:
+            "The server could not read the file as a recording, so trying again will not help."
+        case .refused(let status):
+            "The server did not accept it (code \(status))."
         }
     }
 }

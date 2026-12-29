@@ -31,6 +31,15 @@ public final class AppModel {
         /// The recording could not be made, kept or read back.
         case recordingFailed
         case playbackFailed
+        /// The recording is this large, more than the server accepts.
+        /// Trying again cannot help.
+        case tooLarge(megabytes: Int)
+        /// The server could not read the file as a recording. Trying again
+        /// cannot help.
+        case notARecording
+        /// The server did not accept a recording, and answered with this
+        /// status.
+        case refused(status: Int)
     }
 
     /// Whether a voice note is being captured.
@@ -291,9 +300,17 @@ public final class AppModel {
             if error == .notSignedIn {
                 forgetSession()
             } else {
-                settle(id, with: Self.problem(error))
+                settle(id, with: Self.sendingProblem(error, bytes: audio.count))
             }
         }
+    }
+
+    /// Throws away a recording that was never sent. It exists only on this
+    /// Mac, so this is the end of it.
+    public func discard(_ id: UUID) {
+        guard let index = unsent.firstIndex(where: { $0.id == id }), !unsent[index].isSending else { return }
+        outbox.remove(id)
+        unsent.remove(at: index)
     }
 
     private func settle(_ id: UUID, with problem: Problem) {
@@ -383,7 +400,17 @@ public final class AppModel {
         case .wrongCode: .wrongCode
         case .locked(let seconds): .locked(minutes: max(1, (seconds + 59) / 60))
         case .unreachable: .unreachable
-        case .notSignedIn, .unexpected: .unexpected
+        case .notSignedIn, .unexpected, .tooLarge, .notARecording: .unexpected
+        }
+    }
+
+    /// Why a recording was not sent, as precisely as the server said.
+    private static func sendingProblem(_ error: ServerError, bytes: Int) -> Problem {
+        switch error {
+        case .tooLarge: .tooLarge(megabytes: (bytes + 1_048_575) / 1_048_576)
+        case .notARecording: .notARecording
+        case .unexpected(let status): .refused(status: status)
+        default: problem(error)
         }
     }
 }

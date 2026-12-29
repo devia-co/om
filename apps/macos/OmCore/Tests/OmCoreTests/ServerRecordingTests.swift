@@ -23,12 +23,33 @@ import Testing
     }
 
     @Test(arguments: [
-        (401, ServerError.notSignedIn), (413, .unexpected(status: 413)), (422, .unexpected(status: 422)),
+        (401, "", ServerError.notSignedIn),
+        (413, "", .tooLarge),
+        (422, #"{"error":"not_flac"}"#, .notARecording),
+        // Other refusals keep their status.
+        (422, #"{"error":"hash_mismatch"}"#, .unexpected(status: 422)),
+        (422, "", .unexpected(status: 422)),
+        (415, #"{"error":"unsupported_type"}"#, .unexpected(status: 415)),
+        (503, "", .unexpected(status: 503)),
     ])
-    func storingReportsWhyItFailed(status: Int, expected: ServerError) async {
-        let server = Server(baseURL: serverURL, transport: FakeTransport(.reply(status: status, body: "")))
+    func storingReportsWhyItFailed(status: Int, body: String, expected: ServerError) async {
+        let server = Server(baseURL: serverURL, transport: FakeTransport(.reply(status: status, body: body)))
 
         await #expect(throws: expected) { try await server.store(Data(), hash: hash, token: "t0ken") }
+    }
+
+    @Test func aFileOfExactlyTheLimitIsSentAndOneByteMoreIsNot() async throws {
+        let transport = FakeTransport(.reply(status: 201, body: ""))
+        let server = Server(baseURL: serverURL, transport: transport)
+
+        try await server.store(Data(count: Server.largestRecording), hash: hash, token: "t0ken")
+        await #expect(throws: ServerError.tooLarge) {
+            try await server.store(Data(count: Server.largestRecording + 1), hash: hash, token: "t0ken")
+        }
+
+        // 64 MiB, the server's own limit.
+        #expect(Server.largestRecording == 67_108_864)
+        #expect(transport.requests.count == 1)
     }
 
     @Test(arguments: [200, 201])
