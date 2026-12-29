@@ -40,4 +40,8 @@
     <string name="problem_refused">The server refused it (%1$d). Trying again will not help.</string>
     <string name="problem_could_not_keep">It could not be saved on this phone. Check the free space.</string>
     <string name="problem_missing">Its file is gone from this phone.</string>
+    <string name="record">Record</string>
+    <string name="stop">Stop</string>
+    <string name="problem_microphone">The microphone could not be used.</string>
+    <string name="problem_microphone_refused">om may not use the microphone. Allow it in the phone\'s settings to record.</string>
 </resources>

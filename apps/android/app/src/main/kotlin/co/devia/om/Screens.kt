@@ -1,5 +1,7 @@
 package co.devia.om
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -23,6 +25,7 @@ import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -42,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -60,6 +64,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 /** How often the timeline is read again while a transcript is awaited. */
@@ -80,6 +85,10 @@ fun Root(om: Om) {
                 Phase.SIGNED_IN -> Timeline(shown, om)
                 // Not known yet whether there is a session: nothing to show.
                 else -> Unit
+            }
+            // Signed out, by the person or by the server: the microphone goes off.
+            if (shown != null && shown.phase != Phase.SIGNED_IN) {
+                LaunchedEffect(shown.phase) { om.quiet() }
             }
             // Text on its way: ask again in a while, for as long as it is.
             if (shown?.waitingForTranscripts == true) {
@@ -139,6 +148,15 @@ private fun Timeline(state: State, om: Om) {
     var writing by rememberSaveable { mutableStateOf(false) }
     var discarding by rememberSaveable { mutableStateOf<String?>(null) }
     val pictures by om.pictures.collectAsStateWithLifecycle()
+    var microphoneProblem by rememberSaveable { mutableStateOf<Int?>(null) }
+    val context = LocalContext.current
+
+    val record = { microphoneProblem = if (om.startRecording()) null else R.string.problem_microphone }
+    // The phone asks the person, the first time, whether om may listen.
+    val mayListen =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+            if (allowed) record() else microphoneProblem = R.string.problem_microphone_refused
+        }
 
     // From the gallery: the phone's own picker, which needs no permission.
     val gallery =
@@ -168,8 +186,42 @@ private fun Timeline(state: State, om: Om) {
             )
         },
         bottomBar = {
-            BottomAppBar {
+            val recording = state.recording
+            if (recording != null) {
+                BottomAppBar {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(length(recording.seconds.toInt()), modifier = Modifier.testTag("record.length"))
+                        LinearProgressIndicator(
+                            progress = { recording.level },
+                            modifier = Modifier.weight(1f).testTag("record.level"),
+                        )
+                        TextButton(onClick = om::cancelRecording, modifier = Modifier.testTag("record.cancel")) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                        Button(onClick = om::stopRecording, modifier = Modifier.testTag("record.stop")) {
+                            Text(stringResource(R.string.stop))
+                        }
+                    }
+                }
+            } else BottomAppBar {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    TextButton(
+                        onClick = {
+                            val allowed = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                            if (allowed == PackageManager.PERMISSION_GRANTED) {
+                                record()
+                            } else {
+                                mayListen.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        modifier = Modifier.testTag("add.record"),
+                    ) {
+                        Text(stringResource(R.string.record))
+                    }
                     TextButton(
                         onClick = {
                             gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -188,7 +240,7 @@ private fun Timeline(state: State, om: Om) {
                         Text(stringResource(R.string.take_photograph))
                     }
                     TextButton(onClick = { writing = true }, modifier = Modifier.testTag("add.note")) {
-                        Text(stringResource(R.string.write_note))
+                        Text(stringResource(R.string.note))
                     }
                 }
             }
@@ -206,6 +258,15 @@ private fun Timeline(state: State, om: Om) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(16.dp).testTag("timeline.search"),
                 )
+            }
+            microphoneProblem?.let { problem ->
+                item {
+                    Text(
+                        stringResource(problem),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(16.dp).testTag("record.problem"),
+                    )
+                }
             }
             (state.timelineProblem ?: state.addingProblem)?.let { problem ->
                 item {
@@ -392,6 +453,9 @@ private fun words(problem: Problem): String =
         is Problem.CouldNotKeep -> stringResource(R.string.problem_could_not_keep)
         is Problem.Missing -> stringResource(R.string.problem_missing)
     }
+
+/** How long a recording has been going, as minutes and seconds. */
+private fun length(seconds: Int): String = "%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
 
 /** A moment in the phone's own time zone and manner of writing dates. */
 private fun moment(milliseconds: Long): String =

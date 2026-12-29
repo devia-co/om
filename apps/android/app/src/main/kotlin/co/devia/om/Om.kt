@@ -46,6 +46,9 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     private val asked = HashSet<String>()
     private val decoded = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
 
+    /** Where a voice note's sound comes from. The tests put their own here. */
+    @Volatile var microphone: Microphone = PhoneMicrophone(context.applicationContext)
+
     /** What the screens should show. Empty until the core has said. */
     val state: StateFlow<State?> = shown.state
 
@@ -73,7 +76,37 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     }
 
     fun signOut() {
+        quiet()
         work.launch { app.signOut() }
+    }
+
+    /**
+     * Starts a voice note: the core keeps what the microphone hears and says
+     * how long it has been. False if the microphone cannot be used.
+     */
+    fun startRecording(): Boolean {
+        val microphone = microphone
+        app.startRecording(microphone.sampleRate.toUInt(), null)
+        val listening = microphone.listen { app.heard(it.asList()) }
+        if (!listening) app.cancelRecording()
+        return listening
+    }
+
+    /** Ends the voice note and adds it to the log. */
+    fun stopRecording() {
+        microphone.stop()
+        work.launch { app.stopRecording() }
+    }
+
+    /** Ends the voice note and throws it away. */
+    fun cancelRecording() {
+        microphone.stop()
+        app.cancelRecording()
+    }
+
+    /** Stops listening, whatever became of the recording: the microphone is never left on. */
+    fun quiet() {
+        microphone.stop()
     }
 
     fun addNote(words: String) {
