@@ -189,7 +189,7 @@ async fn three_wrong_codes_lock_sign_in_even_for_the_right_code() {
     );
     let third = auth::sign_in(&database.app, noon(), &wrong).await.unwrap();
 
-    let until = noon() + Duration::hours(1);
+    let until = noon() + Duration::minutes(1);
     assert_eq!(third, SignIn::Locked { until });
     // The right code is refused too, and trying does not extend the lock.
     let almost = until - Duration::seconds(1);
@@ -211,12 +211,12 @@ async fn after_a_lock_each_further_wrong_code_locks_for_twice_as_long() {
         auth::sign_in(&database.app, noon(), &wrong).await.unwrap();
     }
 
-    let mut moment = noon() + Duration::hours(1);
-    for hours in [2, 4, 8, 16, 24, 24] {
+    let mut moment = noon() + Duration::minutes(1);
+    for minutes in [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 1440, 1440] {
         let wrong = wrong_code_at(&enrolment, moment);
         let outcome = auth::sign_in(&database.app, moment, &wrong).await.unwrap();
-        let until = moment + Duration::hours(hours);
-        assert_eq!(outcome, SignIn::Locked { until }, "{hours} hours");
+        let until = moment + Duration::minutes(minutes);
+        assert_eq!(outcome, SignIn::Locked { until }, "{minutes} minutes");
         moment = until;
     }
 }
@@ -228,7 +228,7 @@ async fn the_right_code_after_a_lock_clears_the_count() {
     for _ in 0..3 {
         auth::sign_in(&database.app, noon(), &wrong).await.unwrap();
     }
-    let later = noon() + Duration::hours(1);
+    let later = noon() + Duration::minutes(1);
 
     token_of(
         auth::sign_in(&database.app, later, &code_at(&enrolment, later))
@@ -555,7 +555,7 @@ async fn over_http_wrong_codes_are_refused_and_then_locked_out() {
     assert_eq!(third.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(third.body["error"], "locked");
     let wait = third.body["retry_after_seconds"].as_i64().unwrap();
-    assert!((3590..=3600).contains(&wait), "{wait}");
+    assert!((50..=60).contains(&wait), "{wait}");
     // The right code is told to wait as well.
     let code = code_at(&enrolment, OffsetDateTime::now_utc());
     let right = send(&database, "POST", None, Some(json!({ "code": code }))).await;

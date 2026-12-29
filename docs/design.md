@@ -105,7 +105,7 @@ Decided in ADR 0010 and ADR 0019. In short:
 - The owner runs `om-backend enrol` once and scans the QR code it prints with an authenticator app. Running it again replaces the secret; that is what to do after losing the phone.
 - The app sends the six digits to `POST /session` and gets a token, which it keeps in the Keychain and sends as `Authorization: Bearer <token>`.
 - A session ends after 30 days without use, or on `DELETE /session`.
-- Three wrong codes lock sign-in for an hour; each wrong code after that doubles the lock, up to a day.
+- Three wrong codes lock sign-in for a minute; each wrong code after that doubles the lock, up to a day (ADR 0043).
 
 ### The API
 
