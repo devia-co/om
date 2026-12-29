@@ -11,7 +11,18 @@ public struct AppEnvironment: Equatable, Sendable {
     /// Name of the environment variable that overrides the server address.
     public static let serverURLVariable = "OM_SERVER_URL"
 
+    /// Set to `memory` to keep the session only while the app runs, instead
+    /// of in the Keychain. End-to-end tests use it so that each starts signed
+    /// out and none touches the person's Keychain.
+    public static let sessionVariable = "OM_SESSION"
+
+    /// Seconds between two looks at the server while a transcript is awaited.
+    /// End-to-end tests shorten it.
+    public static let refreshVariable = "OM_REFRESH_SECONDS"
+
     public let serverURL: URL
+    public let keepsSessionInMemory: Bool
+    public let refreshInterval: Duration
 
     public enum ConfigurationError: Error, Equatable {
         /// The override is not an `http` or `https` address with a host.
@@ -23,6 +34,9 @@ public struct AppEnvironment: Equatable, Sendable {
     /// - Throws: if an override is present but unusable. Falling back to the
     ///   real server in that case could send test data to it.
     public init(variables: [String: String]) throws(ConfigurationError) {
+        keepsSessionInMemory = variables[Self.sessionVariable] == "memory"
+        let seconds = variables[Self.refreshVariable].flatMap(Int.init) ?? 10
+        refreshInterval = .seconds(max(1, seconds))
         guard let override = variables[Self.serverURLVariable] else {
             serverURL = Self.productionServerURL
             return

@@ -1,28 +1,44 @@
 import OmCore
 import SwiftUI
 
-/// The main window: the timeline on the left, the selected entry on the right.
+/// The main window: sign-in first, then the timeline on the left and the
+/// selected entry on the right.
 struct ContentView: View {
     let environment: AppEnvironment
+    @Bindable var model: AppModel
 
     var body: some View {
-        NavigationSplitView {
-            ContentUnavailableView(
-                "No entries yet",
-                systemImage: "waveform",
-                description: Text("Voice notes you record will appear here.")
-            )
-            .accessibilityIdentifier("timeline.empty")
-            .navigationSplitViewColumnWidth(min: 260, ideal: 320)
-        } detail: {
-            Text("Select an entry")
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("detail.placeholder")
+        Group {
+            switch model.phase {
+            case .starting:
+                ProgressView()
+            case .signedOut:
+                SignInView(model: model)
+            case .signedIn:
+                TimelineView(model: model, refreshInterval: environment.refreshInterval)
+            }
         }
         .navigationTitle("om")
         // Shows which server this window talks to, so a test run is never
         // mistaken for the real log.
         .navigationSubtitle(environment.serverURL.host() ?? "")
         .frame(minWidth: 720, minHeight: 420)
+        .task { await model.start() }
+    }
+}
+
+extension AppModel.Problem {
+    /// What the person reads when something did not work.
+    var message: LocalizedStringKey {
+        switch self {
+        case .wrongCode:
+            "That code is not right. Wait for the next one and try again."
+        case .locked(let minutes):
+            "Too many wrong codes. Sign-in is closed for about \(minutes) minutes."
+        case .unreachable:
+            "The server cannot be reached. Check the connection and try again."
+        case .unexpected:
+            "Something went wrong on the server. Try again in a moment."
+        }
     }
 }

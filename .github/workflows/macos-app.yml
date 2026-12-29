@@ -154,7 +154,7 @@ jobs:
             if [ -z "$runner" ]; then
               echo "⏳ **The macOS job never started.** GitHub had no macOS runner free for $((seconds / 60)) minutes and gave up. Nothing was tested and no macOS minutes were used. Re-run the job."
             elif [ -n "$VIDEO_URL" ]; then
-              echo "🎬 **[Watch the video]($VIDEO_URL)** (kept for 14 days; you must be signed in to GitHub)"
+              echo "🎬 **[Download the video]($VIDEO_URL)** (GitHub does not play it in the page; kept for 14 days; you must be signed in to GitHub)"
             else
               echo "⚠️ **No video was produced.** That breaks the rule that every run is recorded; see the run."
             fi

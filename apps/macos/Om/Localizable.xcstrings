@@ -1,34 +1,209 @@
 {
-  "sourceLanguage" : "en",
-  "strings" : {
-    "Invalid configuration" : {
-      "localizations" : {
-        "pt-PT" : { "stringUnit" : { "state" : "translated", "value" : "Configuração inválida" } }
+  "sourceLanguage": "en",
+  "strings": {
+    "Code": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código"
+          }
+        }
       }
     },
-    "No entries yet" : {
-      "localizations" : {
-        "pt-PT" : { "stringUnit" : { "state" : "translated", "value" : "Ainda não há entradas" } }
+    "Enter the six-digit code from your authenticator app.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduz o código de seis dígitos da tua app de autenticação."
+          }
+        }
       }
     },
-    "Select an entry" : {
-      "localizations" : {
-        "pt-PT" : { "stringUnit" : { "state" : "translated", "value" : "Seleciona uma entrada" } }
+    "Invalid configuration": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configuração inválida"
+          }
+        }
       }
     },
-    "The server address given to the app is not valid." : {
-      "localizations" : {
-        "pt-PT" : { "stringUnit" : { "state" : "translated", "value" : "O endereço do servidor dado à app não é válido." } }
+    "Load older entries": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregar entradas mais antigas"
+          }
+        }
       }
     },
-    "Voice notes you record will appear here." : {
-      "localizations" : {
-        "pt-PT" : { "stringUnit" : { "state" : "translated", "value" : "As notas de voz que gravares aparecem aqui." } }
+    "No entries yet": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda não há entradas"
+          }
+        }
       }
     },
-    "om" : {
-      "shouldTranslate" : false
+    "No transcript.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem transcrição."
+          }
+        }
+      }
+    },
+    "Refresh": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualizar"
+          }
+        }
+      }
+    },
+    "Select an entry": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seleciona uma entrada"
+          }
+        }
+      }
+    },
+    "Sign In": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar sessão"
+          }
+        }
+      }
+    },
+    "Sign Out": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminar sessão"
+          }
+        }
+      }
+    },
+    "Sign in to om": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar sessão no om"
+          }
+        }
+      }
+    },
+    "Something went wrong on the server. Try again in a moment.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algo correu mal no servidor. Tenta outra vez daqui a pouco."
+          }
+        }
+      }
+    },
+    "That code is not right. Wait for the next one and try again.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esse código não está certo. Espera pelo próximo e tenta outra vez."
+          }
+        }
+      }
+    },
+    "The server address given to the app is not valid.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O endereço do servidor dado à app não é válido."
+          }
+        }
+      }
+    },
+    "The server cannot be reached. Check the connection and try again.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível chegar ao servidor. Verifica a ligação e tenta outra vez."
+          }
+        }
+      }
+    },
+    "The transcription failed.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A transcrição falhou."
+          }
+        }
+      }
+    },
+    "Too many wrong codes. Sign-in is closed for about %lld minutes.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiados códigos errados. O início de sessão fica fechado durante cerca de %lld minutos."
+          }
+        }
+      }
+    },
+    "Transcribed by %@": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcrito por %@"
+          }
+        }
+      }
+    },
+    "Transcribing…": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A transcrever…"
+          }
+        }
+      }
+    },
+    "Voice notes you record will appear here.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As notas de voz que gravares aparecem aqui."
+          }
+        }
+      }
+    },
+    "om": {
+      "shouldTranslate": false
     }
   },
-  "version" : "1.0"
+  "version": "1.0"
 }
