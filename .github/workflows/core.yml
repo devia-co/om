@@ -1,0 +1,45 @@
+name: Core
+
+# The shared core (ADR 0039). Runs when the core changes, or the backend,
+# because the core's tests run it against the real server program.
+on:
+  pull_request:
+    paths: ["core/**", "backend/**", ".github/workflows/core.yml"]
+  push:
+    branches: [main]
+    paths: ["core/**", "backend/**", ".github/workflows/core.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Format, lint, tests against the real server, 100% coverage
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: core
+      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
+        with:
+          tool: cargo-llvm-cov
+      # The tests build the backend, and the backend builds Whisper.
+      - name: Install what compiling Whisper needs
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake libclang-dev
+      - name: Formatting
+        run: cargo fmt --check
+      - name: Lints
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Tests with 100% line and function coverage
+        run: cargo llvm-cov --locked --fail-under-lines 100 --fail-under-functions 100 --show-missing-lines
