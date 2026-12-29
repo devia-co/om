@@ -24,13 +24,25 @@ public final class StubServer: Sendable {
     /// them, newest first.
     private let uploads = Mutex(Uploads())
 
+    /// An entry the app created.
+    private struct Created {
+        let id: String
+        let kind: String
+        let occurredAt: String
+        let hash: String
+        let mime: String
+        var text: String?
+    }
+
     private struct Uploads {
         var refused = false
         var largest: Int?
         var attempts = 0
         var blobs: [String: Data] = [:]
         var fetches = 0
-        var entries: [(id: String, occurredAt: String, hash: String, text: String?)] = []
+        /// The media type each stored file came with.
+        var types: [String: String] = [:]
+        var entries: [Created] = []
     }
 
     /// The address to give the app.
@@ -82,6 +94,10 @@ public final class StubServer: Sendable {
     /// The recordings that arrived whole.
     public var storedRecordings: [Data] { uploads.withLock { Array($0.blobs.values) } }
     /// How many entries the app created.
+    /// The media types of the files received, in no particular order.
+    public var storedTypes: [String] { uploads.withLock { Array($0.types.values) } }
+    /// The kinds of the entries the app created, newest first.
+    public var createdKinds: [String] { uploads.withLock { $0.entries.map(\.kind) } }
     public var createdEntryCount: Int { uploads.withLock { $0.entries.count } }
     /// How many times the app fetched a recording to play it.
     public var recordingFetches: Int { uploads.withLock { $0.fetches } }
@@ -90,7 +106,9 @@ public final class StubServer: Sendable {
     /// once the background job has run.
     public func finishTranscriptions(with text: String) {
         uploads.withLock { state in
-            for index in state.entries.indices { state.entries[index].text = text }
+            for index in state.entries.indices where state.entries[index].kind == "voice" {
+                state.entries[index].text = text
+            }
         }
     }
 
@@ -147,14 +165,14 @@ public final class StubServer: Sendable {
             guard authorized else { return Answer(status: "401 Unauthorized", body: Data(#"{"error":"not_signed_in"}"#.utf8)) }
             let hash = String(path.dropFirst("/blobs/".count))
             if method == "PUT" { return store(body, as: hash, type: headers["content-type"]) }
-            let found = uploads.withLock { state -> Data? in
+            let found = uploads.withLock { state -> (Data, String)? in
                 state.fetches += 1
-                return state.blobs[hash]
+                return state.blobs[hash].flatMap { file in state.types[hash].map { (file, $0) } }
             }
             guard method == "GET", let found else {
                 return Answer(status: "404 Not Found", body: Data(#"{"error":"not_found"}"#.utf8))
             }
-            return Answer(status: "200 OK", type: "audio/flac", body: found)
+            return Answer(status: "200 OK", type: found.1, body: found.0)
         }
         let (status, text) = respondInText(
             method: method, path: path, query: query, authorized: authorized,
@@ -174,17 +192,24 @@ public final class StubServer: Sendable {
         if let largest, body.count > largest {
             return Answer(status: "413 Content Too Large", body: Data())
         }
-        guard type == "audio/flac" else {
+        let starts: [String: [UInt8]] = [
+            "audio/flac": Array("fLaC".utf8), "image/png": [0x89, 0x50, 0x4E, 0x47], "image/jpeg": [0xFF, 0xD8, 0xFF],
+        ]
+        guard let type, let start = starts[type] else {
             return Answer(status: "415 Unsupported Media Type", body: Data(#"{"error":"unsupported_type"}"#.utf8))
         }
         let actual = SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
         guard actual == hash else {
             return Answer(status: "422 Unprocessable Content", body: Data(#"{"error":"hash_mismatch"}"#.utf8))
         }
-        guard body.starts(with: Data("fLaC".utf8)) else {
-            return Answer(status: "422 Unprocessable Content", body: Data(#"{"error":"not_flac"}"#.utf8))
+        guard body.starts(with: start) else {
+            let reason = type == "audio/flac" ? "not_flac" : "not_an_image"
+            return Answer(status: "422 Unprocessable Content", body: Data(#"{"error":"\#(reason)"}"#.utf8))
         }
-        let isNew = uploads.withLock { $0.blobs.updateValue(body, forKey: hash) == nil }
+        let isNew = uploads.withLock { state in
+            state.types[hash] = type
+            return state.blobs.updateValue(body, forKey: hash) == nil
+        }
         return Answer(status: isNew ? "201 Created" : "200 OK", body: Data())
     }
 
@@ -193,17 +218,21 @@ public final class StubServer: Sendable {
         guard
             let new = try? JSONDecoder().decode([String: String].self, from: Data(body.utf8)),
             let id = new["id"], let occurredAt = new["occurred_at"], let hash = new["blob_hash"],
-            new["kind"] == "voice"
+            let kind = new["kind"], ["voice", "image"].contains(kind)
         else {
             return ("422 Unprocessable Content", #"{"error":"invalid"}"#)
         }
         return uploads.withLock { state in
-            guard state.blobs[hash] != nil else {
+            guard let mime = state.types[hash] else {
                 return ("422 Unprocessable Content", #"{"error":"unknown_blob"}"#)
+            }
+            guard mime.hasPrefix(kind == "voice" ? "audio/" : "image/") else {
+                return ("422 Unprocessable Content", #"{"error":"wrong_blob_type"}"#)
             }
             let existed = state.entries.contains { $0.id == id }
             if !existed {
-                state.entries.insert((id: id, occurredAt: occurredAt, hash: hash, text: nil), at: 0)
+                state.entries.insert(
+                    Created(id: id, kind: kind, occurredAt: occurredAt, hash: hash, mime: mime, text: nil), at: 0)
             }
             let entry = state.entries.first { $0.id == id }!
             return (existed ? "200 OK" : "201 Created", Self.entry(entry))
@@ -256,7 +285,15 @@ public final class StubServer: Sendable {
     // MARK: Entries
 
     /// An entry the app created, as the server describes it.
-    private static func entry(_ entry: (id: String, occurredAt: String, hash: String, text: String?)) -> String {
+    private static func entry(_ entry: Created) -> String {
+        if entry.kind == "image" {
+            return #"""
+                {"id":"\#(entry.id)","kind":"image","occurred_at":"\#(entry.occurredAt)","recorded_at":"\#(entry.occurredAt)",
+                 "body":null,"parent_id":null,
+                 "blob":{"hash":"\#(entry.hash)","mime":"\#(entry.mime)","bytes":1000,"duration_ms":null},
+                 "transcript":null,"transcription":null}
+                """#
+        }
         let transcript =
             entry.text.map { #"{"text":"\#($0)","model":"whisper.cpp ggml-medium-q5_0","detail":{"language":"en"}}"# }
             ?? "null"

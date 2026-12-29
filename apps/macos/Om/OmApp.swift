@@ -30,7 +30,8 @@ struct OmApp: App {
                     sessions: environment.keepsSessionInMemory ? MemorySessions() : KeychainSessions(),
                     recorder: recorder,
                     player: isReal ? SpeakerPlayer() : SilentPlayer(),
-                    outbox: Outbox(directory: unsent)
+                    outbox: Outbox(directory: unsent),
+                    dateTaken: dateTaken(of:)
                 )
             })
     }

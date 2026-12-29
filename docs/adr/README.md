@@ -43,4 +43,5 @@ One file per decision, numbered, never renumbered.
 | 0033 | An unsent recording says why, and can be discarded | accepted |
 | 0034 | The image is built beside the tests, and keeps its compiled libraries | accepted |
 | 0035 | Pictures, typed text and annotations in the server | accepted |
+| 0036 | Pictures in the Mac app | accepted |
 | 0037 | Mutation testing runs in CI, when asked | accepted |

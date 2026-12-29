@@ -3,8 +3,12 @@ import Foundation
 /// One fact in the log, as the server describes it.
 public struct Entry: Decodable, Identifiable, Equatable, Sendable {
     public let id: UUID
-    /// Only `voice` for now.
+    /// `voice`, `image` or `text`.
     public let kind: String
+    /// Text typed by the person, if any.
+    public let body: String?
+    /// The earlier entry this one annotates, if any.
+    public let parentID: UUID?
     /// When it happened, which may be well before it reached the server.
     public let occurredAt: Date
     /// When the server received it.
@@ -17,10 +21,14 @@ public struct Entry: Decodable, Identifiable, Equatable, Sendable {
     public let transcription: Transcription?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, blob, transcript, transcription
+        case id, kind, body, blob, transcript, transcription
+        case parentID = "parent_id"
         case occurredAt = "occurred_at"
         case recordedAt = "recorded_at"
     }
+
+    /// A photograph or screenshot, to be shown rather than played.
+    public var isPicture: Bool { kind == "image" }
 
     /// The text is still on its way: worth asking the server again later.
     public var isBeingTranscribed: Bool {
@@ -31,15 +39,18 @@ public struct Entry: Decodable, Identifiable, Equatable, Sendable {
 /// The file an entry refers to.
 public struct Blob: Decodable, Equatable, Sendable {
     public let hash: String
+    /// The media type, such as `audio/flac` or `image/jpeg`.
+    public let mime: String
     public let durationMilliseconds: Int?
 
     enum CodingKeys: String, CodingKey {
-        case hash
+        case hash, mime
         case durationMilliseconds = "duration_ms"
     }
 
-    public init(hash: String, durationMilliseconds: Int?) {
+    public init(hash: String, mime: String = "audio/flac", durationMilliseconds: Int?) {
         self.hash = hash
+        self.mime = mime
         self.durationMilliseconds = durationMilliseconds
     }
 }

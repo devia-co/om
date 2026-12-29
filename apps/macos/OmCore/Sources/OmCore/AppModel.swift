@@ -40,6 +40,10 @@ public final class AppModel {
         /// The server did not accept a recording, and answered with this
         /// status.
         case refused(status: Int)
+        /// A file that was chosen is not a picture the server takes.
+        case notAPicture
+        /// A picture could not be read or kept.
+        case pictureFailed
     }
 
     /// Whether a voice note is being captured.
@@ -54,6 +58,9 @@ public final class AppModel {
     public struct Unsent: Identifiable, Equatable, Sendable {
         public let id: UUID
         public let occurredAt: Date
+        /// `voice` or `image`.
+        public var kind = "voice"
+        public var mime = "audio/flac"
         public var isSending = false
         /// Why the last attempt failed.
         public var problem: Problem?
@@ -79,6 +86,12 @@ public final class AppModel {
     /// The entry being listened to.
     public private(set) var playing: Entry.ID?
     public private(set) var playbackProblem: Problem?
+    /// Shown above the timeline when adding pictures did not work.
+    public private(set) var pictureProblem: Problem?
+    /// Pictures fetched or just sent, by the hash of their file.
+    public private(set) var pictures: [String: Data] = [:]
+    /// Pictures that could not be fetched, by the hash of their file.
+    public private(set) var missingPictures: Set<String> = []
 
     private let server: Server
     private let sessions: any SessionStore
@@ -87,6 +100,7 @@ public final class AppModel {
     private let outbox: Outbox
     private let now: () -> Date
     private let newID: () -> UUID
+    private let dateTaken: (Data) -> Date?
     private var token: String?
     /// The search the entries on screen answer. Empty: the whole timeline.
     private var search = ""
@@ -98,7 +112,8 @@ public final class AppModel {
 
     public init(
         server: Server, sessions: any SessionStore, recorder: any Recorder, player: any Player, outbox: Outbox,
-        now: @escaping () -> Date = Date.init, newID: @escaping () -> UUID = UUID.init
+        now: @escaping () -> Date = Date.init, newID: @escaping () -> UUID = UUID.init,
+        dateTaken: @escaping (Data) -> Date? = { _ in nil }
     ) {
         self.server = server
         self.sessions = sessions
@@ -107,6 +122,7 @@ public final class AppModel {
         self.outbox = outbox
         self.now = now
         self.newID = newID
+        self.dateTaken = dateTaken
     }
 
     /// How loud the microphone is right now, from 0 to 1.
@@ -268,15 +284,22 @@ public final class AppModel {
         unsent[index].isSending = true
         unsent[index].problem = nil
         let occurredAt = unsent[index].occurredAt
-        guard let audio = try? outbox.audio(of: id) else {
+        let kind = unsent[index].kind
+        let mime = unsent[index].mime
+        guard let audio = try? outbox.contents(of: id) else {
             settle(id, with: .recordingFailed)
             return
         }
         let hash = SHA256.hash(data: audio).map { String(format: "%02x", $0) }.joined()
         do {
-            try await server.store(audio, hash: hash, token: token)
-            let entry = try await server.createEntry(id: id, occurredAt: occurredAt, blobHash: hash, token: token)
+            try await server.store(audio, hash: hash, mime: mime, token: token)
+            let entry = try await server.createEntry(
+                id: id, kind: kind, occurredAt: occurredAt, blobHash: hash, token: token)
             outbox.remove(id)
+            if entry.isPicture {
+                // Already here: no need to fetch it back to show it.
+                pictures[hash] = audio
+            }
             // Signed out meanwhile: the fact is on the server, and this
             // window no longer shows a timeline to add it to.
             guard unsent.contains(where: { $0.id == id }) else { return }
@@ -317,6 +340,55 @@ public final class AppModel {
         guard let index = unsent.firstIndex(where: { $0.id == id }) else { return }
         unsent[index].isSending = false
         unsent[index].problem = problem
+    }
+
+    // MARK: Pictures
+
+    /// Adds pictures to the log: each is kept on disk, then sent, like a
+    /// recording. A picture counts as having happened when it was taken, if
+    /// it says, and now otherwise.
+    public func addPictures(_ files: [Data]) async {
+        guard phase == .signedIn else { return }
+        pictureProblem = nil
+        for file in files {
+            guard let mime = PictureType.mime(of: file) else {
+                pictureProblem = .notAPicture
+                continue
+            }
+            let id = newID()
+            let occurredAt = dateTaken(file) ?? now()
+            do {
+                try outbox.keep(picture: file, mime: mime, id: id, occurredAt: occurredAt)
+            } catch {
+                pictureProblem = .pictureFailed
+                continue
+            }
+            unsent.append(Unsent(id: id, occurredAt: occurredAt, kind: "image", mime: mime))
+            await send(id)
+        }
+    }
+
+    /// For the window to say that a chosen file could not even be read.
+    public func pictureCouldNotBeRead() {
+        pictureProblem = .pictureFailed
+    }
+
+    /// Fetches the picture of an entry, once, to be shown.
+    public func loadPicture(of entry: Entry) async {
+        guard let token, entry.isPicture, let hash = entry.blob?.hash, pictures[hash] == nil else { return }
+        do {
+            let picture = try await server.blob(hash: hash, token: token)
+            // Signed out while it was on its way: nothing to show it in.
+            guard self.token != nil else { return }
+            pictures[hash] = picture
+            missingPictures.remove(hash)
+        } catch {
+            if error == .notSignedIn {
+                forgetSession()
+            } else {
+                missingPictures.insert(hash)
+            }
+        }
     }
 
     // MARK: Listening
@@ -363,7 +435,7 @@ public final class AppModel {
     private func enter(with token: String) {
         self.token = token
         phase = .signedIn
-        unsent = outbox.all().map { Unsent(id: $0.id, occurredAt: $0.occurredAt) }
+        unsent = outbox.all().map { Unsent(id: $0.id, occurredAt: $0.occurredAt, kind: $0.kind, mime: $0.mime) }
     }
 
     private func failed(_ error: ServerError) {
@@ -384,6 +456,9 @@ public final class AppModel {
         playing = nil
         recordingProblem = nil
         playbackProblem = nil
+        pictureProblem = nil
+        pictures = [:]
+        missingPictures = []
         searchText = ""
         search = ""
         token = nil

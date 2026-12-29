@@ -26,12 +26,18 @@ public struct AppEnvironment: Equatable, Sendable {
     /// been refused.
     public static let audioVariable = "OM_AUDIO"
 
+    /// Where added pictures come from. Set to `fixture` and "Add Pictures"
+    /// adds a prepared picture instead of opening the system's file panel,
+    /// which end-to-end tests should not depend on.
+    public static let picturesVariable = "OM_PICTURES"
+
     public enum Audio: Equatable, Sendable {
         case microphone, fixture, refused
     }
 
     public let serverURL: URL
     public let audio: Audio
+    public let addsPreparedPicture: Bool
     public let keepsSessionInMemory: Bool
     public let refreshInterval: Duration
 
@@ -52,6 +58,7 @@ public struct AppEnvironment: Equatable, Sendable {
             case "refused": .refused
             default: .microphone
             }
+        addsPreparedPicture = variables[Self.picturesVariable] == "fixture"
         let seconds = variables[Self.refreshVariable].flatMap(Int.init) ?? 10
         refreshInterval = .seconds(max(1, seconds))
         guard let override = variables[Self.serverURLVariable] else {

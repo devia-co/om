@@ -88,10 +88,12 @@ public struct Server: Sendable {
     /// The largest recording the server accepts, in bytes: 64 MiB.
     public static let largestRecording = 64 * 1024 * 1024
 
-    public func store(_ audio: Data, hash: String, token: String) async throws(ServerError) {
+    public func store(
+        _ audio: Data, hash: String, mime: String = "audio/flac", token: String
+    ) async throws(ServerError) {
         var request = URLRequest(url: baseURL.appending(path: "blobs").appending(path: hash))
         request.httpMethod = "PUT"
-        request.setValue("audio/flac", forHTTPHeaderField: "Content-Type")
+        request.setValue(mime, forHTTPHeaderField: "Content-Type")
         request.httpBody = audio
         // Not sent at all when it cannot be accepted: a server may hang up
         // on a file this large before saying why.
@@ -107,10 +109,10 @@ public struct Server: Sendable {
         }
     }
 
-    /// Creates the voice entry for a stored recording. The id is chosen by
+    /// Creates the entry for a stored recording or picture. The id is chosen by
     /// the app, so asking twice gives the same entry, not two.
     public func createEntry(
-        id: UUID, occurredAt: Date, blobHash: String, token: String
+        id: UUID, kind: String = "voice", occurredAt: Date, blobHash: String, token: String
     ) async throws(ServerError) -> Entry {
         struct NewEntry: Encodable {
             let id: String
@@ -119,7 +121,7 @@ public struct Server: Sendable {
             let blob_hash: String
         }
         let new = NewEntry(
-            id: id.uuidString.lowercased(), kind: "voice",
+            id: id.uuidString.lowercased(), kind: kind,
             occurred_at: occurredAt.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)),
             blob_hash: blobHash)
 

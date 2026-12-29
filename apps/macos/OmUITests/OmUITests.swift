@@ -229,6 +229,59 @@ final class OmUITests: XCTestCase {
     }
 
     @MainActor
+    func testAddsAPictureAndShowsItNextToVoiceNotes() {
+        let app = launch()
+        signIn(to: app)
+
+        element("toolbar.addpictures", in: app).click()
+
+        // It joins the timeline as a picture, selected and on screen.
+        let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
+        XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))
+        XCTAssertTrue(text(of: rows.element(boundBy: 0)).contains("Picture"))
+        XCTAssertTrue(element("detail.picture", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(element("picture.problem", in: app).exists)
+        XCTAssertFalse(element("unsent.status", in: app).exists)
+        // A picture is looked at, not played, and has no transcript.
+        XCTAssertFalse(element("detail.play", in: app).exists)
+        XCTAssertFalse(element("detail.status", in: app).exists)
+        // The server received a PNG and an image entry for it.
+        XCTAssertEqual(server.storedTypes, ["image/png"])
+        XCTAssertEqual(server.createdKinds, ["image"])
+
+        // A voice note recorded afterwards sits above it; going back to the
+        // picture shows it again.
+        element("toolbar.record", in: app).click()
+        XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5))
+        element("recording.stop", in: app).click()
+        XCTAssertTrue(element("detail.status", in: app).waitForExistence(timeout: 10))
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(server.createdKinds, ["voice", "image"])
+        rows.element(boundBy: 1).click()
+        XCTAssertTrue(element("detail.picture", in: app).waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testKeepsAPictureThatCouldNotBeSentAndSendsItOnTryAgain() {
+        server.refusesUploads = true
+        let app = launch()
+        signIn(to: app)
+
+        element("toolbar.addpictures", in: app).click()
+
+        XCTAssertTrue(element("unsent.retry", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(text(of: element("unsent.status", in: app)).contains("Not sent"))
+        XCTAssertTrue(element("timeline.empty", in: app).exists)
+
+        server.refusesUploads = false
+        element("unsent.retry", in: app).click()
+
+        XCTAssertTrue(element("detail.picture", in: app).waitForExistence(timeout: 10))
+        XCTAssertFalse(element("unsent.status", in: app).exists)
+        XCTAssertEqual(server.createdKinds, ["image"])
+    }
+
+    @MainActor
     func testCancellingARecordingSendsNothing() {
         let app = launch()
         signIn(to: app)
@@ -347,6 +400,8 @@ final class OmUITests: XCTestCase {
         app.launchEnvironment["OM_SESSION"] = "memory"
         app.launchEnvironment["OM_REFRESH_SECONDS"] = "1"
         app.launchEnvironment["OM_AUDIO"] = audio
+        // "Add Pictures" adds a prepared picture: no system file panel.
+        app.launchEnvironment["OM_PICTURES"] = "fixture"
         // In English whatever the machine's language, so that the tests can
         // look for words.
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_GB"]

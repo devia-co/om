@@ -191,16 +191,6 @@
         }
       }
     },
-    "Voice notes you record will appear here.": {
-      "localizations": {
-        "pt-PT": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "As notas de voz que gravares aparecem aqui."
-          }
-        }
-      }
-    },
     "om": {
       "shouldTranslate": false
     },
@@ -410,6 +400,126 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chegou ao servidor a %@"
+          }
+        }
+      }
+    },
+    "Add Pictures": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar imagens"
+          }
+        }
+      }
+    },
+    "From Photos": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Da app Fotografias"
+          }
+        }
+      }
+    },
+    "Picture": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagem"
+          }
+        }
+      }
+    },
+    "This picture cannot be shown.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não é possível mostrar esta imagem."
+          }
+        }
+      }
+    },
+    "The picture could not be fetched.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível obter a imagem."
+          }
+        }
+      }
+    },
+    "Picture not sent yet.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagem ainda não enviada."
+          }
+        }
+      }
+    },
+    "Discard this picture?": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar esta imagem?"
+          }
+        }
+      }
+    },
+    "Discard Picture": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar imagem"
+          }
+        }
+      }
+    },
+    "om forgets its copy. Your own file stays where it is.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O om esquece a sua cópia. O teu ficheiro fica onde está."
+          }
+        }
+      }
+    },
+    "Some files were left out: om takes JPEG, PNG, HEIC and WebP pictures.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alguns ficheiros ficaram de fora: o om aceita imagens JPEG, PNG, HEIC e WebP."
+          }
+        }
+      }
+    },
+    "A picture could not be read or kept.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível ler ou guardar uma imagem."
+          }
+        }
+      }
+    },
+    "Voice notes you record and pictures you add will appear here.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As notas de voz que gravares e as imagens que adicionares aparecem aqui."
           }
         }
       }

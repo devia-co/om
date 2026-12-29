@@ -31,17 +31,28 @@ public protocol Player {
     func stop()
 }
 
-/// A recording that has not reached the server yet.
+/// A recording or a picture that has not reached the server yet.
 public struct PendingRecording: Identifiable, Equatable, Sendable {
     /// The id its entry will have. Chosen here, so that sending it twice
     /// cannot create two entries.
     public let id: UUID
-    /// When the recording began.
+    /// When the recording began, or the picture was taken or added.
     public let occurredAt: Date
+    /// The kind of entry it will be: `voice` or `image`.
+    public let kind: String
+    /// The media type of its file.
+    public let mime: String
+
+    public init(id: UUID, occurredAt: Date, kind: String = "voice", mime: String = "audio/flac") {
+        self.id = id
+        self.occurredAt = occurredAt
+        self.kind = kind
+        self.mime = mime
+    }
 }
 
-/// Recordings waiting on disk to be sent. A recording stays here until the
-/// server has confirmed its entry, so a failed upload never loses audio.
+/// Recordings and pictures waiting on disk to be sent. Each stays here until
+/// the server has confirmed its entry, so a failed upload never loses one.
 ///
 /// This is not an offline queue: nothing here is sent by itself.
 public struct Outbox: Sendable {
@@ -53,14 +64,28 @@ public struct Outbox: Sendable {
 
     private struct Note: Codable {
         let occurredAt: Date
+        /// Absent in notes written before pictures existed: a recording.
+        var kind: String?
+        var mime: String?
     }
 
+    /// The file of a recording or picture. The name ends in `.flac` for
+    /// both: it is only a name, kept from when there were only recordings.
     private func audioURL(_ id: UUID) -> URL {
         directory.appending(path: "\(id.uuidString.lowercased()).flac")
     }
 
     private func noteURL(_ id: UUID) -> URL {
         directory.appending(path: "\(id.uuidString.lowercased()).json")
+    }
+
+    /// Keeps a picture, which arrives as its bytes: the person's own file
+    /// stays where it is.
+    public func keep(picture: Data, mime: String, id: UUID, occurredAt: Date) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try picture.write(to: audioURL(id), options: .atomic)
+        try JSONEncoder().encode(Note(occurredAt: occurredAt, kind: "image", mime: mime))
+            .write(to: noteURL(id), options: .atomic)
     }
 
     /// Takes over a finished recording, moving its file here.
@@ -84,16 +109,19 @@ public struct Outbox: Sendable {
                     let note = try? JSONDecoder().decode(Note.self, from: Data(contentsOf: file)),
                     FileManager.default.fileExists(atPath: audioURL(id).path)
                 else { return nil }
-                return PendingRecording(id: id, occurredAt: note.occurredAt)
+                return PendingRecording(
+                    id: id, occurredAt: note.occurredAt, kind: note.kind ?? "voice", mime: note.mime ?? "audio/flac")
             }
             .sorted { $0.occurredAt < $1.occurredAt }
     }
 
-    public func audio(of id: UUID) throws -> Data {
+    /// The file itself.
+    public func contents(of id: UUID) throws -> Data {
         try Data(contentsOf: audioURL(id))
     }
 
-    /// Forgets a recording, once the server has it.
+    /// Forgets a recording or picture: once the server has it, or when the
+    /// person discards it.
     public func remove(_ id: UUID) {
         try? FileManager.default.removeItem(at: noteURL(id))
         try? FileManager.default.removeItem(at: audioURL(id))

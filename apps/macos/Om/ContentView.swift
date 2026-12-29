@@ -15,7 +15,9 @@ struct ContentView: View {
             case .signedOut:
                 SignInView(model: model)
             case .signedIn:
-                TimelineView(model: model, refreshInterval: environment.refreshInterval)
+                TimelineView(
+                    model: model, refreshInterval: environment.refreshInterval,
+                    addsPreparedPicture: environment.addsPreparedPicture)
             }
         }
         .navigationTitle("om")
@@ -51,6 +53,10 @@ extension AppModel.Problem {
             "The server could not read the file as a recording, so trying again will not help."
         case .refused(let status):
             "The server did not accept it (code \(status))."
+        case .notAPicture:
+            "Some files were left out: om takes JPEG, PNG, HEIC and WebP pictures."
+        case .pictureFailed:
+            "A picture could not be read or kept."
         }
     }
 }
