@@ -54,6 +54,8 @@ One repository on purpose: an API change and its client change ship in one PR an
 12. **Do not copy code or concrete values from other codebases** into this one. Borrowing ideas and structure is fine.
 13. **No new languages or tools without asking the owner.** The languages here are Rust, Swift, SQL, Terraform and shell (with `jq` for JSON). Helper programs are written in Rust under `tools/`, with tests; a few lines of shell are fine for glue. Convenience is not a reason to add another language. One exception the owner agreed to: `docs/api/scalar.js`, a third-party script kept at a fixed version, draws the API page (ADR 0024).
 
+14. **Keep the plan in the README current.** The section "Where the project stands" in `README.md` shows the last four steps done and the next six planned. A pull request that finishes a step, or changes what is planned, updates it.
+
 ## Out of scope for now
 
 Do not build these unless asked: threads in the UI, offline capture and sync, end-to-end encryption, encrypted search, the Android app, collectors for WhatsApp/Signal/Slack, semantic search. Authentication is in scope (ADR 0010). Keyword search comes right after the first version of the app.
