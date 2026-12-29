@@ -18,21 +18,21 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
-1. **Keyword search** (step 10, PR 17). `GET /entries?q=` and a search field in the app; accents and capitals do not matter.
-2. **App: record, send, try again, listen** (step 9, PR 16). Record, Stop and Cancel; a failed upload keeps the recording; Play in the detail.
-3. **App: sign-in, timeline and detail** (step 8, PR 15). Authenticator code, session in the Keychain, entries with their transcripts.
-4. **Backend transcription** (step 7, PRs 12 to 14). Background jobs, Whisper `medium` on the server.
+- [x] **Keyword search** (step 10, PR 17). `GET /entries?q=` and a search field in the app; accents and capitals do not matter.
+- [x] **App: record, send, try again, listen** (step 9, PR 16). Record, Stop and Cancel; a failed upload keeps the recording; Play in the detail.
+- [x] **App: sign-in, timeline and detail** (step 8, PR 15). Authenticator code, session in the Keychain, entries with their transcripts.
+- [x] **Backend transcription** (step 7, PRs 12 to 14). Background jobs, Whisper `medium` on the server.
 
 **Next, in order (the next six):**
 
-1. **First real recording against `om.devia.co`.** Done by the owner with the app: the first proof that sign-in, the microphone, the upload and the transcription work together in production. Also settles two open questions: how the model does on a real voice, and the bit depth of a real recording.
-2. **Mutation testing on the backend, and `docs/design.md` brought up to date** (step 11). The last step of the first version.
-3. **Loose ends of the first version.** Discard a recording that cannot be sent; show the detected language and the time of arrival in the detail; cache the Whisper build so a deploy takes about 5 minutes instead of 15.
-4. **Image with annotation** (second use case in `docs/design.md`). Upload a screenshot or photo and annotate it by text or voice.
-5. **Hand-drawn diagram** (third use case). Photograph a sketch; a vision model turns it into a described, searchable diagram.
-6. **Record without opening the window.** A menu bar item and a global shortcut, left out of the first version.
+- [ ] **First real recording against `om.devia.co`.** Done by the owner with the app: the first proof that sign-in, the microphone, the upload and the transcription work together in production. Also settles two open questions: how the model does on a real voice, and the bit depth of a real recording.
+- [ ] **Mutation testing on the backend, and `docs/design.md` brought up to date** (step 11). The last step of the first version.
+- [ ] **Loose ends of the first version.** Discard a recording that cannot be sent; show the detected language and the time of arrival in the detail; cache the Whisper build so a deploy takes about 5 minutes instead of 15.
+- [ ] **Image with annotation** (second use case in `docs/design.md`). Upload a screenshot or photo and annotate it by text or voice.
+- [ ] **Hand-drawn diagram** (third use case). Photograph a sketch; a vision model turns it into a described, searchable diagram.
+- [ ] **Record without opening the window.** A menu bar item and a global shortcut, left out of the first version.
 
-Items 1 and 2 are agreed. Items 3 to 6 are the assistant's proposal for what follows and are the owner's to reorder.
+The first two are agreed. The other four are the assistant's proposal for what follows and are the owner's to reorder.
 
 ## Running the checks locally
 
