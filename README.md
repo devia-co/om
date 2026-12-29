@@ -29,7 +29,7 @@ Last updated: 2026-12-29.
 - [ ] **Images: take a photograph in om.** It must also land in the device's own gallery, as a photograph taken with the native camera does, so that other apps' camera uploads keep working.
 - [ ] **Hand-drawn diagram** (third use case in `docs/design.md`). Photograph a sketch; a vision model turns it into a described, searchable diagram.
 - [ ] **Record without opening the window.** A menu bar item and a global shortcut, left out of the first version.
-- [ ] **Mutation testing in CI, on the lines a pull request changes.** Today it is run by hand (ADR 0031).
+- [ ] **Mutation testing in CI, on the lines a pull request changes.** Today it runs in CI only when somebody asks (ADR 0037).
 - [ ] **Read what pictures say.** A vision model describes each picture and reads its text, so that pictures are found by their content.
 
 The owner asked for images next, on 2026-12-29, with the requirement about the gallery. How they are split and what follows them is the assistant's proposal and the owner's to reorder.

@@ -15,6 +15,8 @@
 #   scripts/mutation-test.sh                      everything
 #   scripts/mutation-test.sh --file src/auth.rs   one file
 #   scripts/mutation-test.sh --shard 0/2          the first half
+# Heavy: hours of processor and Docker. The usual way to run mutation testing
+# is the "Mutation testing" workflow, in CI, when asked (ADR 0037).
 set -eu
 cd "$(dirname "$0")/../.."
 
@@ -29,4 +31,12 @@ rsync --archive \
     ./ "$copy/"
 
 cd "$copy/backend"
+
+# A change that makes the tests hang has them killed when their time is up,
+# and a test killed that way cannot stop the server it started. One such
+# server, stuck in a loop, kept a processor busy for hours. Stop whatever this
+# run leaves behind, however it ends.
+# Forcibly: the stuck one ignored a polite request to stop.
+trap 'pkill -9 -f "$copy/backend/target/debug/om-backend" || true' EXIT
+
 OM_TEST_MODELS="$models" cargo mutants --in-place --output "$copy" "$@"
