@@ -15,6 +15,8 @@
 #   scripts/mutation-test.sh                      everything
 #   scripts/mutation-test.sh --file src/auth.rs   one file
 #   scripts/mutation-test.sh --shard 0/2          the first half
+# Heavy: hours of processor and Docker. The usual way to run mutation testing
+# is the "Mutation testing" workflow, in CI, when asked (ADR 0037).
 set -eu
 cd "$(dirname "$0")/../.."
 

@@ -1,0 +1,78 @@
+name: Mutation testing
+
+# Changes the backend's code on purpose, one detail at a time, and runs the
+# tests against each change: a change no test notices is a gap in the tests
+# (ADR 0031). It takes hours of machine time, so it runs only when somebody
+# asks: the "Run workflow" button in the Actions tab, or
+# `gh workflow run "Mutation testing"`. It never runs on the owner's Mac
+# (ADR 0037).
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: "Files to test, relative to backend/, separated by spaces (for example: src/image.rs src/entries.rs). Empty: the whole backend."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  mutants:
+    # The changes are dealt out to four machines, which work side by side.
+    name: Part ${{ matrix.part }} of 4
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend
+      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: Install what compiling Whisper needs
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake libclang-dev
+      - name: Fetch the small speech model the tests use
+        run: ./scripts/fetch-test-model.sh
+      - name: Change the code and run the tests against each change
+        env:
+          FILES: ${{ inputs.files }}
+          PART: ${{ matrix.part }}
+        run: |
+          set -- --in-place --shard "$((PART - 1))/4"
+          for file in $FILES; do
+            set -- "$@" --file "$file"
+          done
+          cargo mutants "$@"
+      - name: Say what was found
+        if: always()
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          count() { if [ -f "mutants.out/$1.txt" ]; then wc -l < "mutants.out/$1.txt"; else echo 0; fi; }
+          {
+            echo "### Part $PART of 4"
+            echo "Caught by a test: $(count caught). Tests hung until stopped (counts as caught): $(count timeout). Did not compile (does not count): $(count unviable). **Not noticed by any test: $(count missed).**"
+            if [ "$(count missed)" -gt 0 ]; then
+              echo
+              echo '```'
+              cat mutants.out/missed.txt
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mutants-part-${{ matrix.part }}
+          path: backend/mutants.out
+          retention-days: 14
