@@ -154,6 +154,16 @@ impl Program {
     }
 }
 
+/// A test that fails partway must not leave its server running: under
+/// mutation testing, where failing is the point, they piled up by the dozen.
+impl Drop for Program {
+    fn drop(&mut self) {
+        // Already stopped, when the test did so itself: then neither matters.
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
 #[tokio::test]
 async fn the_owner_enrols_signs_in_and_the_server_stops_cleanly_on_terminate() {
     let prepared = Prepared::start().await;

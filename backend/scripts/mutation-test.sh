@@ -29,4 +29,11 @@ rsync --archive \
     ./ "$copy/"
 
 cd "$copy/backend"
+
+# A change that makes the tests hang has them killed when their time is up,
+# and a test killed that way cannot stop the server it started. One such
+# server, stuck in a loop, kept a processor busy for hours. Stop whatever this
+# run leaves behind, however it ends.
+trap 'pkill -f "$copy/backend/target/debug/om-backend" || true' EXIT
+
 OM_TEST_MODELS="$models" cargo mutants --in-place --output "$copy" "$@"
