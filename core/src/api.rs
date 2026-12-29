@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use crate::entry::{Entry, NewEntry, Page};
 
 /// Why a request did not do what was asked.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, uniffi::Error)]
 pub enum Error {
     /// The six digits were not right.
     WrongCode,
@@ -29,11 +29,21 @@ pub enum Error {
     Unexpected { status: u16 },
 }
 
+/// Other languages need words for an error they did not expect. These are
+/// for logs, not for people: each app chooses its own words.
+impl std::fmt::Display for Error {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(to, "{self:?}")
+    }
+}
+
+impl std::error::Error for Error {}
+
 /// The largest file the server accepts: 64 MiB.
 pub const LARGEST_FILE: usize = 64 * 1024 * 1024;
 
 /// Talks to one om server.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, uniffi::Object)]
 pub struct Client {
     base: String,
     http: reqwest::Client,
@@ -52,6 +62,7 @@ struct Session {
 }
 
 /// The SHA-256 of `bytes`, in hexadecimal: the address of a file.
+#[uniffi::export]
 pub fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
@@ -59,9 +70,11 @@ pub fn hash(bytes: &[u8]) -> String {
         .collect()
 }
 
+#[uniffi::export(async_runtime = "tokio")]
 impl Client {
     /// - `base`: the server's address, such as `https://om.devia.co`.
-    pub fn new(base: &str) -> Client {
+    #[uniffi::constructor]
+    pub fn new(base: String) -> Client {
         Client {
             base: base.trim_end_matches('/').to_string(),
             http: reqwest::Client::new(),
@@ -69,7 +82,7 @@ impl Client {
     }
 
     /// Exchanges a code from the authenticator app for a session.
-    pub async fn sign_in(&self, code: &str) -> Result<String, Error> {
+    pub async fn sign_in(&self, code: String) -> Result<String, Error> {
         let request = self
             .http
             .post(format!("{}/session", self.base))
@@ -83,7 +96,7 @@ impl Client {
     }
 
     /// Ends the session on the server.
-    pub async fn sign_out(&self, token: &str) -> Result<(), Error> {
+    pub async fn sign_out(&self, token: String) -> Result<(), Error> {
         let request = self.http.delete(format!("{}/session", self.base));
         answer(request.bearer_auth(token)).await.map(drop)
     }
@@ -94,15 +107,18 @@ impl Client {
     /// - `search`: only entries that mention these words.
     pub async fn entries(
         &self,
-        token: &str,
-        before: Option<&str>,
-        search: Option<&str>,
+        token: String,
+        before: Option<String>,
+        search: Option<String>,
     ) -> Result<Page, Error> {
         let mut query = Vec::new();
         if let Some(before) = before {
             query.push(("before", before));
         }
-        if let Some(search) = search.filter(|words| !words.trim().is_empty()) {
+        // Only spaces is no search.
+        if let Some(search) = search
+            && !search.trim().is_empty()
+        {
             query.push(("q", search));
         }
         let request = self
@@ -117,7 +133,7 @@ impl Client {
 
     /// Stores a file under the hash of its contents, and returns that hash.
     /// Storing the same file twice is harmless.
-    pub async fn store(&self, file: Vec<u8>, mime: &str, token: &str) -> Result<String, Error> {
+    pub async fn store(&self, file: Vec<u8>, mime: String, token: String) -> Result<String, Error> {
         // Not even sent: the server would only read it to refuse it.
         if file.len() > LARGEST_FILE {
             return Err(Error::TooLarge);
@@ -133,7 +149,7 @@ impl Client {
     }
 
     /// Fetches a stored file.
-    pub async fn blob(&self, hash: &str, token: &str) -> Result<Vec<u8>, Error> {
+    pub async fn blob(&self, hash: String, token: String) -> Result<Vec<u8>, Error> {
         let request = self.http.get(format!("{}/blobs/{hash}", self.base));
         let answer = answer(request.bearer_auth(token)).await?;
         let status = answer.status().as_u16();
@@ -145,8 +161,11 @@ impl Client {
 
     /// Creates an entry. Asking twice with the same entry gives the same
     /// entry, not two.
-    pub async fn create_entry(&self, entry: &NewEntry, token: &str) -> Result<Entry, Error> {
-        let request = self.http.post(format!("{}/entries", self.base)).json(entry);
+    pub async fn create_entry(&self, entry: NewEntry, token: String) -> Result<Entry, Error> {
+        let request = self
+            .http
+            .post(format!("{}/entries", self.base))
+            .json(&entry);
         let (status, json) = json(request.bearer_auth(token)).await?;
         serde_json::from_value(json)
             .ok()

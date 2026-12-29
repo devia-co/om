@@ -1,27 +1,25 @@
 //! Entries as the server describes them.
 
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
-use uuid::Uuid;
 
 /// One fact in the log.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, uniffi::Record)]
 pub struct Entry {
-    pub id: Uuid,
+    pub id: String,
     /// `voice`, `image` or `text`.
     pub kind: String,
-    /// When it happened, as the client said.
-    #[serde(with = "time::serde::rfc3339")]
-    pub occurred_at: OffsetDateTime,
-    /// When it reached the server.
-    #[serde(with = "time::serde::rfc3339")]
-    pub recorded_at: OffsetDateTime,
+    /// When it happened, as the client said, in milliseconds since 1970.
+    #[serde(with = "moment")]
+    pub occurred_at: i64,
+    /// When it reached the server, in milliseconds since 1970.
+    #[serde(with = "moment")]
+    pub recorded_at: i64,
     /// Text typed by the person.
     #[serde(default)]
     pub body: Option<String>,
     /// The earlier entry this one is about.
     #[serde(default)]
-    pub parent_id: Option<Uuid>,
+    pub parent_id: Option<String>,
     /// Its recording or picture.
     pub blob: Option<Blob>,
     /// The newest transcript of a recording.
@@ -31,7 +29,7 @@ pub struct Entry {
 }
 
 /// A stored file.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, uniffi::Record)]
 pub struct Blob {
     /// The SHA-256 of its contents, in hexadecimal: also its address.
     pub hash: String,
@@ -41,14 +39,14 @@ pub struct Blob {
 }
 
 /// What a recording says, and what produced the text.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, uniffi::Record)]
 pub struct Transcript {
     pub text: String,
     pub model: String,
 }
 
 /// One page of the timeline, newest first.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, uniffi::Record)]
 pub struct Page {
     pub entries: Vec<Entry>,
     /// Where the next, older page starts. `None` when this is the last.
@@ -57,16 +55,46 @@ pub struct Page {
 
 /// An entry to create. The id is chosen by the client, so that sending the
 /// same entry twice cannot make two.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, uniffi::Record)]
 pub struct NewEntry {
-    pub id: Uuid,
+    pub id: String,
     pub kind: String,
-    #[serde(with = "time::serde::rfc3339")]
-    pub occurred_at: OffsetDateTime,
+    #[serde(with = "moment")]
+    pub occurred_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blob_hash: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub parent_id: Option<Uuid>,
+    pub parent_id: Option<String>,
+}
+
+/// A moment is milliseconds since 1970 here and in the apps, and text such
+/// as `2026-12-29T15:00:00.25Z` for the server.
+pub mod moment {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+    use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+    /// The years that text can hold: 0 to 9999.
+    const FIRST: i64 = -62_167_219_200_000;
+    const LAST: i64 = 253_402_300_799_999;
+
+    /// A moment outside the years 0 to 9999 is written as the nearest one
+    /// inside: nothing real is out there, and this cannot fail.
+    pub fn serialize<S: Serializer>(milliseconds: &i64, to: S) -> Result<S::Ok, S::Error> {
+        let nanoseconds = i128::from((*milliseconds).clamp(FIRST, LAST)) * 1_000_000;
+        let text = OffsetDateTime::from_unix_timestamp_nanos(nanoseconds)
+            .expect("within the years 0 to 9999")
+            .format(&Rfc3339)
+            .expect("a year the format can write");
+        to.serialize_str(&text)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<i64, D::Error> {
+        let text = String::deserialize(from)?;
+        match OffsetDateTime::parse(&text, &Rfc3339) {
+            Ok(moment) => Ok((moment.unix_timestamp_nanos() / 1_000_000) as i64),
+            Err(_) => Err(D::Error::custom("not a moment")),
+        }
+    }
 }
