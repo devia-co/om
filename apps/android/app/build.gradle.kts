@@ -17,6 +17,11 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
+        // The server the app talks to. The end-to-end tests build the app
+        // with -Pom.server naming one of their own (ADR 0041).
+        val server = providers.gradleProperty("om.server").getOrElse("https://om.devia.co")
+        buildConfigField("String", "SERVER", "\"$server\"")
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             // The two the core is compiled for: phones, and the emulator.
             abiFilters += setOf("arm64-v8a", "x86_64")
@@ -25,6 +30,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -71,4 +77,9 @@ dependencies {
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.coroutines.android)
     implementation(variantOf(libs.jna) { artifactType("aar") })
+
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test)
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.test.junit)
 }

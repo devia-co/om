@@ -1,0 +1,158 @@
+package co.devia.om
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import co.devia.om.core.Client
+import co.devia.om.core.NewEntry
+import java.nio.ByteBuffer
+import java.util.Locale
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * The app on a phone or an emulator, against the real server program with a
+ * real database (ADR 0041). The app is built to talk to that server
+ * (`-Pom.server`), and the secret of its authenticator comes in as the
+ * argument `secret`.
+ *
+ * One journey, because the server takes each code once: a second sign-in
+ * would have to wait half a minute for the next code.
+ */
+@RunWith(AndroidJUnit4::class)
+class EndToEndTest {
+    @get:Rule
+    val screen = createAndroidComposeRule<MainActivity>()
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val secret = InstrumentationRegistry.getArguments().getString("secret")!!
+    private val sessions = KeystoreSessions(instrumentation.targetContext)
+
+    @Test
+    fun aPersonSignsInReadsTheTimelineSearchesAndSignsOut() {
+        // Signing in: nothing to send until there are six digits.
+        waitFor("signin.code")
+        screen.onNodeWithTag("signin.submit").assertIsNotEnabled()
+        screen.onNodeWithTag("signin.code").performTextInput("12345")
+        screen.onNodeWithTag("signin.submit").assertIsNotEnabled()
+        look()
+
+        // A wrong code is said to be wrong.
+        val right = code(System.currentTimeMillis())
+        screen.onNodeWithTag("signin.code").performTextReplacement(if (right == "000000") "111111" else "000000")
+        screen.onNodeWithTag("signin.submit").performClick()
+        waitFor("signin.problem")
+        screen.onNodeWithText("That code is not right. Wait for the next one and try again.").assertIsDisplayed()
+        look()
+
+        // The right one opens the timeline, which is empty.
+        screen.onNodeWithTag("signin.code").performTextReplacement(code(System.currentTimeMillis()))
+        screen.onNodeWithTag("signin.submit").performClick()
+        waitFor("timeline.empty")
+        screen.onNodeWithText("Nothing here yet.").assertIsDisplayed()
+        look()
+
+        // Three notes arrive from elsewhere; refreshing shows them, newest first.
+        val token = sessions.load()!!
+        runBlocking {
+            val server = Client(BuildConfig.SERVER)
+            listOf("Comprar pão e leite", "Quadro da reunião de segunda", "The error shows after login").forEachIndexed { number, words ->
+                server.createEntry(
+                    NewEntry(
+                        id = "019b0000-0000-7000-8000-00000000000${number + 1}",
+                        kind = "text",
+                        occurredAt = 1798556400000 + number * 60_000,
+                        blobHash = null,
+                        body = words,
+                        parentId = null,
+                    ),
+                    token,
+                )
+            }
+        }
+        screen.onNodeWithTag("timeline.refresh").performClick()
+        waitForEntries(3)
+        screen.onNodeWithText("Comprar pão e leite").assertIsDisplayed()
+        screen.onNodeWithText("The error shows after login").assertIsDisplayed()
+        look()
+
+        // Searching, without the accent the note was written with.
+        screen.onNodeWithTag("timeline.search").performTextInput("reuniao")
+        waitForEntries(1)
+        screen.onNodeWithText("Quadro da reunião de segunda").assertIsDisplayed()
+        look()
+        screen.onNodeWithTag("timeline.search").performTextReplacement("nothing says this")
+        waitFor("timeline.empty")
+        screen.onNodeWithText("No entry mentions that.").assertIsDisplayed()
+        look()
+        screen.onNodeWithTag("timeline.search").performTextClearance()
+        waitForEntries(3)
+
+        // Signing out forgets the session, here and on the server.
+        screen.onNodeWithTag("timeline.signout").performClick()
+        waitFor("signin.code")
+        assertNull(sessions.load())
+        val refused = runBlocking { runCatching { Client(BuildConfig.SERVER).entries(token, null, null) } }
+        assertEquals("NotSignedIn", refused.exceptionOrNull()?.javaClass?.simpleName)
+        look()
+    }
+
+    private fun waitFor(tag: String) {
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun waitForEntries(count: Int) {
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithTag("timeline.entry").fetchSemanticsNodes().size == count }
+    }
+
+    /** Holds the screen still for a moment, for whoever watches the video. */
+    private fun look() {
+        screen.waitForIdle()
+        Thread.sleep(1_500)
+    }
+
+    /** What an authenticator app shows for the secret at a moment (RFC 6238). */
+    private fun code(milliseconds: Long): String {
+        val mac = Mac.getInstance("HmacSHA1")
+        mac.init(SecretKeySpec(base32(secret), "HmacSHA1"))
+        val sum = mac.doFinal(ByteBuffer.allocate(8).putLong(milliseconds / 30_000).array())
+        val start = sum.last().toInt() and 0x0f
+        val number = (ByteBuffer.wrap(sum, start, 4).int and 0x7fffffff) % 1_000_000
+        return String.format(Locale.ROOT, "%06d", number)
+    }
+
+    private fun base32(text: String): ByteArray {
+        val bytes = ArrayList<Byte>()
+        var kept = 0
+        var bits = 0
+        for (letter in text.trimEnd('=')) {
+            kept = (kept shl 5) or "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(letter)
+            bits += 5
+            if (bits >= 8) {
+                bits -= 8
+                bytes.add((kept shr bits).toByte())
+                kept = kept and ((1 shl bits) - 1)
+            }
+        }
+        return bytes.toByteArray()
+    }
+
+    private companion object {
+        const val LONGEST_WAIT = 30_000L
+    }
+}
