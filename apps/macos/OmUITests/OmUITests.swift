@@ -283,8 +283,9 @@ final class OmUITests: XCTestCase {
         XCTAssertEqual(server.createdKinds, ["text", "image"])
 
         // So does a spoken one, whose words arrive once it is transcribed.
+        XCTAssertTrue(element("detail.recordabout", in: app).isEnabled)
         element("detail.recordabout", in: app).click()
-        XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5), "the recording starts")
         element("recording.stop", in: app).click()
         XCTAssertTrue(annotations.element(boundBy: 1).waitForExistence(timeout: 10))
         XCTAssertTrue(element("detail.picture", in: app).exists)

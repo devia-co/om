@@ -70,8 +70,19 @@ struct AnnotationsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Notes about this")
-                .font(.headline)
+            // The ways to add a note come first, so that they stay in reach
+            // however many notes there are.
+            HStack {
+                Text("Notes about this")
+                    .font(.headline)
+                Spacer()
+                Button("Record a Note About This", systemImage: "record.circle") {
+                    Task { await model.startRecording(about: entry.id) }
+                }
+                .disabled(model.capture != .idle)
+                .accessibilityIdentifier("detail.recordabout")
+            }
+            NoteComposer(model: model, parentID: entry.id, prompt: "Write a note about this")
             ForEach(model.annotations(of: entry)) { annotation in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(annotation.occurredAt, format: .dateTime.day().month().year().hour().minute())
@@ -91,12 +102,6 @@ struct AnnotationsSection: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("detail.annotation")
             }
-            NoteComposer(model: model, parentID: entry.id, prompt: "Write a note about this")
-            Button("Record a Note About This", systemImage: "record.circle") {
-                Task { await model.startRecording(about: entry.id) }
-            }
-            .disabled(model.capture != .idle)
-            .accessibilityIdentifier("detail.recordabout")
         }
     }
 }
