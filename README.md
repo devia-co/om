@@ -25,14 +25,14 @@ Last updated: 2026-12-29.
 
 **Next, in order (the next six):**
 
-- [ ] **Images: take a photograph in om.** It must also land in the device's own gallery, as a photograph taken with the native camera does, so that other apps' camera uploads keep working.
-- [ ] **Hand-drawn diagram** (third use case in `docs/design.md`). Photograph a sketch; a vision model turns it into a described, searchable diagram.
-- [ ] **Record without opening the window.** A menu bar item and a global shortcut, left out of the first version.
-- [ ] **Mutation testing in CI, on the lines a pull request changes.** Today it runs in CI only when somebody asks (ADR 0037).
-- [ ] **Read what pictures say.** A vision model describes each picture and reads its text, so that pictures are found by their content.
-- [ ] **Paste a picture, and type its text as it is added.** Screenshots usually sit on the clipboard.
+- [ ] **The shared core: the server's client** (ADR 0039). A Rust library that signs in, reads the timeline and sends files and entries, tested against the real server program.
+- [ ] **The Android app: sign in and the timeline** (ADR 0040). Built on the core, installed from a file CI builds, with end-to-end tests on an emulator.
+- [ ] **Android: photographs from the gallery, and taken in om.** One taken in om is saved to the phone's gallery first, so camera uploads keep working.
+- [ ] **The Mac app moves onto the shared core**, in steps, each keeping its end-to-end tests green.
+- [ ] **Paste a picture, and type its text as it is added** (Mac). Screenshots usually sit on the clipboard.
+- [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.
 
-The owner asked for images next, on 2026-12-29, with the requirement about the gallery. How they are split and what follows them is the assistant's proposal and the owner's to reorder.
+The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: mutation testing on the lines a pull request changes, the hand-drawn diagram, and a vision model that reads what pictures say.
 
 ## Running the checks locally
 

@@ -196,6 +196,12 @@ CI does not produce a Terraform plan; it only checks formatting and validity, wi
 
 As of 2026-12-27 the owner's Mac has macOS 26.7.5, Xcode 27.3 (macOS 27.3 SDK, Swift 6.4), Rust 1.101 via Homebrew's `rustup`, Terraform 1.17, `sqlx-cli` 0.9 and Docker Desktop. Added since: `cmake` (builds Whisper, ADR 0026), `cargo-llvm-cov` (coverage) and `cargo-mutants` (mutation testing). The app must set its deployment target to macOS 26 so it runs on that machine. Pin the same Xcode major version in CI.
 
+## Clients and the shared core
+
+Decided on 2026-12-29 (ADRs 0039 and 0040). Everything a client does that is neither a screen nor a device lives in one Rust library, `core/`: the server's client, the entries, the queue of what is not yet sent, and the state behind the screens. Swift and Kotlin call it through code that UniFFI generates. The Android app is built on it from the start; the Mac app, whose logic is still in Swift (`OmCore`), moves onto it in steps.
+
+The Android app exists first for photographs: from the phone's gallery, and taken in om, in which case the photograph is saved to the gallery like any other, so the owner's camera uploads keep working.
+
 ## Deliberately left out
 
 | Left out | Why |
@@ -203,7 +209,6 @@ As of 2026-12-27 the owner's Mac has macOS 26.7.5, Xcode 27.3 (macOS 27.3 SDK, S
 | Offline capture | Avoids designing reconciliation now; the app requires a connection |
 | End-to-end encryption | Decided against for now; it pushes search and processing to the device |
 | Collectors (WhatsApp, Signal, Slack, email) | Later; work tools need employer authorisation |
-| Android app | After the Mac app |
 | Atlas for migrations | Its free tier does not manage extensions or triggers, which this project needs |
 
 ## Done by hand for now, to automate later
