@@ -1,7 +1,7 @@
 # 0031. Mutation testing of the backend, run by hand
 
 Date: 2026-12-29
-Status: accepted
+Status: accepted. Where it runs is replaced by [0037](0037-mutation-testing-on-demand-in-ci.md).
 
 ## Context
 The owner does not read the code; the tests are how correctness is established (rule 5). Coverage of 100% says that every line ran during the tests, not that a test would notice if the line were wrong. Mutation testing measures the second thing: a tool changes the code one detail at a time (a `>=` becomes `>`, a function returns a fixed value) and runs the tests against each change. A change the tests do not notice marks behaviour that nothing checks.
