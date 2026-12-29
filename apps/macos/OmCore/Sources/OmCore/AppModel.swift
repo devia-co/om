@@ -61,6 +61,8 @@ public final class AppModel {
         /// `voice` or `image`.
         public var kind = "voice"
         public var mime = "audio/flac"
+        /// The entry a spoken annotation is about.
+        public var parentID: UUID?
         public var isSending = false
         /// Why the last attempt failed.
         public var problem: Problem?
@@ -86,6 +88,10 @@ public final class AppModel {
     /// The entry being listened to.
     public private(set) var playing: Entry.ID?
     public private(set) var playbackProblem: Problem?
+    /// The entry the recording in progress is about, if it is an annotation.
+    public private(set) var recordingAbout: Entry.ID?
+    /// Shown where a note is typed, when saving it did not work.
+    public private(set) var noteProblem: Problem?
     /// Shown above the timeline when adding pictures did not work.
     public private(set) var pictureProblem: Problem?
     /// Pictures fetched or just sent, by the hash of their file.
@@ -101,6 +107,9 @@ public final class AppModel {
     private let now: () -> Date
     private let newID: () -> UUID
     private let dateTaken: (Data) -> Date?
+    /// The last typed note that was sent, kept so that trying the same note
+    /// again is the same entry and cannot become two.
+    private var lastNote: (id: UUID, text: String, parentID: UUID?, occurredAt: Date)?
     private var token: String?
     /// The search the entries on screen answer. Empty: the whole timeline.
     private var search = ""
@@ -240,8 +249,11 @@ public final class AppModel {
 
     // MARK: Recording
 
-    public func startRecording() async {
+    /// - Parameter parentID: the entry the recording is about, to make it an
+    ///   annotation of that entry.
+    public func startRecording(about parentID: Entry.ID? = nil) async {
         guard phase == .signedIn, capture == .idle else { return }
+        recordingAbout = parentID
         capture = .starting
         recordingProblem = nil
         do {
@@ -249,6 +261,7 @@ public final class AppModel {
             capture = .recording(since: now())
         } catch {
             capture = .idle
+            recordingAbout = nil
             recordingProblem = error == .microphoneRefused ? .microphoneRefused : .recordingFailed
         }
     }
@@ -257,14 +270,16 @@ public final class AppModel {
     public func stopRecording() async {
         guard case .recording(let since) = capture else { return }
         capture = .idle
+        let parentID = recordingAbout
+        recordingAbout = nil
         let id = newID()
         do {
-            try outbox.keep(try await recorder.stop(), id: id, occurredAt: since)
+            try outbox.keep(try await recorder.stop(), id: id, occurredAt: since, parentID: parentID)
         } catch {
             recordingProblem = .recordingFailed
             return
         }
-        unsent.append(Unsent(id: id, occurredAt: since))
+        unsent.append(Unsent(id: id, occurredAt: since, parentID: parentID))
         await send(id)
     }
 
@@ -273,6 +288,7 @@ public final class AppModel {
         guard case .recording = capture else { return }
         recorder.cancel()
         capture = .idle
+        recordingAbout = nil
     }
 
     /// Sends a recording kept on disk: the file first, then its entry. Both
@@ -286,6 +302,7 @@ public final class AppModel {
         let occurredAt = unsent[index].occurredAt
         let kind = unsent[index].kind
         let mime = unsent[index].mime
+        let parentID = unsent[index].parentID
         guard let audio = try? outbox.contents(of: id) else {
             settle(id, with: .recordingFailed)
             return
@@ -294,7 +311,7 @@ public final class AppModel {
         do {
             try await server.store(audio, hash: hash, mime: mime, token: token)
             let entry = try await server.createEntry(
-                id: id, kind: kind, occurredAt: occurredAt, blobHash: hash, token: token)
+                id: id, kind: kind, occurredAt: occurredAt, blobHash: hash, parentID: parentID, token: token)
             outbox.remove(id)
             if entry.isPicture {
                 // Already here: no need to fetch it back to show it.
@@ -313,9 +330,7 @@ public final class AppModel {
                 entries = []
                 next = nil
             }
-            entries.removeAll { $0.id == id }
-            entries.insert(entry, at: 0)
-            selection = entry.id
+            show(entry)
             if wasSearching {
                 await refresh()
             }
@@ -340,6 +355,61 @@ public final class AppModel {
         guard let index = unsent.firstIndex(where: { $0.id == id }) else { return }
         unsent[index].isSending = false
         unsent[index].problem = problem
+    }
+
+    // MARK: Typed notes and annotations
+
+    /// What has been said or written about an entry, oldest first, among
+    /// the entries that are loaded.
+    public func annotations(of entry: Entry) -> [Entry] {
+        entries.filter { $0.parentID == entry.id }.sorted { $0.occurredAt < $1.occurredAt }
+    }
+
+    /// Saves typed text as an entry of its own, or as an annotation of
+    /// `parentID`. Returns whether it was saved, so that what was typed is
+    /// cleared only then.
+    public func addNote(_ typed: String, about parentID: Entry.ID? = nil) async -> Bool {
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let token, !text.isEmpty else { return false }
+        noteProblem = nil
+        // The same words about the same entry, tried again: the same entry.
+        let note =
+            if let lastNote, lastNote.text == text, lastNote.parentID == parentID {
+                lastNote
+            } else {
+                (id: newID(), text: text, parentID: parentID, occurredAt: now())
+            }
+        lastNote = note
+        do {
+            let entry = try await server.createEntry(
+                id: note.id, kind: "text", occurredAt: note.occurredAt, blobHash: nil, body: text,
+                parentID: parentID, token: token)
+            lastNote = nil
+            // Signed out meanwhile: no timeline to add it to.
+            guard self.token != nil else { return false }
+            show(entry)
+            return true
+        } catch {
+            if error == .notSignedIn {
+                forgetSession()
+            } else {
+                noteProblem = Self.problem(error)
+            }
+            return false
+        }
+    }
+
+    /// Puts a new entry at the head of the timeline. An annotation leaves
+    /// the entry it is about on screen, where it now appears; anything else
+    /// is selected itself.
+    private func show(_ entry: Entry) {
+        entries.removeAll { $0.id == entry.id }
+        entries.insert(entry, at: 0)
+        if let parentID = entry.parentID, entries.contains(where: { $0.id == parentID }) {
+            selection = parentID
+        } else {
+            selection = entry.id
+        }
     }
 
     // MARK: Pictures
@@ -435,7 +505,9 @@ public final class AppModel {
     private func enter(with token: String) {
         self.token = token
         phase = .signedIn
-        unsent = outbox.all().map { Unsent(id: $0.id, occurredAt: $0.occurredAt, kind: $0.kind, mime: $0.mime) }
+        unsent = outbox.all().map {
+            Unsent(id: $0.id, occurredAt: $0.occurredAt, kind: $0.kind, mime: $0.mime, parentID: $0.parentID)
+        }
     }
 
     private func failed(_ error: ServerError) {
@@ -457,6 +529,9 @@ public final class AppModel {
         recordingProblem = nil
         playbackProblem = nil
         pictureProblem = nil
+        noteProblem = nil
+        recordingAbout = nil
+        lastNote = nil
         pictures = [:]
         missingPictures = []
         searchText = ""

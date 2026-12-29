@@ -28,6 +28,9 @@ struct TimelineView: View {
                 .disabled(model.capture != .idle)
                 .accessibilityIdentifier("toolbar.record")
             }
+            ToolbarItem {
+                WriteNoteButton(model: model)
+            }
             ToolbarItemGroup {
                 AddPicturesButtons(model: model, addsPreparedPicture: addsPreparedPicture)
             }
@@ -229,6 +232,11 @@ private struct EntryRow: View {
             HStack {
                 Text(entry.occurredAt, format: .dateTime.day().month().year().hour().minute())
                     .font(.headline)
+                if entry.parentID != nil {
+                    Image(systemName: "arrowshape.turn.up.left")
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Note about another entry")
+                }
                 Spacer()
                 if let length = entry.lengthText {
                     Text(length)
@@ -271,6 +279,13 @@ private struct EntryDetailView: View {
                 Text(entry.occurredAt, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute())
                     .font(.title2)
                     .accessibilityIdentifier("detail.date")
+                if let parentID = entry.parentID {
+                    Button("Show the Entry This Is About", systemImage: "arrowshape.turn.up.left") {
+                        model.selection = parentID
+                    }
+                    .disabled(!model.entries.contains { $0.id == parentID })
+                    .accessibilityIdentifier("detail.parent")
+                }
                 if let length = entry.lengthText {
                     Label(length, systemImage: "waveform")
                         .foregroundStyle(.secondary)
@@ -302,7 +317,7 @@ private struct EntryDetailView: View {
                         .textSelection(.enabled)
                         .accessibilityIdentifier("detail.body")
                 }
-                if entry.isPicture || (entry.body != nil && entry.blob == nil) {
+                if entry.isPicture || entry.isText {
                     // Nothing to transcribe.
                 } else if let transcript = entry.transcript {
                     Text(transcript.text)
@@ -330,6 +345,8 @@ private struct EntryDetailView: View {
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .accessibilityIdentifier("detail.arrived")
+                Divider()
+                AnnotationsSection(model: model, entry: entry)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)

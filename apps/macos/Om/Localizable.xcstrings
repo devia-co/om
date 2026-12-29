@@ -523,6 +523,96 @@
           }
         }
       }
+    },
+    "Save Note": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar nota"
+          }
+        }
+      }
+    },
+    "Write a Note": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escrever uma nota"
+          }
+        }
+      }
+    },
+    "What do you want to note?": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que queres anotar?"
+          }
+        }
+      }
+    },
+    "Notes about this": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notas sobre isto"
+          }
+        }
+      }
+    },
+    "Voice note": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nota de voz"
+          }
+        }
+      }
+    },
+    "Write a note about this": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escreve uma nota sobre isto"
+          }
+        }
+      }
+    },
+    "Record a Note About This": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravar uma nota sobre isto"
+          }
+        }
+      }
+    },
+    "Note about another entry": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nota sobre outra entrada"
+          }
+        }
+      }
+    },
+    "Show the Entry This Is About": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar a entrada a que isto se refere"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

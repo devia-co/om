@@ -27,6 +27,9 @@ public struct Entry: Decodable, Identifiable, Equatable, Sendable {
         case recordedAt = "recorded_at"
     }
 
+    /// Typed text and nothing else.
+    public var isText: Bool { kind == "text" }
+
     /// A photograph or screenshot, to be shown rather than played.
     public var isPicture: Bool { kind == "image" }
 

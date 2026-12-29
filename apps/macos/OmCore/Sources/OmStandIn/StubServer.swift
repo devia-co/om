@@ -29,9 +29,13 @@ public final class StubServer: Sendable {
         let id: String
         let kind: String
         let occurredAt: String
+        /// Empty for typed text, which has no file.
         let hash: String
         let mime: String
+        /// What the transcript says, once there is one.
         var text: String?
+        var body: String?
+        var parentID: String?
     }
 
     private struct Uploads {
@@ -98,6 +102,8 @@ public final class StubServer: Sendable {
     public var storedTypes: [String] { uploads.withLock { Array($0.types.values) } }
     /// The kinds of the entries the app created, newest first.
     public var createdKinds: [String] { uploads.withLock { $0.entries.map(\.kind) } }
+    /// How many of the entries the app created are about another entry.
+    public var createdAnnotationCount: Int { uploads.withLock { $0.entries.count { $0.parentID != nil } } }
     public var createdEntryCount: Int { uploads.withLock { $0.entries.count } }
     /// How many times the app fetched a recording to play it.
     public var recordingFetches: Int { uploads.withLock { $0.fetches } }
@@ -217,22 +223,41 @@ public final class StubServer: Sendable {
     private func createEntry(from body: String) -> (String, String) {
         guard
             let new = try? JSONDecoder().decode([String: String].self, from: Data(body.utf8)),
-            let id = new["id"], let occurredAt = new["occurred_at"], let hash = new["blob_hash"],
-            let kind = new["kind"], ["voice", "image"].contains(kind)
+            let id = new["id"], let occurredAt = new["occurred_at"],
+            let kind = new["kind"], ["voice", "image", "text"].contains(kind)
         else {
             return ("422 Unprocessable Content", #"{"error":"invalid"}"#)
         }
+        let typed = new["body"].flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+        let parentID = new["parent_id"]
         return uploads.withLock { state in
-            guard let mime = state.types[hash] else {
-                return ("422 Unprocessable Content", #"{"error":"unknown_blob"}"#)
+            var mime = ""
+            if kind == "text" {
+                guard new["blob_hash"] == nil else {
+                    return ("422 Unprocessable Content", #"{"error":"wrong_blob_type"}"#)
+                }
+                guard typed != nil else {
+                    return ("422 Unprocessable Content", #"{"error":"empty_text"}"#)
+                }
+            } else {
+                guard let stored = new["blob_hash"].flatMap({ state.types[$0] }) else {
+                    return ("422 Unprocessable Content", #"{"error":"unknown_blob"}"#)
+                }
+                guard stored.hasPrefix(kind == "voice" ? "audio/" : "image/") else {
+                    return ("422 Unprocessable Content", #"{"error":"wrong_blob_type"}"#)
+                }
+                mime = stored
             }
-            guard mime.hasPrefix(kind == "voice" ? "audio/" : "image/") else {
-                return ("422 Unprocessable Content", #"{"error":"wrong_blob_type"}"#)
+            if let parentID, !state.entries.contains(where: { $0.id == parentID }) {
+                return ("422 Unprocessable Content", #"{"error":"unknown_parent"}"#)
             }
             let existed = state.entries.contains { $0.id == id }
             if !existed {
                 state.entries.insert(
-                    Created(id: id, kind: kind, occurredAt: occurredAt, hash: hash, mime: mime, text: nil), at: 0)
+                    Created(
+                        id: id, kind: kind, occurredAt: occurredAt, hash: new["blob_hash"] ?? "", mime: mime,
+                        text: nil, body: typed, parentID: parentID),
+                    at: 0)
             }
             let entry = state.entries.first { $0.id == id }!
             return (existed ? "200 OK" : "201 Created", Self.entry(entry))
@@ -286,21 +311,29 @@ public final class StubServer: Sendable {
 
     /// An entry the app created, as the server describes it.
     private static func entry(_ entry: Created) -> String {
+        // Typed text goes through a JSON encoder, for its quotes and lines.
+        let quoted = { (text: String?) in
+            text.map { String(decoding: try! JSONEncoder().encode($0), as: UTF8.self) } ?? "null"
+        }
+        let start = #"""
+            {"id":"\#(entry.id)","kind":"\#(entry.kind)","occurred_at":"\#(entry.occurredAt)",
+             "recorded_at":"\#(entry.occurredAt)","body":\#(quoted(entry.body)),"parent_id":\#(quoted(entry.parentID)),
+            """#
+        if entry.kind == "text" {
+            return start + #""blob":null,"transcript":null,"transcription":null}"#
+        }
         if entry.kind == "image" {
-            return #"""
-                {"id":"\#(entry.id)","kind":"image","occurred_at":"\#(entry.occurredAt)","recorded_at":"\#(entry.occurredAt)",
-                 "body":null,"parent_id":null,
-                 "blob":{"hash":"\#(entry.hash)","mime":"\#(entry.mime)","bytes":1000,"duration_ms":null},
-                 "transcript":null,"transcription":null}
+            return start + #"""
+                "blob":{"hash":"\#(entry.hash)","mime":"\#(entry.mime)","bytes":1000,"duration_ms":null},
+                "transcript":null,"transcription":null}
                 """#
         }
         let transcript =
             entry.text.map { #"{"text":"\#($0)","model":"whisper.cpp ggml-medium-q5_0","detail":{"language":"en"}}"# }
             ?? "null"
-        return #"""
-            {"id":"\#(entry.id)","kind":"voice","occurred_at":"\#(entry.occurredAt)","recorded_at":"\#(entry.occurredAt)",
-             "blob":{"hash":"\#(entry.hash)","mime":"audio/flac","bytes":1000,"duration_ms":1542},
-             "transcript":\#(transcript),"transcription":"\#(entry.text == nil ? "waiting" : "done")"}
+        return start + #"""
+            "blob":{"hash":"\#(entry.hash)","mime":"audio/flac","bytes":1000,"duration_ms":1542},
+            "transcript":\#(transcript),"transcription":"\#(entry.text == nil ? "waiting" : "done")"}
             """#
     }
 
