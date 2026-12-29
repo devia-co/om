@@ -7,6 +7,7 @@
 	objects = {
 
 		0A0000000000000000000001 /* OmCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0A0000000000000000000002 /* OmCore */; };
+		0A0000000000000000000020 /* OmStandIn in Frameworks */ = {isa = PBXBuildFile; productRef = 0A0000000000000000000021 /* OmStandIn */; };
 		0A0000000000000000000003 = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 0A0000000000000000000004;
@@ -38,6 +39,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				0A0000000000000000000020 /* OmStandIn in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -99,6 +101,9 @@
 				0A0000000000000000000009,
 			);
 			name = OmUITests;
+			packageProductDependencies = (
+				0A0000000000000000000021 /* OmStandIn */,
+			);
 			productName = OmUITests;
 			productReference = 0A0000000000000000000007;
 			productType = "com.apple.product-type.bundle.ui-testing";
@@ -318,6 +323,10 @@
 		0A0000000000000000000002 /* OmCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = OmCore;
+		};
+		0A0000000000000000000021 /* OmStandIn */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = OmStandIn;
 		};
 	};
 	rootObject = 0A0000000000000000000004 /* Project object */;

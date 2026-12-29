@@ -8,10 +8,15 @@ let package = Package(
     name: "OmCore",
     platforms: [.macOS(.v26)],
     products: [
-        .library(name: "OmCore", targets: ["OmCore"])
+        .library(name: "OmCore", targets: ["OmCore"]),
+        .library(name: "OmStandIn", targets: ["OmStandIn"]),
     ],
     targets: [
         .target(name: "OmCore"),
-        .testTarget(name: "OmCoreTests", dependencies: ["OmCore"]),
+        // A stand-in for the om server, for tests only: the app's end-to-end
+        // tests talk to it, and OmCore's tests check that it answers as the
+        // API description says (ADR 0032). Never part of the app.
+        .target(name: "OmStandIn"),
+        .testTarget(name: "OmCoreTests", dependencies: ["OmCore", "OmStandIn"]),
     ]
 )
