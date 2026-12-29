@@ -76,7 +76,9 @@ import Testing
         #expect(newest.transcription == .waiting)
         #expect(newest.isBeingTranscribed)
         let older = page.entries[1]
-        #expect(older.transcript == Transcript(text: "Hello", model: "whisper.cpp test"))
+        #expect(older.transcript == Transcript(text: "Hello", model: "whisper.cpp test", language: "en"))
+        // To the microsecond the server wrote: 2026-12-28T10:00:01.123456Z.
+        #expect(abs(older.recordedAt.timeIntervalSince1970 - 1_798_452_001.123456) < 0.001)
         #expect(older.transcription == .done)
         #expect(!older.isBeingTranscribed)
 

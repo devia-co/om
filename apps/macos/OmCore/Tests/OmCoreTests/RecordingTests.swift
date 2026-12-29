@@ -588,7 +588,7 @@ import Testing
     @Test func anEntryWithoutARecordingIsNotPlayed() async throws {
         let silent = #"""
             {"id":"\#(entryID(5))","kind":"voice","occurred_at":"2026-12-28T10:00:00Z",
-             "blob":null,"transcript":null,"transcription":null}
+             "recorded_at":"2026-12-28T10:00:01Z","blob":null,"transcript":null,"transcription":null}
             """#
         let transport = FakeTransport(.reply(status: 200, body: pageJSON([silent])))
         let model = await signedIn(transport)

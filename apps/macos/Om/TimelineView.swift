@@ -270,12 +270,24 @@ private struct EntryDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                         .accessibilityIdentifier("detail.model")
+                    if let language = transcript.language {
+                        Text("Language heard: \(Locale.current.localizedString(forLanguageCode: language) ?? language)")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                            .accessibilityIdentifier("detail.language")
+                    }
                 } else {
                     Text(entry.statusText)
                         .italic()
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("detail.status")
                 }
+                Text(
+                    "Reached the server on \(entry.recordedAt, format: .dateTime.day().month().year().hour().minute().second())"
+                )
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .accessibilityIdentifier("detail.arrived")
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
