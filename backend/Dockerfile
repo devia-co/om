@@ -20,13 +20,25 @@ RUN apt-get update \
 ENV GGML_NATIVE=OFF GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON
 COPY rust-toolchain.toml .
 RUN rustup toolchain install
+# The libraries first, Whisper among them, with an empty program in place of
+# ours. Compiling them takes minutes and they change rarely: Docker keeps the
+# result of this step and reuses it for as long as the two files copied here
+# stay the same (ADR 0034).
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir src \
+    && echo 'fn main() {}' > src/main.rs \
+    && touch src/lib.rs \
+    && cargo build --release --locked \
+    && rm -r src
 # Check the SQL against the records in .sqlx instead of a live database.
 ENV SQLX_OFFLINE=true
 COPY . .
 # The commit being built, compiled into the program and reported by /health.
 ARG OM_VERSION=dev
 ENV OM_VERSION=$OM_VERSION
-RUN cargo build --release --locked
+# Now our own code, on top of the libraries already compiled. The `touch`
+# makes sure it is seen as newer than the empty program above.
+RUN touch src/main.rs src/lib.rs && cargo build --release --locked
 
 FROM debian:13-slim
 # The certificate authorities the program trusts when it calls the database
