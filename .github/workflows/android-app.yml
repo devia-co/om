@@ -42,6 +42,17 @@ jobs:
             core
             core/bindgen
           key: end-to-end
+          # A run whose tests fail is the one that is run again soonest.
+          cache-on-failure: true
+      # What Gradle downloads (itself, the Android plugin, the libraries) is
+      # kept for as long as the files that name the versions stay the same.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: gradle-${{ hashFiles('apps/android/gradle/wrapper/gradle-wrapper.properties', 'apps/android/gradle/libs.versions.toml', 'apps/android/**/*.gradle.kts') }}
+          restore-keys: gradle-
       # The app the owner installs: built to talk to the real server.
       - name: Lint and build the app
         working-directory: apps/android
