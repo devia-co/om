@@ -78,9 +78,26 @@ private final class RecordingTransport: Transport {
 
         // The entry in the timeline, before and after its transcript.
         #expect(try await server.entries(token: token).entries == [created])
+
+        // A picture and its entry; then a file that is not the picture it
+        // says it is, and a picture entry made of the recording.
+        let pictureHash = SHA256.hash(data: pngPicture).map { String(format: "%02x", $0) }.joined()
+        try await server.store(pngPicture, hash: pictureHash, mime: "image/png", token: token)
+        let picture = try await server.createEntry(
+            id: entryID(9), kind: "image", occurredAt: moment, blobHash: pictureHash, token: token)
+        #expect(picture.isPicture)
+        #expect(picture.blob?.mime == "image/png")
+        #expect(try await server.blob(hash: pictureHash, token: token) == pngPicture)
+        await #expect(throws: ServerError.unexpected(status: 422)) {
+            try await server.store(pngPicture, hash: pictureHash, mime: "image/jpeg", token: token)
+        }
+        await #expect(throws: ServerError.unexpected(status: 422)) {
+            try await server.createEntry(id: entryID(10), kind: "image", occurredAt: moment, blobHash: hash, token: token)
+        }
+        #expect(try await server.entries(token: token).entries == [picture, created])
         stub.finishTranscriptions(with: "This is a test recording.")
         let transcribed = try await server.entries(token: token).entries
-        #expect(transcribed.first?.transcript?.text == "This is a test recording.")
+        #expect(transcribed.map(\.transcript?.text) == [nil, "This is a test recording."])
 
         // Prepared entries, in pages, and a search.
         stub.show(pages: [
@@ -91,7 +108,7 @@ private final class RecordingTransport: Transport {
             ],
         ])
         let first = try await server.entries(token: token)
-        #expect(first.entries.count == 2)
+        #expect(first.entries.count == 3)
         let second = try await server.entries(token: token, before: try #require(first.next))
         #expect(second.entries.map(\.id) == [entryID(1)])
         #expect(second.next == nil)
@@ -116,7 +133,7 @@ private final class RecordingTransport: Transport {
                 "POST /session", "DELETE /session", "GET /entries", "POST /entries",
                 "PUT /blobs/{hash}", "GET /blobs/{hash}",
             ])
-        #expect(transport.exchanges.count == 20)
+        #expect(transport.exchanges.count == 26)
     }
 
     // The check above is worth something only if it can fail. These give it

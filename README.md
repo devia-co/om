@@ -18,14 +18,14 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
+- [x] **Pictures in the Mac app** (PR 27). Add them from files, from Photos or by dragging them in; they are sent like recordings and shown in the timeline (ADR 0036).
 - [x] **Images: the server** (PR 25). Pictures, typed text and annotations are accepted as facts, next to voice notes (ADR 0035).
 - [x] **Install the app with one command** (PR 24). `apps/macos/install.sh` builds it and puts it in Applications.
 - [x] **Loose ends of the first version** (PRs 21 to 24). The stand-in server is held to the API description (ADR 0032); an unsent recording says why and can be discarded (ADR 0033); a deploy takes about 7 minutes instead of 12 (ADR 0034); the detail shows the language heard and when the entry reached the server.
-- [x] **Mutation testing on the backend, and `docs/design.md` brought up to date** (step 11, PR 20). Six gaps found in the tests; five closed, one cannot be noticed. The last step of the first version.
 
 **Next, in order (the next six):**
 
-- [ ] **Images: from files and the gallery.** Choose pictures in the app, annotate them by text or voice, see them in the timeline.
+- [ ] **Annotate a picture, by text or by voice.** The server already takes annotations (ADR 0035); the app has no way to write one yet, nor to type a note.
 - [ ] **Images: take a photograph in om.** It must also land in the device's own gallery, as a photograph taken with the native camera does, so that other apps' camera uploads keep working.
 - [ ] **Hand-drawn diagram** (third use case in `docs/design.md`). Photograph a sketch; a vision model turns it into a described, searchable diagram.
 - [ ] **Record without opening the window.** A menu bar item and a global shortcut, left out of the first version.

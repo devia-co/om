@@ -29,6 +29,12 @@ import Testing
         #expect(try AppEnvironment(variables: ["OM_AUDIO": "refused"]).audio == .refused)
     }
 
+    @Test func opensTheFilePanelForPicturesUnlessToldOtherwise() throws {
+        #expect(try !AppEnvironment(variables: [:]).addsPreparedPicture)
+        #expect(try !AppEnvironment(variables: ["OM_PICTURES": "anything"]).addsPreparedPicture)
+        #expect(try AppEnvironment(variables: ["OM_PICTURES": "fixture"]).addsPreparedPicture)
+    }
+
     @Test(arguments: [(nil, 10), ("3", 3), ("0", 1), ("-5", 1), ("soon", 10)] as [(String?, Int)])
     func looksForTranscriptsEveryFewSeconds(value: String?, seconds: Int) throws {
         let variables = value.map { ["OM_REFRESH_SECONDS": $0] } ?? [:]

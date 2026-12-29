@@ -5,6 +5,7 @@ import SwiftUI
 struct TimelineView: View {
     @Bindable var model: AppModel
     let refreshInterval: Duration
+    let addsPreparedPicture: Bool
 
     var body: some View {
         NavigationSplitView {
@@ -27,6 +28,9 @@ struct TimelineView: View {
                 .disabled(model.capture != .idle)
                 .accessibilityIdentifier("toolbar.record")
             }
+            ToolbarItemGroup {
+                AddPicturesButtons(model: model, addsPreparedPicture: addsPreparedPicture)
+            }
             ToolbarItem {
                 Button("Refresh", systemImage: "arrow.clockwise") {
                     Task { await model.refresh() }
@@ -39,6 +43,11 @@ struct TimelineView: View {
                 }
                 .accessibilityIdentifier("toolbar.signout")
             }
+        }
+        // Pictures dragged in from the Finder or from another app.
+        .dropDestination(for: URL.self) { files, _ in
+            Task { await addPictures(at: files, to: model) }
+            return true
         }
         .searchable(text: $model.searchText, prompt: "Search")
         // Searches a moment after the typing stops, not at every letter.
@@ -82,6 +91,13 @@ struct TimelineView: View {
                     .padding(8)
                     .accessibilityIdentifier("recording.problem")
             }
+            if let problem = model.pictureProblem {
+                Text(problem.message)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .padding(8)
+                    .accessibilityIdentifier("picture.problem")
+            }
             ForEach(model.unsent) { recording in
                 UnsentRow(model: model, recording: recording)
             }
@@ -92,7 +108,7 @@ struct TimelineView: View {
                 ContentUnavailableView(
                     "No entries yet",
                     systemImage: "waveform",
-                    description: Text("Voice notes you record will appear here.")
+                    description: Text("Voice notes you record and pictures you add will appear here.")
                 )
                 .accessibilityIdentifier("timeline.empty")
             } else {
@@ -163,6 +179,8 @@ private struct UnsentRow: View {
                         Text("Sending…")
                     } else if let problem = recording.problem {
                         Text("Not sent. \(Text(problem.message))")
+                    } else if recording.kind == "image" {
+                        Text("Picture not sent yet.")
                     } else {
                         Text("Not sent yet.")
                     }
@@ -184,13 +202,20 @@ private struct UnsentRow: View {
             }
         }
         .padding(8)
-        .confirmationDialog("Discard this recording?", isPresented: $isAskingToDiscard) {
-            Button("Discard Recording", role: .destructive) {
+        .confirmationDialog(
+            recording.kind == "image" ? "Discard this picture?" : "Discard this recording?",
+            isPresented: $isAskingToDiscard
+        ) {
+            Button(recording.kind == "image" ? "Discard Picture" : "Discard Recording", role: .destructive) {
                 model.discard(recording.id)
             }
             .accessibilityIdentifier("unsent.discard.confirm")
         } message: {
-            Text("It exists only on this Mac. Discarding it deletes it for good.")
+            if recording.kind == "image" {
+                Text("om forgets its copy. Your own file stays where it is.")
+            } else {
+                Text("It exists only on this Mac. Discarding it deletes it for good.")
+            }
         }
     }
 }
@@ -211,8 +236,16 @@ private struct EntryRow: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            if let transcript = entry.transcript {
+            if entry.isPicture {
+                Label(entry.body ?? String(localized: "Picture"), systemImage: "photo")
+                    .lineLimit(2)
+                    .foregroundStyle(.secondary)
+            } else if let transcript = entry.transcript {
                 Text(transcript.text)
+                    .lineLimit(2)
+                    .foregroundStyle(.secondary)
+            } else if let body = entry.body {
+                Text(body)
                     .lineLimit(2)
                     .foregroundStyle(.secondary)
             } else {
@@ -242,7 +275,9 @@ private struct EntryDetailView: View {
                     Label(length, systemImage: "waveform")
                         .foregroundStyle(.secondary)
                 }
-                if entry.blob != nil {
+                if entry.isPicture {
+                    EntryPicture(model: model, entry: entry)
+                } else if entry.blob != nil {
                     if model.playing == entry.id {
                         Button("Stop", systemImage: "stop.fill") {
                             model.stopPlaying()
@@ -262,7 +297,14 @@ private struct EntryDetailView: View {
                         .accessibilityIdentifier("detail.playproblem")
                 }
                 Divider()
-                if let transcript = entry.transcript {
+                if let body = entry.body {
+                    Text(body)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("detail.body")
+                }
+                if entry.isPicture || (entry.body != nil && entry.blob == nil) {
+                    // Nothing to transcribe.
+                } else if let transcript = entry.transcript {
                     Text(transcript.text)
                         .textSelection(.enabled)
                         .accessibilityIdentifier("detail.transcript")

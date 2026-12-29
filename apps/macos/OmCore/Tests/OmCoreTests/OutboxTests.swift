@@ -21,14 +21,14 @@ import Testing
         try outbox.keep(file, id: entryID(1), occurredAt: moment)
 
         #expect(outbox.all() == [PendingRecording(id: entryID(1), occurredAt: moment)])
-        #expect(try outbox.audio(of: entryID(1)) == Data("the audio".utf8))
+        #expect(try outbox.contents(of: entryID(1)) == Data("the audio".utf8))
         // Moved, not copied: the recorder's file is gone.
         #expect(!FileManager.default.fileExists(atPath: file.path))
 
         outbox.remove(entryID(1))
 
         #expect(outbox.all().isEmpty)
-        #expect(throws: (any Error).self) { try outbox.audio(of: entryID(1)) }
+        #expect(throws: (any Error).self) { try outbox.contents(of: entryID(1)) }
         #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
     }
 
