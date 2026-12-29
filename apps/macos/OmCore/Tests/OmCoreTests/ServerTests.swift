@@ -123,6 +123,7 @@ import Testing
         (503, "", .unexpected(status: 503)),
         (200, "not a page", .unexpected(status: 200)),
         (200, #"{"entries":[{"id":"019b0000-0000-7000-8000-000000000001","kind":"voice","occurred_at":"yesterday"}]}"#, .unexpected(status: 200)),
+        (200, #"{"entries":[{"id":"019b0000-0000-7000-8000-000000000001","kind":"voice","occurred_at":"2026-12-28"}]}"#, .unexpected(status: 200)),
     ])
     func readingTheTimelineReportsWhyItFailed(status: Int, body: String, expected: ServerError) async {
         let server = Server(baseURL: serverURL, transport: FakeTransport(.reply(status: status, body: body)))
