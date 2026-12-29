@@ -10,6 +10,30 @@ A personal, chronological, append-only log of facts (voice notes, annotated imag
 - `infra/`: Terraform.
 - `tools/`: small Rust programs used by CI, held to the same test rules as the backend.
 
+## Where the project stands
+
+Updated by every pull request that finishes or adds a step (rule 14 in `CLAUDE.md`). The full order of work and its reasoning are in `docs/design.md`.
+
+Last updated: 2026-12-29.
+
+**Done, newest first (the last four):**
+
+1. **App: record, send, try again, listen** (step 9, PR 16). Record, Stop and Cancel; a failed upload keeps the recording; Play in the detail.
+2. **App: sign-in, timeline and detail** (step 8, PR 15). Authenticator code, session in the Keychain, entries with their transcripts.
+3. **Backend transcription** (step 7, PRs 12 to 14). Background jobs, Whisper `medium` on the server.
+4. **Server and automatic deploy** (step 6, PRs 9 and 10). `https://om.devia.co` on Hetzner, deployed on every merge.
+
+**Next, in order (the next six):**
+
+1. **Keyword search** (step 10, PR 17, in review). `GET /entries?q=` and a search field in the app.
+2. **First real recording against `om.devia.co`.** Done by the owner with the app: the first proof that the microphone, the upload and the transcription work together in production. Also settles two open questions: how the model does on a real voice, and the bit depth of a real recording.
+3. **Mutation testing on the backend, and `docs/design.md` brought up to date** (step 11). The last step of the first version.
+4. **Loose ends of the first version.** Discard a recording that cannot be sent; show the detected language and the time of arrival in the detail; cache the Whisper build so a deploy takes about 5 minutes instead of 15.
+5. **Image with annotation** (second use case in `docs/design.md`). Upload a screenshot or photo and annotate it by text or voice.
+6. **Hand-drawn diagram** (third use case). Photograph a sketch; a vision model turns it into a described, searchable diagram.
+
+Items 1 to 3 are agreed. Items 4 to 6 are the assistant's proposal for what follows and are the owner's to reorder.
+
 ## Running the checks locally
 
 Backend, and each tool under `tools/` in the same way (needs `cargo-llvm-cov`, for example `brew install cargo-llvm-cov`). The backend's database tests start a real Postgres in Docker, so Docker must be running. The backend also compiles Whisper, which is C++ and needs `cmake` (`brew install cmake`), and its tests need a small speech model that the first line below downloads once (32 MB):
