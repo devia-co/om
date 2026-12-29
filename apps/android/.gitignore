@@ -1,0 +1,6 @@
+.gradle/
+build/
+local.properties
+# The compiled core and the Kotlin code that calls it, made by build-core.sh.
+app/src/main/jniLibs/
+app/src/core/

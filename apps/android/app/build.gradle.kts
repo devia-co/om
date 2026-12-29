@@ -1,0 +1,74 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+android {
+    namespace = "co.devia.om"
+    // Android 17, second update: the Compose libraries ask for it.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+
+    defaultConfig {
+        applicationId = "co.devia.om"
+        // Android 9: the oldest version the code that calls the core runs on.
+        minSdk = 28
+        targetSdk = 37
+        versionCode = 1
+        versionName = "0.1"
+        ndk {
+            // The two the core is compiled for: phones, and the emulator.
+            abiFilters += setOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        // Warnings fail the build too, so that none is left to pile up.
+        warningsAsErrors = true
+        // Each asks for an upgrade or a library; versions are raised on
+        // purpose (see gradle/libs.versions.toml).
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "UseKtx")
+    }
+
+    sourceSets {
+        // The Kotlin code that calls the core, written by build-core.sh.
+        getByName("main").kotlin.srcDir("src/core/kotlin")
+    }
+}
+
+// The shared core (ADR 0039) is compiled for Android, and the Kotlin code
+// that calls it is written, before anything here is compiled.
+val buildCore by tasks.registering(Exec::class) {
+    workingDir = rootDir
+    commandLine("./build-core.sh")
+    inputs.dir(rootDir.resolve("../../core/src"))
+    inputs.file(rootDir.resolve("../../core/Cargo.lock"))
+    inputs.file(rootDir.resolve("build-core.sh"))
+    inputs.file(rootDir.resolve("../../core/uniffi.toml"))
+    outputs.dir(layout.projectDirectory.dir("src/main/jniLibs"))
+    outputs.dir(layout.projectDirectory.dir("src/core/kotlin"))
+}
+
+tasks.named("preBuild") {
+    dependsOn(buildCore)
+}
+
+dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.material3)
+    implementation(libs.compose.ui)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.coroutines.android)
+    implementation(variantOf(libs.jna) { artifactType("aar") })
+}

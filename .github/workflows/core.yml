@@ -44,14 +44,15 @@ jobs:
       - name: Lints
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Tests with 100% line and function coverage
-        run: cargo llvm-cov --locked --fail-under-lines 100 --fail-under-functions 100 --show-missing-lines
+        # foreign.rs only declares what the apps provide (see the file).
+        run: cargo llvm-cov --locked --fail-under-lines 100 --fail-under-functions 100 --show-missing-lines --ignore-filename-regex 'src/foreign\.rs$'
       # Proves that the Swift and Kotlin code that calls the core can still be
       # written from it. The apps' own builds write it again for themselves.
       - name: Write the Swift and Kotlin code that calls the core
         run: |
           cargo build --locked
           cargo run --locked --manifest-path bindgen/Cargo.toml -- generate \
-            --library target/debug/libom_core.so --no-format \
+            target/debug/libom_core.so --config uniffi.toml --no-format \
             --language kotlin --language swift --out-dir "$RUNNER_TEMP/bindings"
-          test -s "$RUNNER_TEMP/bindings/uniffi/om_core/om_core.kt"
+          test -s "$RUNNER_TEMP/bindings/co/devia/om/core/om_core.kt"
           test -s "$RUNNER_TEMP/bindings/om_core.swift"

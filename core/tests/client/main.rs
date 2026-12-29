@@ -5,4 +5,5 @@
 //! programs: split in two, each half would look half tested.
 
 mod answers;
+mod app;
 mod server;
