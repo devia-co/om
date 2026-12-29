@@ -88,19 +88,22 @@ struct AnnotationsSection: View {
                     Text(annotation.occurredAt, format: .dateTime.day().month().year().hour().minute())
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    // The words themselves carry the identifier: selectable
+                    // text does not lend its words to a combined element.
                     if let body = annotation.body {
                         Text(body)
                             .textSelection(.enabled)
+                            .accessibilityIdentifier("detail.annotation")
                     } else if let transcript = annotation.transcript {
-                        Label(transcript.text, systemImage: "waveform")
+                        Text(transcript.text)
                             .textSelection(.enabled)
+                            .accessibilityIdentifier("detail.annotation")
                     } else {
-                        Label("Voice note", systemImage: "waveform")
+                        Text("Voice note")
                             .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("detail.annotation")
                     }
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("detail.annotation")
             }
         }
     }
