@@ -77,7 +77,7 @@ impl Client {
     pub fn new(base: String) -> Client {
         Client {
             base: base.trim_end_matches('/').to_string(),
-            http: reqwest::Client::new(),
+            http: http(),
         }
     }
 
@@ -171,6 +171,25 @@ impl Client {
             .ok()
             .ok_or(Error::Unexpected { status })
     }
+}
+
+/// The HTTP client, set up the same way on every platform: the certificate
+/// authorities trusted are the list Mozilla keeps, carried inside the core,
+/// not the device's own list, which each platform reaches differently.
+fn http() -> reqwest::Client {
+    let authorities =
+        rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::aws_lc_rs::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .expect("the provider supports the default versions of TLS")
+    .with_root_certificates(authorities)
+    .with_no_client_auth();
+    reqwest::Client::builder()
+        .tls_backend_preconfigured(tls)
+        .build()
+        .expect("a client with a complete configuration")
 }
 
 /// Sends a request and tells success from each kind of refusal.

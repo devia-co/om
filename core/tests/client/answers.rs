@@ -286,3 +286,17 @@ async fn a_moment_that_is_not_one_is_an_answer_not_understood() {
         Err(Error::Unexpected { status: 200 })
     );
 }
+
+/// Run by hand, with `cargo test -- --ignored`: the only test that leaves
+/// this machine. It shows that the certificate of the real server is
+/// accepted, by asking for the timeline without a session.
+#[tokio::test]
+#[ignore = "talks to the real server"]
+async fn the_real_server_is_reached_over_https() {
+    let client = Client::new("https://om.devia.co".into());
+
+    assert_eq!(
+        client.entries("not a session".into(), None, None).await,
+        Err(Error::NotSignedIn)
+    );
+}
