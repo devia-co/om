@@ -6,6 +6,7 @@ pub mod blobs;
 pub mod db;
 pub mod entries;
 pub mod flac;
+pub mod image;
 pub mod transcription;
 pub mod whisper;
 
@@ -342,25 +343,35 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     text
 }
 
-/// Store a recording
+/// Store a file
 ///
 /// The address names the SHA-256 of the body, which is checked: a file
-/// damaged on the way is refused rather than stored. Only FLAC is accepted,
-/// up to 64 MiB. Sending the same file again is harmless.
+/// damaged on the way is refused rather than stored. Recordings are FLAC;
+/// pictures are JPEG, PNG, HEIC or WebP. Up to 64 MiB. Sending the same file
+/// again is harmless.
 #[utoipa::path(
     put,
     path = "/blobs/{hash}",
     tag = "files",
     security(("session" = [])),
     params(("hash" = String, Path, description = "SHA-256 of the file: 64 lowercase hexadecimal characters")),
-    request_body(content = Vec<u8>, content_type = "audio/flac", description = "The file itself"),
+    request_body(
+        description = "The file itself",
+        content(
+            (Vec<u8> = "audio/flac"),
+            (Vec<u8> = "image/jpeg"),
+            (Vec<u8> = "image/png"),
+            (Vec<u8> = "image/heic"),
+            (Vec<u8> = "image/webp"),
+        )
+    ),
     responses(
         (status = 201, description = "Stored"),
         (status = 200, description = "Was stored before; nothing changed"),
         (status = 401, description = "`not_signed_in`", body = Refusal),
         (status = 413, description = "Larger than 64 MiB"),
-        (status = 415, description = "`unsupported_type`: the Content-Type is not `audio/flac`", body = Refusal),
-        (status = 422, description = "`hash_mismatch`: the contents do not match the address. `not_flac`: the contents are not a FLAC file", body = Refusal),
+        (status = 415, description = "`unsupported_type`: the Content-Type is not one of those accepted", body = Refusal),
+        (status = 422, description = "`hash_mismatch`: the contents do not match the address. `not_flac`: the contents are not a FLAC file. `not_an_image`: the contents are not a picture of the type given", body = Refusal),
     )
 )]
 async fn put_blob(
@@ -370,7 +381,11 @@ async fn put_blob(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Failure> {
-    if headers.get(CONTENT_TYPE).map(|value| value.as_bytes()) != Some(FLAC.as_bytes()) {
+    let said = headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok());
+    let image = image::TYPES.iter().find(|mime| Some(**mime) == said);
+    if said != Some(FLAC) && image.is_none() {
         return Ok(refusal(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "unsupported_type",
@@ -379,8 +394,21 @@ async fn put_blob(
     if hex(&Sha256::digest(&body)) != hash {
         return Ok(refusal(StatusCode::UNPROCESSABLE_ENTITY, "hash_mismatch"));
     }
-    let Some(flac) = flac::read(&body) else {
-        return Ok(refusal(StatusCode::UNPROCESSABLE_ENTITY, "not_flac"));
+    // The contents must be what the type says, and a recording also tells
+    // how long it plays.
+    let (mime, duration_ms) = match image {
+        Some(mime) => {
+            if !image::is(mime, &body) {
+                return Ok(refusal(StatusCode::UNPROCESSABLE_ENTITY, "not_an_image"));
+            }
+            (*mime, None)
+        }
+        None => {
+            let Some(flac) = flac::read(&body) else {
+                return Ok(refusal(StatusCode::UNPROCESSABLE_ENTITY, "not_flac"));
+            };
+            (FLAC, flac.duration_ms)
+        }
     };
     // Sent before, by a request whose answer got lost? Then there is nothing
     // left to do.
@@ -390,11 +418,11 @@ async fn put_blob(
     let size = body.len() as i64;
     // The file first, the record after: a record always has its file.
     app.blobs.put(&hash, body).await?;
-    entries::record_blob(&app.db, &hash, FLAC, size, flac.duration_ms).await?;
+    entries::record_blob(&app.db, &hash, mime, size, duration_ms).await?;
     Ok(StatusCode::CREATED.into_response())
 }
 
-/// Fetch a recording
+/// Fetch a file
 ///
 /// Returns the whole file. Only files used by one of the owner's entries
 /// can be fetched.
@@ -405,7 +433,17 @@ async fn put_blob(
     security(("session" = [])),
     params(("hash" = String, Path, description = "SHA-256 of the file")),
     responses(
-        (status = 200, description = "The file", body = Vec<u8>, content_type = "audio/flac"),
+        (
+            status = 200,
+            description = "The file, with the type it was stored as",
+            content(
+                (Vec<u8> = "audio/flac"),
+                (Vec<u8> = "image/jpeg"),
+                (Vec<u8> = "image/png"),
+                (Vec<u8> = "image/heic"),
+                (Vec<u8> = "image/webp"),
+            )
+        ),
         (status = 401, description = "`not_signed_in`", body = Refusal),
         (status = 404, description = "`not_found`: no entry of the owner uses such a file", body = Refusal),
     )
@@ -424,8 +462,10 @@ async fn get_blob(
 
 /// Create an entry
 ///
-/// Creates a voice entry for a recording stored beforehand, and queues its
-/// transcription. The id is chosen by the client, so sending the very same
+/// Three kinds. `voice`: a recording stored beforehand; its transcription is
+/// queued. `image`: a picture stored beforehand, with or without typed text.
+/// `text`: typed text alone. Any of them may name a `parent_id`, the entry
+/// it annotates. The id is chosen by the client, so sending the very same
 /// entry again is harmless.
 #[utoipa::path(
     post,
@@ -440,7 +480,7 @@ async fn get_blob(
         (status = 409, description = "`id_taken`: the id belongs to a different entry", body = Refusal),
         (status = 400, description = "The body is not JSON"),
         (status = 415, description = "The Content-Type is not `application/json`"),
-        (status = 422, description = "`unknown_blob`: the file was never stored. `unsupported_kind`: only `voice` is accepted. Or the body is not what is described here", body = Refusal),
+        (status = 422, description = "`unknown_blob`: the file was never stored, or none was named. `wrong_blob_type`: the file is not of a type this kind takes, or a file was named for a `text` entry. `empty_text`: a `text` entry with nothing typed. `unknown_parent`: the entry it annotates does not exist. `unsupported_kind`. Or the body is not what is described here", body = Refusal),
     )
 )]
 async fn create_entry(
@@ -454,6 +494,9 @@ async fn create_entry(
             Created::AlreadyThere(entry) => (StatusCode::OK, Json(entry)).into_response(),
             Created::IdTaken => refusal(StatusCode::CONFLICT, "id_taken"),
             Created::UnknownBlob => refusal(StatusCode::UNPROCESSABLE_ENTITY, "unknown_blob"),
+            Created::WrongBlobType => refusal(StatusCode::UNPROCESSABLE_ENTITY, "wrong_blob_type"),
+            Created::EmptyText => refusal(StatusCode::UNPROCESSABLE_ENTITY, "empty_text"),
+            Created::UnknownParent => refusal(StatusCode::UNPROCESSABLE_ENTITY, "unknown_parent"),
             Created::UnsupportedKind => {
                 refusal(StatusCode::UNPROCESSABLE_ENTITY, "unsupported_kind")
             }

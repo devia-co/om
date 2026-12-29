@@ -6,8 +6,12 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
-/// The only kind of entry the first version accepts.
+/// The kinds of entry accepted.
 const VOICE: &str = "voice";
+const IMAGE: &str = "image";
+const TEXT: &str = "text";
+/// The type of file a voice entry takes.
+const FLAC: &str = "audio/flac";
 /// The job that turns a voice entry into text (ADR 0011).
 const TRANSCRIBE: &str = "transcribe";
 
@@ -19,6 +23,13 @@ pub async fn blob_is_known(db: &PgPool, hash: &str) -> Result<bool, sqlx::Error>
     )
     .fetch_one(db)
     .await
+}
+
+/// The media type of a stored file, whoever uses it.
+async fn blob_mime(db: &PgPool, hash: &str) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar!("SELECT mime FROM blobs WHERE hash = $1", hash)
+        .fetch_optional(db)
+        .await
 }
 
 /// Records that a file has been stored. Harmless if it was recorded before.
@@ -66,14 +77,22 @@ pub struct NewEntry {
     /// Chosen by the client, so that sending the same entry twice cannot
     /// create two.
     pub id: Uuid,
-    /// Only `voice` for now.
+    /// `voice`, `image` or `text`.
     #[schema(example = "voice")]
     pub kind: String,
     /// When it happened, which may be well before it reaches the server.
     #[serde(with = "time::serde::rfc3339")]
     pub occurred_at: OffsetDateTime,
-    /// The file it refers to, stored beforehand.
-    pub blob_hash: String,
+    /// The file it refers to, stored beforehand. Needed for `voice` and
+    /// `image`; not allowed for `text`.
+    #[serde(default)]
+    pub blob_hash: Option<String>,
+    /// Text typed by the person. Needed for `text`; optional otherwise.
+    #[serde(default)]
+    pub body: Option<String>,
+    /// The earlier entry this one annotates.
+    #[serde(default)]
+    pub parent_id: Option<Uuid>,
 }
 
 /// An entry as shown in the timeline.
@@ -85,6 +104,10 @@ pub struct Entry {
     pub occurred_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub recorded_at: OffsetDateTime,
+    /// Text typed by the person, if any.
+    pub body: Option<String>,
+    /// The entry this one annotates, if any.
+    pub parent_id: Option<Uuid>,
     pub blob: Option<Blob>,
     /// The newest transcript, once there is one.
     pub transcript: Option<Transcript>,
@@ -171,7 +194,7 @@ async fn fetch(
     let before_time = before.map(|cursor| cursor.occurred_at);
     let before_id = before.map(|cursor| cursor.id);
     let rows = sqlx::query!(
-        r#"SELECT e.id, e.kind, e.occurred_at, e.recorded_at,
+        r#"SELECT e.id, e.kind, e.occurred_at, e.recorded_at, e.body, e.parent_id,
                   b.hash AS "blob_hash?", b.mime AS "blob_mime?", b.bytes AS "blob_bytes?",
                   b.duration_ms AS "blob_duration_ms?",
                   t.content AS "transcript_text?", t.model AS "transcript_model?",
@@ -231,6 +254,8 @@ async fn fetch(
             kind: row.kind,
             occurred_at: row.occurred_at,
             recorded_at: row.recorded_at,
+            body: row.body,
+            parent_id: row.parent_id,
             blob,
             transcript,
             transcription: row.transcription,
@@ -282,37 +307,70 @@ pub enum Created {
     AlreadyThere(Entry),
     /// The id belongs to a different entry.
     IdTaken,
-    /// The file it refers to was never stored.
+    /// The file it refers to was never stored, or none was named.
     UnknownBlob,
+    /// The file is not of a type this kind of entry takes.
+    WrongBlobType,
+    /// A text entry with nothing typed.
+    EmptyText,
+    /// The entry it annotates is not one of the owner's.
+    UnknownParent,
     UnsupportedKind,
 }
 
-/// Creates an entry for `owner_id` and queues its transcription.
+/// Creates an entry for `owner_id`. A voice entry also gets its
+/// transcription queued.
 pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Created, sqlx::Error> {
-    if new.kind != VOICE {
-        return Ok(Created::UnsupportedKind);
+    // Text of nothing but spaces is no text.
+    let body = new.body.as_deref().filter(|text| !text.trim().is_empty());
+    let mime = match &new.blob_hash {
+        Some(hash) => match blob_mime(db, hash).await? {
+            Some(mime) => Some(mime),
+            None => return Ok(Created::UnknownBlob),
+        },
+        None => None,
+    };
+    match (new.kind.as_str(), mime.as_deref()) {
+        (VOICE | IMAGE, None) => return Ok(Created::UnknownBlob),
+        (VOICE, Some(mime)) if mime != FLAC => return Ok(Created::WrongBlobType),
+        (IMAGE, Some(mime)) if !mime.starts_with("image/") => return Ok(Created::WrongBlobType),
+        (TEXT, Some(_)) => return Ok(Created::WrongBlobType),
+        (TEXT, None) if body.is_none() => return Ok(Created::EmptyText),
+        (VOICE | IMAGE | TEXT, _) => {}
+        _ => return Ok(Created::UnsupportedKind),
     }
-    if !blob_is_known(db, &new.blob_hash).await? {
-        return Ok(Created::UnknownBlob);
+    if let Some(parent_id) = new.parent_id {
+        let known = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM entries WHERE id = $1 AND owner_id = $2) AS "known!""#,
+            parent_id,
+            owner_id
+        )
+        .fetch_one(db)
+        .await?;
+        if !known {
+            return Ok(Created::UnknownParent);
+        }
     }
 
     // The entry and its job are created together or not at all.
     let mut transaction = db.begin().await?;
     let inserted = sqlx::query!(
-        "INSERT INTO entries (id, owner_id, occurred_at, kind, blob_hash)
-         VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO entries (id, owner_id, occurred_at, kind, blob_hash, body, parent_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (id) DO NOTHING",
         new.id,
         owner_id,
         new.occurred_at,
         new.kind,
-        new.blob_hash
+        new.blob_hash,
+        body,
+        new.parent_id
     )
     .execute(&mut *transaction)
     .await?
     .rows_affected()
         == 1;
-    if inserted {
+    if inserted && new.kind == VOICE {
         sqlx::query!(
             "INSERT INTO jobs (entry_id, kind) VALUES ($1, $2)",
             new.id,
@@ -328,13 +386,18 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
     let same = sqlx::query_scalar!(
         r#"SELECT EXISTS (
                SELECT 1 FROM entries
-               WHERE id = $1 AND owner_id = $2 AND occurred_at = $3 AND kind = $4 AND blob_hash = $5
+               WHERE id = $1 AND owner_id = $2 AND occurred_at = $3 AND kind = $4
+                 AND blob_hash IS NOT DISTINCT FROM $5
+                 AND body IS NOT DISTINCT FROM $6
+                 AND parent_id IS NOT DISTINCT FROM $7
            ) AS "same!""#,
         new.id,
         owner_id,
         new.occurred_at,
         new.kind,
-        new.blob_hash
+        new.blob_hash,
+        body,
+        new.parent_id
     )
     .fetch_one(db)
     .await?;

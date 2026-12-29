@@ -115,9 +115,9 @@ Every request except `GET /health` and `POST /session` needs a session. Decided 
 |---|---|
 | `GET /health` | says the service is up |
 | `POST /session`, `GET /session`, `DELETE /session` | sign in with a code, check a session, sign out |
-| `PUT /blobs/{sha256}` | stores a recording; refused if the contents do not match the hash or are not FLAC |
-| `GET /blobs/{sha256}` | returns a recording that one of the owner's entries uses |
-| `POST /entries` | creates a voice entry for a stored recording and queues its transcription |
+| `PUT /blobs/{sha256}` | stores a recording (FLAC) or a picture (JPEG, PNG, HEIC, WebP); refused if the contents do not match the hash or are not what the type says |
+| `GET /blobs/{sha256}` | returns a file that one of the owner's entries uses |
+| `POST /entries` | creates a `voice`, `image` or `text` entry, optionally annotating an earlier one; a voice entry gets its transcription queued (ADR 0035) |
 | `GET /entries` | the timeline, newest first, in pages, each entry with its file, newest transcript and transcription state; with `q`, only the entries that match those words (ADR 0030) |
 
 The app records, uploads the file, then creates the entry. Both requests can be repeated safely after a failure.
