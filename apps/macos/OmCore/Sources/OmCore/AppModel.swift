@@ -60,6 +60,8 @@ public final class AppModel {
     /// Newest first.
     public private(set) var entries: [Entry] = []
     public var selection: Entry.ID?
+    /// What is typed in the search field. `applySearch` acts on it.
+    public var searchText = ""
     public private(set) var capture: Capture = .idle
     /// Shown next to the Record button.
     public private(set) var recordingProblem: Problem?
@@ -77,6 +79,8 @@ public final class AppModel {
     private let now: () -> Date
     private let newID: () -> UUID
     private var token: String?
+    /// The search the entries on screen answer. Empty: the whole timeline.
+    private var search = ""
     /// Counts requests to play, so that an older one ending does not undo a
     /// newer one.
     private var playbackTurn = 0
@@ -104,6 +108,9 @@ public final class AppModel {
     }
 
     public var canLoadMore: Bool { next != nil }
+
+    /// The entries on screen are search results, not the whole timeline.
+    public var isSearching: Bool { !search.isEmpty }
 
     /// Some text is still being produced, so the timeline should be read
     /// again in a while.
@@ -149,7 +156,7 @@ public final class AppModel {
     public func refresh() async {
         guard let token else { return }
         do {
-            let page = try await server.entries(token: token)
+            let page = try await server.entries(token: token, search: search)
             let fresh = Set(page.entries.map(\.id))
             let older = entries.filter { !fresh.contains($0.id) }
             if older.isEmpty {
@@ -162,11 +169,32 @@ public final class AppModel {
         }
     }
 
+    /// Shows the entries that match what is typed in the search field, or
+    /// the whole timeline again once the field is empty.
+    public func applySearch() async {
+        let wanted = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let token, wanted != search else { return }
+        do {
+            let page = try await server.entries(token: token, search: wanted)
+            // Something else was typed while this was on its way.
+            guard wanted == searchText.trimmingCharacters(in: .whitespacesAndNewlines) else { return }
+            search = wanted
+            entries = page.entries
+            next = page.next
+            if !entries.contains(where: { $0.id == selection }) {
+                selection = nil
+            }
+            timelineProblem = nil
+        } catch {
+            failed(error)
+        }
+    }
+
     public func loadMore() async {
         guard let token, let before = next, !isBusy else { return }
         isBusy = true
         do {
-            let page = try await server.entries(token: token, before: before)
+            let page = try await server.entries(token: token, before: before, search: search)
             let shown = Set(entries.map(\.id))
             entries += page.entries.filter { !shown.contains($0.id) }
             next = page.next
@@ -244,9 +272,21 @@ public final class AppModel {
             // window no longer shows a timeline to add it to.
             guard unsent.contains(where: { $0.id == id }) else { return }
             unsent.removeAll { $0.id == id }
+            let wasSearching = isSearching
+            if wasSearching {
+                // The new note may not match the search, and must not be
+                // lost from view: back to the whole timeline.
+                searchText = ""
+                search = ""
+                entries = []
+                next = nil
+            }
             entries.removeAll { $0.id == id }
             entries.insert(entry, at: 0)
             selection = entry.id
+            if wasSearching {
+                await refresh()
+            }
         } catch {
             if error == .notSignedIn {
                 forgetSession()
@@ -327,6 +367,8 @@ public final class AppModel {
         playing = nil
         recordingProblem = nil
         playbackProblem = nil
+        searchText = ""
+        search = ""
         token = nil
         next = nil
         entries = []

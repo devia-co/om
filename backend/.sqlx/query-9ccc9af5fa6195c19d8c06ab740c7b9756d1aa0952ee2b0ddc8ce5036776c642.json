@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT e.id, e.kind, e.occurred_at, e.recorded_at,\n                  b.hash AS \"blob_hash?\", b.mime AS \"blob_mime?\", b.bytes AS \"blob_bytes?\",\n                  b.duration_ms AS \"blob_duration_ms?\",\n                  t.content AS \"transcript_text?\", t.model AS \"transcript_model?\",\n                  t.detail AS \"transcript_detail?\",\n                  j.status AS \"transcription?\"\n           FROM entries e\n           LEFT JOIN blobs b ON b.hash = e.blob_hash\n           LEFT JOIN LATERAL (\n               SELECT content, model, detail FROM derivations\n               WHERE entry_id = e.id AND kind = 'transcript'\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) t ON true\n           LEFT JOIN LATERAL (\n               SELECT status FROM jobs\n               WHERE entry_id = e.id AND kind = 'transcribe'\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) j ON true\n           WHERE e.owner_id = $1\n             AND ($2::uuid IS NULL OR e.id = $2)\n             AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))\n           ORDER BY e.occurred_at DESC, e.id DESC\n           LIMIT $5",
+  "query": "SELECT e.id, e.kind, e.occurred_at, e.recorded_at,\n                  b.hash AS \"blob_hash?\", b.mime AS \"blob_mime?\", b.bytes AS \"blob_bytes?\",\n                  b.duration_ms AS \"blob_duration_ms?\",\n                  t.content AS \"transcript_text?\", t.model AS \"transcript_model?\",\n                  t.detail AS \"transcript_detail?\",\n                  j.status AS \"transcription?\"\n           FROM entries e\n           LEFT JOIN blobs b ON b.hash = e.blob_hash\n           LEFT JOIN LATERAL (\n               SELECT content, model, detail FROM derivations\n               WHERE entry_id = e.id AND kind = 'transcript'\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) t ON true\n           LEFT JOIN LATERAL (\n               SELECT status FROM jobs\n               WHERE entry_id = e.id AND kind = 'transcribe'\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) j ON true\n           WHERE e.owner_id = $1\n             AND ($2::uuid IS NULL OR e.id = $2)\n             AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))\n             AND ($6::text IS NULL\n                  OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, ''))\n                     @@ to_tsquery('om_search', $6))\n           ORDER BY e.occurred_at DESC, e.id DESC\n           LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -142,7 +142,8 @@
         "Uuid",
         "Timestamptz",
         "Uuid",
-        "Int8"
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -160,5 +161,5 @@
       false
     ]
   },
-  "hash": "3c09df2c857bc6446da4055ae4a696fd9f7b5249ee3ac09abf40dc5092b8a098"
+  "hash": "9ccc9af5fa6195c19d8c06ab740c7b9756d1aa0952ee2b0ddc8ce5036776c642"
 }
