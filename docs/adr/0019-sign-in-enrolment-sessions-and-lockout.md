@@ -1,7 +1,7 @@
 # 0019. Sign-in: enrolment by command, 30-day sessions, lockout
 
 Date: 2026-12-27
-Status: accepted
+Status: accepted. How long a lock lasts is replaced by [0043](0043-a-wrong-code-costs-a-minute.md).
 
 ## Context
 [ADR 0010](0010-authentication-and-public-endpoint.md) chose authenticator-app codes (TOTP) and left two things to be designed when the feature was built: how the authenticator is enrolled and how a session works. It also noted that a six-digit code can be guessed, so attempts must be limited.

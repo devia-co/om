@@ -282,7 +282,7 @@ async fn a_person_signs_in_keeps_a_log_and_signs_out() {
 }
 
 #[tokio::test]
-async fn wrong_codes_close_sign_in_for_an_hour() {
+async fn wrong_codes_close_sign_in_for_a_minute() {
     let server = Running::start().await;
     let wrong = server.wrong_code();
 
@@ -301,7 +301,7 @@ async fn wrong_codes_close_sign_in_for_an_hour() {
         panic!("sign-in is closed, but: {last:?}");
     };
     assert!(
-        (3500..=3600).contains(&retry_after_seconds),
+        (30..=60).contains(&retry_after_seconds),
         "{retry_after_seconds}"
     );
     // Closed even to the right code.

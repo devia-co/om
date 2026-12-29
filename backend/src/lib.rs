@@ -227,7 +227,7 @@ struct Locked {
 /// Sign in
 ///
 /// Exchanges the six-digit code of the authenticator app for a session
-/// token. A code works once. Three wrong codes lock sign-in for an hour, and
+/// token. A code works once. Three wrong codes lock sign-in for a minute, and
 /// each wrong code after that doubles the lock, up to a day; while locked,
 /// the right code is refused too. A session ends after 30 days without use.
 #[utoipa::path(
