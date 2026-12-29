@@ -1,3 +1,4 @@
+import OmStandIn
 import XCTest
 
 /// End-to-end tests: they start the real app and use it through its window,

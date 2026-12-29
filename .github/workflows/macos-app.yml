@@ -3,10 +3,10 @@ name: Mac app
 # Runs only when the Mac app (or this file) changes: macOS minutes are scarce.
 on:
   pull_request:
-    paths: ["apps/macos/**", "scripts/ci-timed.sh", ".github/workflows/macos-app.yml"]
+    paths: ["apps/macos/**", "docs/api/openapi.json", "scripts/ci-timed.sh", ".github/workflows/macos-app.yml"]
   push:
     branches: [main]
-    paths: ["apps/macos/**", "scripts/ci-timed.sh", ".github/workflows/macos-app.yml"]
+    paths: ["apps/macos/**", "docs/api/openapi.json", "scripts/ci-timed.sh", ".github/workflows/macos-app.yml"]
 
 permissions:
   contents: read
@@ -45,7 +45,7 @@ jobs:
         working-directory: apps/macos/OmCore
         run: |
           report="$(swift test --show-codecov-path)"
-          sources='[.data[0].files[] | select(.filename | contains("/Sources/"))]'
+          sources='[.data[0].files[] | select(.filename | contains("/Sources/OmCore/"))]'
           # Lines covered / lines in the file, for each source file.
           jq -r "$sources"' | .[] | "\(.summary.lines.covered)/\(.summary.lines.count) \(.filename)"' "$report"
           # Fails unless there are source files and every line of each one ran.

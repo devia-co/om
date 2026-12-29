@@ -9,11 +9,11 @@ import Synchronization
 /// describes. The tests never reach the real server, and the real backend
 /// cannot run on a macOS runner (it needs Docker), so the app is tested
 /// against this, and the backend against its own tests (ADR 0028).
-final class StubServer: Sendable {
+public final class StubServer: Sendable {
     /// The code the stub accepts.
-    static let rightCode = "123456"
+    public static let rightCode = "123456"
     /// A code that finds sign-in locked.
-    static let lockedCode = "000000"
+    public static let lockedCode = "000000"
     private static let token = "stub-session-token"
 
     private let listener: NWListener
@@ -33,9 +33,9 @@ final class StubServer: Sendable {
     }
 
     /// The address to give the app.
-    let url: URL
+    public let url: URL
 
-    init() throws {
+    public init() throws {
         listener = try NWListener(using: .tcp, on: .any)
         let ready = DispatchSemaphore(value: 0)
         listener.stateUpdateHandler = { state in
@@ -56,31 +56,31 @@ final class StubServer: Sendable {
     deinit { listener.cancel() }
 
     /// Sets what the timeline holds from now on.
-    func show(pages new: [[String]]) {
+    public func show(pages new: [[String]]) {
         pages.withLock { $0 = new }
     }
 
     /// How many times the app ended its session.
-    var signOutCount: Int { signOuts.withLock { $0 } }
+    public var signOutCount: Int { signOuts.withLock { $0 } }
 
     /// While true, storing a recording fails, as if the server were unwell.
-    var refusesUploads: Bool {
+    public var refusesUploads: Bool {
         get { uploads.withLock { $0.refused } }
         set { uploads.withLock { $0.refused = newValue } }
     }
 
     /// How many times the app tried to store a recording.
-    var uploadAttempts: Int { uploads.withLock { $0.attempts } }
+    public var uploadAttempts: Int { uploads.withLock { $0.attempts } }
     /// The recordings that arrived whole.
-    var storedRecordings: [Data] { uploads.withLock { Array($0.blobs.values) } }
+    public var storedRecordings: [Data] { uploads.withLock { Array($0.blobs.values) } }
     /// How many entries the app created.
-    var createdEntryCount: Int { uploads.withLock { $0.entries.count } }
+    public var createdEntryCount: Int { uploads.withLock { $0.entries.count } }
     /// How many times the app fetched a recording to play it.
-    var recordingFetches: Int { uploads.withLock { $0.fetches } }
+    public var recordingFetches: Int { uploads.withLock { $0.fetches } }
 
     /// Gives every entry the app created its transcript, as the server does
     /// once the background job has run.
-    func finishTranscriptions(with text: String) {
+    public func finishTranscriptions(with text: String) {
         uploads.withLock { state in
             for index in state.entries.indices { state.entries[index].text = text }
         }
@@ -257,7 +257,7 @@ final class StubServer: Sendable {
     }
 
     /// An entry as the server describes it.
-    static func entry(
+    public static func entry(
         _ number: Int, at time: String, seconds: Int, transcription: String, text: String? = nil
     ) -> String {
         let transcript =

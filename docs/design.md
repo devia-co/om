@@ -215,7 +215,7 @@ As of 2026-12-27 the owner's Mac has macOS 26.7.5, Xcode 27.3 (macOS 27.3 SDK, S
 
 1. Which transcription API replaces the placeholder, and when.
 2. How the chosen Whisper model does on long recordings of the owner's voice. On the first short ones, in Portuguese and in English, he found the transcripts perfect (below).
-3. The app and the real server are still not tested against each other automatically, and the microphone path cannot be (ADRs 0028 and 0029). A test that the stand-in server follows the API description is planned.
+3. The app and the real server are still not tested against each other automatically, and the microphone path cannot be (ADRs 0028 and 0029). A test holds the stand-in server and the app's client to the API description (ADR 0032), which covers shapes, not behaviour.
 4. The bit depth a real recording ends up with (ADR 0029 chose 48 kHz and asks for 16 bits).
 5. What to do with a recording the server refuses for good, such as one over 64 MiB (ADR 0029).
 

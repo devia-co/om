@@ -462,6 +462,7 @@ async fn create_entry(
 }
 
 #[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 struct TimelineQuery {
     /// The `next` of the previous page, to get the page after it.
     before: Option<String>,

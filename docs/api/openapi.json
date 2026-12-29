@@ -169,39 +169,30 @@
         "parameters": [
           {
             "name": "before",
-            "in": "path",
+            "in": "query",
             "description": "The `next` of the previous page, to get the page after it.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           {
             "name": "limit",
-            "in": "path",
+            "in": "query",
             "description": "How many entries to return: 50 if absent, at most 200.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int64"
             }
           },
           {
             "name": "q",
-            "in": "path",
+            "in": "query",
             "description": "Words to search for. Only entries whose newest transcript (or typed\ntext) has every one of them come back. Accents and capitals do not\nmatter, and a word also finds longer words that begin with it.",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           }
         ],

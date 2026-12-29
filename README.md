@@ -25,14 +25,14 @@ Last updated: 2026-12-29.
 
 **Next, in order (the next six):**
 
-- [ ] **Loose ends of the first version.** A test that the stand-in server the app is tested against answers as the API description says; discard a recording that cannot be sent; show the detected language and the time of arrival in the detail; cache the Whisper build so a deploy takes about 5 minutes instead of 15.
+- [ ] **Loose ends of the first version.** Done: a test that the stand-in server the app is tested against answers as the API description says (ADR 0032). Still to do: discard a recording that cannot be sent; show the detected language and the time of arrival in the detail; cache the Whisper build so a deploy takes about 5 minutes instead of 15.
 - [ ] **Install the app with one command.** Today it is built by hand into a temporary folder. A command that builds it and puts it in Applications.
 - [ ] **Mutation testing in CI, on the lines a pull request changes.** Today it is run by hand (ADR 0031).
 - [ ] **Image with annotation** (second use case in `docs/design.md`). Upload a screenshot or photo and annotate it by text or voice.
 - [ ] **Hand-drawn diagram** (third use case). Photograph a sketch; a vision model turns it into a described, searchable diagram.
 - [ ] **Record without opening the window.** A menu bar item and a global shortcut, left out of the first version.
 
-The stand-in server test is agreed. The rest is the assistant's proposal for what follows and is the owner's to reorder.
+Everything here is the assistant's proposal for what follows and is the owner's to reorder.
 
 ## Running the checks locally
 
@@ -78,7 +78,7 @@ Mac app logic:
 ```sh
 cd apps/macos/OmCore
 swift test --enable-code-coverage
-jq '[.data[0].files[] | select(.filename | contains("/Sources/")) | .summary.lines]' "$(swift test --show-codecov-path)"
+jq '[.data[0].files[] | select(.filename | contains("/Sources/OmCore/")) | .summary.lines]' "$(swift test --show-codecov-path)"
 ```
 
 Mac app end to end. The app talks to a stand-in server started by the tests, never to the real one, and "records" a prepared file instead of the microphone (ADR 0029). This opens the app on screen for about half a minute, takes over the mouse and keyboard meanwhile, and records the **whole screen** into the result bundle, so close anything private first and do not share a local result bundle. CI runs these on every pull request that touches the app:

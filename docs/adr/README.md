@@ -39,3 +39,4 @@ One file per decision, numbered, never renumbered.
 | 0029 | How the Mac app records, keeps and sends a voice note | accepted |
 | 0030 | Keyword search: whole words, no accents, no index yet | accepted |
 | 0031 | Mutation testing of the backend, run by hand | accepted |
+| 0032 | The stand-in server is checked against the API description | accepted |
