@@ -16,6 +16,19 @@ import Testing
         #expect(environment.serverURL == URL(string: "http://127.0.0.1:8080"))
     }
 
+    @Test func keepsTheSessionInTheKeychainUnlessToldOtherwise() throws {
+        #expect(try !AppEnvironment(variables: [:]).keepsSessionInMemory)
+        #expect(try !AppEnvironment(variables: ["OM_SESSION": "keychain"]).keepsSessionInMemory)
+        #expect(try AppEnvironment(variables: ["OM_SESSION": "memory"]).keepsSessionInMemory)
+    }
+
+    @Test(arguments: [(nil, 10), ("3", 3), ("0", 1), ("-5", 1), ("soon", 10)] as [(String?, Int)])
+    func looksForTranscriptsEveryFewSeconds(value: String?, seconds: Int) throws {
+        let variables = value.map { ["OM_REFRESH_SECONDS": $0] } ?? [:]
+
+        #expect(try AppEnvironment(variables: variables).refreshInterval == .seconds(seconds))
+    }
+
     @Test(arguments: ["", "not a url", "ftp://example.org", "https://", "/only/a/path"])
     func refusesAnUnusableOverride(_ value: String) {
         #expect(throws: AppEnvironment.ConfigurationError.invalidServerURL(value)) {

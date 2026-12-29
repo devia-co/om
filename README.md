@@ -50,7 +50,7 @@ swift test --enable-code-coverage
 jq '[.data[0].files[] | select(.filename | contains("/Sources/")) | .summary.lines]' "$(swift test --show-codecov-path)"
 ```
 
-Mac app end to end. This opens the app on screen for a few seconds and records the **whole screen** into the result bundle, so close anything private first and do not share a local result bundle:
+Mac app end to end. The app talks to a stand-in server started by the tests, never to the real one. This opens the app on screen for about half a minute, takes over the mouse and keyboard meanwhile, and records the **whole screen** into the result bundle, so close anything private first and do not share a local result bundle. CI runs these on every pull request that touches the app:
 
 ```sh
 cd apps/macos

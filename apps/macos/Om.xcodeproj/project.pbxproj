@@ -259,6 +259,7 @@
 		0A000000000000000000001C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = co.devia.om.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				GENERATE_INFOPLIST_FILE = YES;
@@ -270,6 +271,7 @@
 		0A000000000000000000001D /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = co.devia.om.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				GENERATE_INFOPLIST_FILE = YES;

@@ -1,34 +1,166 @@
 import XCTest
 
 /// End-to-end tests: they start the real app and use it through its window,
-/// the way a person would.
+/// the way a person would. The app talks to a stand-in server on this
+/// machine (`StubServer`), never to the real one.
 final class OmUITests: XCTestCase {
-    override func setUp() {
+    private var server: StubServer!
+
+    override func setUpWithError() throws {
         continueAfterFailure = false
+        server = try StubServer()
+    }
+
+    override func tearDown() {
+        server = nil
     }
 
     @MainActor
-    func testOpensWithAnEmptyTimeline() {
-        let app = XCUIApplication()
-        // A local address nothing listens on: the tests must never reach the
-        // real server.
-        app.launchEnvironment["OM_SERVER_URL"] = "http://127.0.0.1:9"
-        app.launch()
+    func testSignsInReadsTheTimelineAndSignsOut() {
+        server.show(pages: [
+            [
+                StubServer.entry(3, at: "2026-12-28T18:30:00Z", seconds: 62, transcription: "waiting"),
+                StubServer.entry(
+                    2, at: "2026-12-28T09:15:00Z", seconds: 41, transcription: "done",
+                    text: "This morning I was thinking about the project. The server is in Germany."),
+            ],
+            [
+                StubServer.entry(
+                    1, at: "2026-12-27T21:05:00Z", seconds: 12, transcription: "done",
+                    text: "Remember to buy coffee.")
+            ],
+        ])
+        let app = launch()
 
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15))
+        // Signed out: the timeline is not shown.
+        XCTAssertTrue(element("signin.code", in: app).waitForExistence(timeout: 15))
+        XCTAssertFalse(element("timeline.list", in: app).exists)
+        XCTAssertFalse(element("signin.submit", in: app).isEnabled)
+
+        // A wrong code is refused, and says so.
+        enter(code: "111111", in: app)
+        XCTAssertTrue(element("signin.problem", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(element("timeline.list", in: app).exists)
+
+        // The right code opens the timeline, newest first.
+        enter(code: StubServer.rightCode, in: app)
+        XCTAssertTrue(element("timeline.list", in: app).waitForExistence(timeout: 5))
+        let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertTrue(text(of: rows.element(boundBy: 0)).contains("Transcribing"))
+        XCTAssertTrue(text(of: rows.element(boundBy: 1)).contains("thinking about the project"))
+        XCTAssertTrue(element("detail.placeholder", in: app).exists)
+
+        // Selecting an entry shows its whole text and what produced it.
+        rows.element(boundBy: 1).click()
+        XCTAssertTrue(element("detail.transcript", in: app).waitForExistence(timeout: 5))
+        XCTAssertEqual(
+            text(of: element("detail.transcript", in: app)),
+            "This morning I was thinking about the project. The server is in Germany.")
+        XCTAssertTrue(text(of: element("detail.model", in: app)).contains("ggml-medium-q5_0"))
+
+        // An entry still being transcribed says so, and gets its text by
+        // itself once the server has it.
+        rows.element(boundBy: 0).click()
+        XCTAssertTrue(element("detail.status", in: app).waitForExistence(timeout: 5))
+        server.show(pages: [
+            [
+                StubServer.entry(
+                    3, at: "2026-12-28T18:30:00Z", seconds: 62, transcription: "done",
+                    text: "The transcript arrived without asking."),
+                StubServer.entry(
+                    2, at: "2026-12-28T09:15:00Z", seconds: 41, transcription: "done",
+                    text: "This morning I was thinking about the project. The server is in Germany."),
+            ],
+            [
+                StubServer.entry(
+                    1, at: "2026-12-27T21:05:00Z", seconds: 12, transcription: "done",
+                    text: "Remember to buy coffee.")
+            ],
+        ])
+        XCTAssertTrue(element("detail.transcript", in: app).waitForExistence(timeout: 10))
+        XCTAssertEqual(
+            text(of: element("detail.transcript", in: app)), "The transcript arrived without asking.")
+
+        // Older entries come on request.
+        element("timeline.more", in: app).click()
+        XCTAssertTrue(rows.element(boundBy: 2).waitForExistence(timeout: 5))
+        XCTAssertTrue(text(of: rows.element(boundBy: 2)).contains("Remember to buy coffee"))
+        XCTAssertFalse(element("timeline.more", in: app).exists)
+
+        // Signing out ends the session on the server and hides everything.
+        element("toolbar.signout", in: app).click()
+        XCTAssertTrue(element("signin.code", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(element("timeline.list", in: app).exists)
+        XCTAssertEqual(server.signOutCount, 1)
+    }
+
+    @MainActor
+    func testShowsAnEmptyTimelineAndALockedSignIn() {
+        let app = launch()
+        XCTAssertTrue(element("signin.code", in: app).waitForExistence(timeout: 15))
+
+        // Too many wrong codes: sign-in says it is closed, and for how long.
+        enter(code: StubServer.lockedCode, in: app)
+        XCTAssertTrue(element("signin.problem", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(text(of: element("signin.problem", in: app)).contains("60 minutes"))
+
+        // With nothing recorded yet, the timeline says so.
+        enter(code: StubServer.rightCode, in: app)
         XCTAssertTrue(element("timeline.empty", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(element("detail.placeholder", in: app).exists)
-        XCTAssertFalse(element("configuration.invalid", in: app).exists)
+    }
+
+    @MainActor
+    func testSaysWhenTheServerCannotBeReached() {
+        // A local address nothing listens on.
+        let app = launch(serverURL: "http://127.0.0.1:9")
+        XCTAssertTrue(element("signin.code", in: app).waitForExistence(timeout: 15))
+
+        enter(code: StubServer.rightCode, in: app)
+
+        XCTAssertTrue(element("signin.problem", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(text(of: element("signin.problem", in: app)).contains("cannot be reached"))
     }
 
     @MainActor
     func testRefusesAnInvalidServerAddress() {
-        let app = XCUIApplication()
-        app.launchEnvironment["OM_SERVER_URL"] = "not a url"
-        app.launch()
+        let app = launch(serverURL: "not a url")
 
         XCTAssertTrue(element("configuration.invalid", in: app).waitForExistence(timeout: 15))
-        XCTAssertFalse(element("timeline.empty", in: app).exists)
+        XCTAssertFalse(element("signin.code", in: app).exists)
+    }
+
+    // MARK: Helpers
+
+    /// Starts the app pointed at the stand-in server (or at `serverURL`),
+    /// signed out, and never at the real server or the person's Keychain.
+    @MainActor
+    private func launch(serverURL: String? = nil) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["OM_SERVER_URL"] = serverURL ?? server.url.absoluteString
+        app.launchEnvironment["OM_SESSION"] = "memory"
+        app.launchEnvironment["OM_REFRESH_SECONDS"] = "1"
+        // In English whatever the machine's language, so that the tests can
+        // look for words.
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_GB"]
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func enter(code: String, in app: XCUIApplication) {
+        let field = element("signin.code", in: app)
+        field.click()
+        field.typeText(code + "\n")
+    }
+
+    /// The words an element shows. Depending on its kind they are exposed as
+    /// its label or as its value.
+    @MainActor
+    private func text(of element: XCUIElement) -> String {
+        let value = element.value as? String ?? ""
+        return value.isEmpty ? element.label : value
     }
 
     /// Finds anything on screen by the identifier the app gave it.
