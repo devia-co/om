@@ -1,11 +1,11 @@
 name: Mac app
 
 # Runs only when the Mac app (or this file) changes: macOS minutes are scarce.
+# Pull requests only: nothing here is kept between runs, so running again on
+# main after the merge would spend macOS minutes to learn nothing new
+# (ADR 0015).
 on:
   pull_request:
-    paths: ["apps/macos/**", "docs/api/openapi.json", "scripts/ci-timed.sh", ".github/workflows/macos-app.yml"]
-  push:
-    branches: [main]
     paths: ["apps/macos/**", "docs/api/openapi.json", "scripts/ci-timed.sh", ".github/workflows/macos-app.yml"]
 
 permissions:
@@ -21,11 +21,32 @@ jobs:
     name: Logic tests, 100% coverage, end-to-end tests
     runs-on: xcode-27
     timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.changed.outputs.app }}
     env:
       # Same Xcode as the owner's Mac.
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # A change to the API's description alone needs only the logic tests,
+      # one of which holds the stand-in server to that description. The app
+      # is not built and there is no video, because the app did not change.
+      - name: See whether the app itself changed
+        id: changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
+        run: |
+          app='^(apps/macos/|scripts/ci-timed\.sh$|\.github/workflows/macos-app\.yml$)'
+          files="$(gh api "$FILES" --paginate --jq '.[].filename')"
+          if grep -q -E "$app" <<<"$files"; then
+            echo "app=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "app=false" >>"$GITHUB_OUTPUT"
+          fi
       - name: Start timing
         run: |
           {
@@ -51,12 +72,14 @@ jobs:
           # Fails unless there are source files and every line of each one ran.
           jq -e "$sources"' | length > 0 and all(.summary.lines.covered == .summary.lines.count)' "$report" >/dev/null
       - name: Build the app and its end-to-end tests
+        if: steps.changed.outputs.app == 'true'
         working-directory: apps/macos
         run: >
           ../../scripts/ci-timed.sh "Build" xcodebuild build-for-testing -quiet
           -project Om.xcodeproj -scheme Om -destination "platform=macOS,arch=arm64"
           -derivedDataPath "$DERIVED_DATA"
       - name: End-to-end tests
+        if: steps.changed.outputs.app == 'true'
         working-directory: apps/macos
         run: >
           ../../scripts/ci-timed.sh "End-to-end tests" xcodebuild test-without-building -quiet
@@ -66,13 +89,13 @@ jobs:
       # "End-to-end video" job below turns them into one video on Linux, where
       # minutes are not scarce.
       - name: Export recordings and results
-        if: always()
+        if: always() && steps.changed.outputs.app == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/recordings"
           xcrun xcresulttool export attachments --path "$RESULT_BUNDLE" --output-path "$RUNNER_TEMP/recordings"
           xcrun xcresulttool get test-results tests --path "$RESULT_BUNDLE" >"$RUNNER_TEMP/recordings/tests.json"
       - name: Hand the recordings to the video job
-        if: always()
+        if: always() && steps.changed.outputs.app == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: end-to-end-recordings
@@ -96,7 +119,7 @@ jobs:
   report:
     name: End-to-end video
     needs: test
-    if: always() && needs.test.result != 'skipped' && needs.test.result != 'cancelled'
+    if: always() && needs.test.result != 'skipped' && needs.test.result != 'cancelled' && needs.test.outputs.app != 'false'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:

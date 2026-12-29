@@ -3,14 +3,33 @@ name: Android app
 # Runs when the Android app changes, or the shared core it is built on. A
 # change to the server alone is checked against the core by the Core
 # workflow; running an emulator for it too would spend minutes for little.
-# One job, so that the core is compiled once (ADR 0015).
+# The core's own tests are not part of the app, so a change to them alone
+# does not run this. One job, so that the core is compiled once (ADR 0015).
 # Linux runners: nothing here spends macOS minutes.
 on:
   pull_request:
-    paths: ["apps/android/**", "core/**", ".github/workflows/android-app.yml"]
+    paths:
+      - "apps/android/**"
+      - "core/src/**"
+      - "core/examples/**"
+      - "core/bindgen/**"
+      - "core/Cargo.toml"
+      - "core/Cargo.lock"
+      - "core/uniffi.toml"
+      - "core/rust-toolchain.toml"
+      - ".github/workflows/android-app.yml"
   push:
     branches: [main]
-    paths: ["apps/android/**", "core/**", ".github/workflows/android-app.yml"]
+    paths:
+      - "apps/android/**"
+      - "core/src/**"
+      - "core/examples/**"
+      - "core/bindgen/**"
+      - "core/Cargo.toml"
+      - "core/Cargo.lock"
+      - "core/uniffi.toml"
+      - "core/rust-toolchain.toml"
+      - ".github/workflows/android-app.yml"
 
 permissions:
   contents: read
