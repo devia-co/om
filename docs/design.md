@@ -131,7 +131,7 @@ Start with `whisper-rs` (Rust bindings to whisper.cpp, an open speech-recognitio
 
 ## Search
 
-First version, built right after the first version of the app: Postgres full-text search over typed text and the latest transcript, with a language-neutral, accent-insensitive configuration so both languages work in one index.
+First version, built right after the first version of the app: Postgres full-text search over typed text and the latest transcript, with a language-neutral, accent-insensitive configuration so both languages work together. Built as `GET /entries?q=` and a search field in the app (ADR 0030).
 
 Later, when needed:
 

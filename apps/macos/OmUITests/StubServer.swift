@@ -222,9 +222,17 @@ final class StubServer: Sendable {
             return ("204 No Content", "")
         }
         if method == "GET", path == "/entries" {
-            // The cursor is simply the number of the page that comes next.
-            let index = query.hasPrefix("before=") ? Int(query.dropFirst("before=".count)) ?? 0 : 0
+            let items = URLComponents(string: "?\(query)")?.queryItems ?? []
             let all = pages.withLock { $0 }
+            if let words = items.first(where: { $0.name == "q" })?.value {
+                // A search: everything that mentions the words, on one page.
+                // The real server's matching is tested with the backend.
+                let found = (uploads.withLock { $0.entries.map(Self.entry) } + all.joined())
+                    .filter { $0.localizedCaseInsensitiveContains(words) }
+                return ("200 OK", #"{"entries":[\#(found.joined(separator: ","))],"next":null}"#)
+            }
+            // The cursor is simply the number of the page that comes next.
+            let index = items.first { $0.name == "before" }.flatMap { Int($0.value ?? "") } ?? 0
             // What the app recorded is newer than anything prepared.
             let recorded = index == 0 ? uploads.withLock { $0.entries.map(Self.entry) } : []
             let entries = recorded + (index < all.count ? all[index] : [])
