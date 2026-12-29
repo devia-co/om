@@ -5,19 +5,17 @@
 //! The recordings are a synthetic voice reading two sentences. The smallest
 //! model mishears some words, so the tests look for the ones it gets right.
 
+mod common;
+
 use bytes::Bytes;
 use om_backend::{transcription::Transcriber, whisper::Whisper};
-
-const MODEL: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/target/test-models/ggml-tiny-q5_1.bin"
-);
 
 const ENGLISH: &[u8] = include_bytes!("fixtures/english-44k-mono.flac");
 const PORTUGUESE: &[u8] = include_bytes!("fixtures/portuguese-16k-stereo.flac");
 
 fn whisper() -> Whisper {
-    Whisper::load(MODEL, 2).expect("the test model is missing: run scripts/fetch-test-model.sh")
+    Whisper::load(&common::test_model(), 2)
+        .expect("the test model is missing: run scripts/fetch-test-model.sh")
 }
 
 #[tokio::test]

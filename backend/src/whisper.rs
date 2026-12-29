@@ -41,6 +41,12 @@ impl Whisper {
     }
 }
 
+/// Whisper counts time in hundredths of a second; transcripts keep
+/// thousandths.
+fn milliseconds(hundredths: i64) -> i64 {
+    hundredths * 10
+}
+
 /// Transcribes one recording. Takes as long as it takes: minutes for a
 /// recording of a minute on a small machine.
 fn hear(context: &WhisperContext, threads: i32, recording: &[u8]) -> Result<Transcript, Failure> {
@@ -66,9 +72,8 @@ fn hear(context: &WhisperContext, threads: i32, recording: &[u8]) -> Result<Tran
     let mut segments = Vec::new();
     for segment in state.as_iter() {
         segments.push(Segment {
-            // Whisper counts time in hundredths of a second.
-            start_ms: segment.start_timestamp() * 10,
-            end_ms: segment.end_timestamp() * 10,
+            start_ms: milliseconds(segment.start_timestamp()),
+            end_ms: milliseconds(segment.end_timestamp()),
             text: segment.to_str_lossy()?.trim().to_string(),
         });
     }
@@ -103,5 +108,18 @@ impl Transcriber for Whisper {
             Ok(transcript) => Ok(transcript),
             Err(failure) => Err(TranscribeError(failure.to_string())),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn whispers_hundredths_of_a_second_become_thousandths() {
+        assert_eq!(milliseconds(0), 0);
+        assert_eq!(milliseconds(1), 10);
+        // A piece that starts a second and a half in.
+        assert_eq!(milliseconds(150), 1500);
     }
 }

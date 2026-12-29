@@ -103,6 +103,33 @@ mod tests {
     }
 
     #[test]
+    fn each_moment_is_the_average_of_its_channels_scaled_to_between_minus_one_and_one() {
+        // The file's own numbers, read without this module: 16-bit, two
+        // channels, already at the speech rate, so nothing is resampled.
+        let mut reader = claxon::FlacReader::new(PORTUGUESE_16K_STEREO).unwrap();
+        assert_eq!(reader.streaminfo().bits_per_sample, 16);
+        assert_eq!(reader.streaminfo().channels, 2);
+        let raw: Vec<i32> = reader.samples().map(Result::unwrap).collect();
+        assert!(
+            raw.iter().any(|sample| sample.abs() > 1000),
+            "a silent fixture proves nothing"
+        );
+
+        let samples = speech_samples(PORTUGUESE_16K_STEREO).unwrap();
+
+        assert_eq!(samples.len(), raw.len() / 2);
+        for (moment, pair) in raw.chunks(2).enumerate() {
+            // 32768 is the largest 16-bit sample.
+            let expected = (pair[0] as f32 + pair[1] as f32) / 2.0 / 32768.0;
+            assert!(
+                (samples[moment] - expected).abs() < 1e-6,
+                "moment {moment}: {} instead of {expected}",
+                samples[moment]
+            );
+        }
+    }
+
+    #[test]
     fn something_that_is_not_flac_is_refused() {
         assert!(speech_samples(b"not a recording").is_err());
     }
