@@ -40,6 +40,16 @@ struct TimelineView: View {
                 .accessibilityIdentifier("toolbar.signout")
             }
         }
+        .searchable(text: $model.searchText, prompt: "Search")
+        // Searches a moment after the typing stops, not at every letter.
+        .task(id: model.searchText) {
+            do {
+                try await Task.sleep(for: .milliseconds(300))
+            } catch {
+                return
+            }
+            await model.applySearch()
+        }
         // What is playing belongs to the entry that was on screen.
         .onChange(of: model.selection) { model.stopPlaying() }
         // While a transcript is on its way, look again every few seconds.
@@ -75,7 +85,10 @@ struct TimelineView: View {
             ForEach(model.unsent) { recording in
                 UnsentRow(model: model, recording: recording)
             }
-            if model.entries.isEmpty {
+            if model.entries.isEmpty, model.isSearching {
+                ContentUnavailableView.search
+                    .accessibilityIdentifier("timeline.noresults")
+            } else if model.entries.isEmpty {
                 ContentUnavailableView(
                     "No entries yet",
                     systemImage: "waveform",

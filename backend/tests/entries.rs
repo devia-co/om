@@ -613,3 +613,152 @@ async fn an_entry_without_a_file_shows_in_the_timeline_with_nothing_to_play_or_t
     assert_eq!(entry["transcript"], Value::Null);
     assert_eq!(entry["transcription"], Value::Null);
 }
+
+/// Gives an entry a transcript, as the background job would.
+async fn transcribe(client: &Client, id: &str, text: &str, seconds_ago: i32) {
+    sqlx::query(
+        "INSERT INTO derivations (entry_id, kind, model, content, created_at)
+         VALUES ($1::uuid, 'transcript', 'test', $2, now() - make_interval(secs => $3))",
+    )
+    .bind(id)
+    .bind(text)
+    .bind(seconds_ago)
+    .execute(&client.database.app)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn search_finds_words_whatever_their_accents_capitals_or_endings() {
+    let client = Client::signed_in().await;
+    let server = client.record(1, "2026-12-27T10:00:00Z").await;
+    let coffee = client.record(2, "2026-12-27T11:00:00Z").await;
+    let silent = client.record(3, "2026-12-27T12:00:00Z").await;
+    transcribe(
+        &client,
+        &server,
+        "A gravação fica no servidor, na Alemanha.",
+        0,
+    )
+    .await;
+    transcribe(
+        &client,
+        &coffee,
+        "Remember to buy coffee for the server room.",
+        0,
+    )
+    .await;
+    let _ = silent;
+
+    let found = |query: &'static str| {
+        let client = &client;
+        async move { client.page(&format!("?q={query}")).await.0 }
+    };
+
+    // One word, in either language. Newest first.
+    assert_eq!(found("coffee").await, [coffee.as_str()]);
+    assert_eq!(found("alemanha").await, [server.as_str()]);
+    // Without the accent, with it (gravação), and in capitals.
+    assert_eq!(found("gravacao").await, [server.as_str()]);
+    assert_eq!(found("grava%C3%A7%C3%A3o").await, [server.as_str()]);
+    assert_eq!(found("GRAVACAO").await, [server.as_str()]);
+    // The beginning of a word is enough: "serv" finds "servidor" and "server".
+    assert_eq!(found("serv").await, [coffee.as_str(), server.as_str()]);
+    // Every word must be there, in any order, whatever separates them.
+    assert_eq!(found("room%20coffee").await, [coffee.as_str()]);
+    assert_eq!(found("coffee,+server").await, [coffee.as_str()]);
+    assert_eq!(found("coffee%20alemanha").await, [] as [String; 0]);
+    // Nothing matches.
+    assert_eq!(found("tea").await, [] as [String; 0]);
+    // Punctuation that would mean something to the database is just text.
+    assert_eq!(
+        found("coffee%20%26%20!server%20%7C%20('").await,
+        [coffee.as_str()]
+    );
+    assert_eq!(
+        found("%3A*").await,
+        [silent.clone(), coffee.clone(), server.clone()]
+    );
+    // Nothing to look for: the whole timeline.
+    assert_eq!(
+        found("").await,
+        [silent.clone(), coffee.clone(), server.clone()]
+    );
+    assert_eq!(found("%20%20").await, [silent, coffee, server]);
+    assert_documented("get", "/entries", 200);
+}
+
+#[tokio::test]
+async fn search_looks_only_at_the_newest_transcript_and_at_typed_text() {
+    let client = Client::signed_in().await;
+    let id = client.record(1, "2026-12-27T10:00:00Z").await;
+    // A better model corrected "whether" to "weather".
+    transcribe(&client, &id, "The whether is nice.", 60).await;
+    transcribe(&client, &id, "The weather is nice.", 0).await;
+    // Another kind of derivation is not searched.
+    sqlx::query("INSERT INTO derivations (entry_id, kind, model, content) VALUES ($1::uuid, 'summary', 'm', 'sunshine')")
+        .bind(&id)
+        .execute(&client.database.app)
+        .await
+        .unwrap();
+    // A typed note, which the API does not create yet.
+    let note: String = sqlx::query(
+        "INSERT INTO entries (id, owner_id, occurred_at, kind, body)
+         SELECT uuidv7(), id, '2026-12-27T09:00:00Z', 'text', 'Ligar ao João amanhã' FROM owners
+         RETURNING id::text",
+    )
+    .fetch_one(&client.database.app)
+    .await
+    .unwrap()
+    .get(0);
+
+    assert_eq!(client.page("?q=weather").await.0, [id.as_str()]);
+    assert_eq!(client.page("?q=whether").await.0, [] as [String; 0]);
+    assert_eq!(client.page("?q=sunshine").await.0, [] as [String; 0]);
+    assert_eq!(client.page("?q=joao").await.0, [note]);
+}
+
+#[tokio::test]
+async fn search_results_come_in_pages_too() {
+    let client = Client::signed_in().await;
+    let mut matching = Vec::new();
+    for number in 1..=5 {
+        let id = client
+            .record(number, &format!("2026-12-27T10:0{number}:00Z"))
+            .await;
+        // The even ones mention something else.
+        let text = if number % 2 == 1 {
+            "about the project"
+        } else {
+            "about lunch"
+        };
+        transcribe(&client, &id, text, 0).await;
+        if number % 2 == 1 {
+            matching.insert(0, id);
+        }
+    }
+
+    let (first, next) = client.page("?q=project&limit=2").await;
+    let (second, end) = client
+        .page(&format!("?q=project&limit=2&before={}", next.unwrap()))
+        .await;
+
+    assert_eq!([first, second].concat(), matching);
+    assert_eq!(end, None);
+}
+
+#[tokio::test]
+async fn search_stays_within_the_owners_own_entries() {
+    let client = Client::signed_in().await;
+    let mine = client.record(1, "2026-12-27T10:00:00Z").await;
+    transcribe(&client, &mine, "my secret plan", 0).await;
+    let other = client.database.add_owner().await;
+    let theirs = client
+        .database
+        .add_entry(&other, "voice", None, None)
+        .await
+        .unwrap();
+    transcribe(&client, &theirs, "their secret plan", 0).await;
+
+    assert_eq!(client.page("?q=secret").await.0, [mine]);
+}

@@ -135,16 +135,37 @@ impl Cursor {
     }
 }
 
+/// The most words of a search that are looked for; the rest are ignored.
+const MOST_SEARCH_WORDS: usize = 16;
+
+/// Turns what a person typed into a Postgres text-search query: every word
+/// must be there, and each may be the beginning of a longer word, so that
+/// "transcri" finds "transcription" and "transcrição".
+///
+/// `None` when nothing in it is a word; the search then filters nothing.
+pub fn search_query(typed: &str) -> Option<String> {
+    let words: Vec<String> = typed
+        .split(|character: char| !character.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .take(MOST_SEARCH_WORDS)
+        // Only letters and digits are left, so quoting them is safe.
+        .map(|word| format!("'{word}':*"))
+        .collect();
+    (!words.is_empty()).then(|| words.join(" & "))
+}
+
 /// Entries of `owner_id`, newest first, with their file, newest transcript
 /// and transcription state.
 ///
 /// With `only`, just that entry. With `before`, only entries older than the
-/// cursor. At most `limit` of them.
+/// cursor. With `search` (made by `search_query`), only entries whose typed
+/// text or newest transcript matches. At most `limit` of them.
 async fn fetch(
     db: &PgPool,
     owner_id: Uuid,
     only: Option<Uuid>,
     before: Option<Cursor>,
+    search: Option<&str>,
     limit: i64,
 ) -> Result<Vec<Entry>, sqlx::Error> {
     let before_time = before.map(|cursor| cursor.occurred_at);
@@ -171,13 +192,17 @@ async fn fetch(
            WHERE e.owner_id = $1
              AND ($2::uuid IS NULL OR e.id = $2)
              AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))
+             AND ($6::text IS NULL
+                  OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, ''))
+                     @@ to_tsquery('om_search', $6))
            ORDER BY e.occurred_at DESC, e.id DESC
            LIMIT $5"#,
         owner_id,
         only,
         before_time,
         before_id,
-        limit
+        limit,
+        search
     )
     .fetch_all(db)
     .await?;
@@ -224,14 +249,16 @@ pub struct Page {
 }
 
 /// The timeline of `owner_id`, newest first, `limit` entries at a time.
+/// With `search` (made by `search_query`), only the entries that match.
 pub async fn timeline(
     db: &PgPool,
     owner_id: Uuid,
     before: Option<Cursor>,
+    search: Option<&str>,
     limit: i64,
 ) -> Result<Page, sqlx::Error> {
     // One more than asked for, to learn whether there is a next page.
-    let mut entries = fetch(db, owner_id, None, before, limit + 1).await?;
+    let mut entries = fetch(db, owner_id, None, before, search, limit + 1).await?;
     let next = if entries.len() as i64 > limit {
         entries.truncate(limit as usize);
         entries.last().map(|last| {
@@ -314,7 +341,9 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
     if !same {
         return Ok(Created::IdTaken);
     }
-    let entry = fetch(db, owner_id, Some(new.id), None, 1).await?.remove(0);
+    let entry = fetch(db, owner_id, Some(new.id), None, None, 1)
+        .await?
+        .remove(0);
     Ok(if inserted {
         Created::New(entry)
     } else {
@@ -339,6 +368,42 @@ mod tests {
             "1800000000123456000.019b0000-0000-7000-8000-000000000001"
         );
         assert_eq!(Cursor::from_text(&cursor.to_text()), Some(cursor));
+    }
+
+    #[test]
+    fn a_search_asks_for_every_word_and_lets_each_be_a_beginning() {
+        assert_eq!(search_query("coffee"), Some("'coffee':*".to_string()));
+        assert_eq!(
+            search_query("  Olá,  mundo! "),
+            Some("'Olá':* & 'mundo':*".to_string())
+        );
+        // What would be an operator or a quote to the database is dropped.
+        assert_eq!(
+            search_query("a & !b | (c) 'd' e:* <-> f\\"),
+            Some("'a':* & 'b':* & 'c':* & 'd':* & 'e':* & 'f':*".to_string())
+        );
+        assert_eq!(search_query("2026"), Some("'2026':*".to_string()));
+    }
+
+    #[test]
+    fn a_search_with_no_words_in_it_is_no_search() {
+        for typed in ["", "   ", "&|!", ":*", "'"] {
+            assert_eq!(search_query(typed), None, "{typed:?}");
+        }
+    }
+
+    #[test]
+    fn a_very_long_search_looks_for_its_first_words_only() {
+        let typed = (1..=40)
+            .map(|n| format!("w{n}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        let query = search_query(&typed).unwrap();
+
+        assert_eq!(query.matches(":*").count(), 16);
+        assert!(query.starts_with("'w1':* & 'w2':*"));
+        assert!(query.ends_with("'w16':*"));
     }
 
     #[test]

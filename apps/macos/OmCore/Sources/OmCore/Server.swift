@@ -63,11 +63,16 @@ public struct Server: Sendable {
     }
 
     /// One page of the timeline, newest first.
-    /// - Parameter before: `next` from the previous page, for older entries.
-    public func entries(token: String, before: String? = nil) async throws(ServerError) -> Page {
+    /// - Parameters:
+    ///   - before: `next` from the previous page, for older entries.
+    ///   - search: words to look for; empty for the whole timeline.
+    public func entries(token: String, before: String? = nil, search: String = "") async throws(ServerError) -> Page {
         var url = baseURL.appending(path: "entries")
         if let before {
             url.append(queryItems: [URLQueryItem(name: "before", value: before)])
+        }
+        if !search.isEmpty {
+            url.append(queryItems: [URLQueryItem(name: "q", value: search)])
         }
         let (body, status) = try await send(URLRequest(url: url), token: token)
         guard status == 200 else { throw Self.refusal(status) }

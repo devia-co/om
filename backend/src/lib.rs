@@ -467,12 +467,17 @@ struct TimelineQuery {
     before: Option<String>,
     /// How many entries to return: 50 if absent, at most 200.
     limit: Option<i64>,
+    /// Words to search for. Only entries whose newest transcript (or typed
+    /// text) has every one of them come back. Accents and capitals do not
+    /// matter, and a word also finds longer words that begin with it.
+    q: Option<String>,
 }
 
-/// The timeline
+/// The timeline, or a search of it
 ///
 /// Entries, newest first by when they happened, in pages. Each comes with
 /// its file, its newest transcript and the state of its transcription.
+/// With `q`, only the entries that match.
 #[utoipa::path(
     get,
     path = "/entries",
@@ -499,7 +504,9 @@ async fn list_entries(
         },
     };
     let limit = query.limit.unwrap_or(DEFAULT_PAGE).clamp(1, LARGEST_PAGE);
-    let page = entries::timeline(&app.db, session.owner_id, before, limit).await?;
+    let search = query.q.as_deref().and_then(entries::search_query);
+    let page =
+        entries::timeline(&app.db, session.owner_id, before, search.as_deref(), limit).await?;
     Ok(Json(page).into_response())
 }
 

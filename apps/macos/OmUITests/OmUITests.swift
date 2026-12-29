@@ -131,6 +131,50 @@ final class OmUITests: XCTestCase {
         XCTAssertFalse(element("signin.code", in: app).exists)
     }
 
+    // MARK: Searching
+
+    @MainActor
+    func testSearchesTheTimeline() {
+        server.show(pages: [
+            [
+                StubServer.entry(
+                    3, at: "2026-12-28T18:30:00Z", seconds: 62, transcription: "done",
+                    text: "The server is in Germany."),
+                StubServer.entry(
+                    2, at: "2026-12-28T09:15:00Z", seconds: 41, transcription: "done",
+                    text: "This morning I was thinking about the project."),
+            ],
+            [
+                StubServer.entry(
+                    1, at: "2026-12-27T21:05:00Z", seconds: 12, transcription: "done",
+                    text: "Remember to buy coffee.")
+            ],
+        ])
+        let app = launch()
+        signIn(to: app)
+        let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
+        XCTAssertTrue(rows.element(boundBy: 1).waitForExistence(timeout: 5))
+        XCTAssertEqual(rows.count, 2)
+
+        // Typing finds an entry, here one that was not even loaded yet.
+        let field = app.searchFields.firstMatch
+        field.click()
+        field.typeText("coffee")
+        XCTAssertTrue(eventually { rows.count == 1 })
+        XCTAssertTrue(text(of: rows.element(boundBy: 0)).contains("buy coffee"))
+
+        // Words found nowhere say so.
+        field.typeText(" unicorn")
+        XCTAssertTrue(element("timeline.noresults", in: app).waitForExistence(timeout: 5))
+        XCTAssertEqual(rows.count, 0)
+
+        // Emptying the field brings the timeline back.
+        field.typeKey("a", modifierFlags: .command)
+        field.typeKey(.delete, modifierFlags: [])
+        XCTAssertTrue(eventually { rows.count == 2 })
+        XCTAssertFalse(element("timeline.noresults", in: app).exists)
+    }
+
     // MARK: Recording
 
     @MainActor
@@ -277,6 +321,17 @@ final class OmUITests: XCTestCase {
         let field = element("signin.code", in: app)
         field.click()
         field.typeText(code + "\n")
+    }
+
+    /// Waits up to five seconds for something to become true.
+    @MainActor
+    private func eventually(_ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline {
+            if condition() { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return condition()
     }
 
     /// The words an element shows. Depending on its kind they are exposed as

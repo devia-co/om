@@ -313,6 +313,16 @@
           }
         }
       }
+    },
+    "Search": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pesquisar"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
