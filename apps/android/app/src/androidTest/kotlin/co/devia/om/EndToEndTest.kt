@@ -1,5 +1,6 @@
 package co.devia.om
 
+import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,6 +25,8 @@ import java.nio.ByteBuffer
 import java.util.Locale
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import kotlin.concurrent.thread
+import kotlin.math.sin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -52,7 +56,7 @@ class EndToEndTest {
     private val sessions = KeystoreSessions(instrumentation.targetContext)
 
     @Test
-    fun aPersonSignsInReadsSearchesAddsANoteAndAPictureAndSignsOut() {
+    fun aPersonSignsInReadsSearchesAddsANoteAPictureAndAVoiceNoteAndSignsOut() {
         // Signing in: nothing to send until there are six digits.
         waitFor("signin.code")
         screen.onNodeWithTag("signin.submit").assertIsNotEnabled()
@@ -131,7 +135,8 @@ class EndToEndTest {
             drawn.compress(Bitmap.CompressFormat.PNG, 100, file)
         }
         (instrumentation.targetContext.applicationContext as OmApplication).om.addPictures(listOf(Uri.fromFile(picture)))
-        waitForEntries(5)
+        // Not by counting rows: the list only has the rows that fit on the
+        // screen, and the picture takes the room of several.
         waitFor("timeline.picture")
         look()
 
@@ -141,6 +146,32 @@ class EndToEndTest {
         waitFor("timeline.problem")
         screen.onNodeWithText("That is not a picture om can take: JPEG, PNG, WebP or HEIC.").assertIsDisplayed()
         screen.onAllNodesWithTag("timeline.unsent").assertCountEquals(0)
+        look()
+
+        // A voice note. The sound comes from the test, not from a microphone:
+        // the screen says how long it has been, and stopping adds it.
+        instrumentation.uiAutomation.grantRuntimePermission(
+            instrumentation.targetContext.packageName,
+            Manifest.permission.RECORD_AUDIO,
+        )
+        (instrumentation.targetContext.applicationContext as OmApplication).om.microphone = Tone()
+        screen.onNodeWithTag("add.record").performClick()
+        waitFor("record.stop")
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("0:02").fetchSemanticsNodes().isNotEmpty() }
+        look()
+        screen.onNodeWithTag("record.stop").performClick()
+        waitFor("add.record")
+        // Sent, and at the head of the timeline, its text still to come.
+        screen.waitUntil(LONGEST_WAIT) { unsent() == 0 && voiceNotes() == 1 }
+        look()
+
+        // One that is cancelled leaves nothing.
+        screen.onNodeWithTag("add.record").performClick()
+        waitFor("record.cancel")
+        screen.onNodeWithTag("record.cancel").performClick()
+        waitFor("add.record")
+        screen.waitForIdle()
+        assertEquals(0 to 1, unsent() to voiceNotes())
         look()
 
         // Signing out forgets the session, here and on the server.
@@ -155,6 +186,12 @@ class EndToEndTest {
     private fun waitFor(tag: String) {
         screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
     }
+
+    private fun unsent(): Int = screen.onAllNodesWithTag("timeline.unsent").fetchSemanticsNodes().size
+
+    /** Recordings on screen whose text has not come: the server in the test produces none. */
+    private fun voiceNotes(): Int =
+        listOf("Transcribing…", "Voice note").sumOf { screen.onAllNodesWithText(it).fetchSemanticsNodes().size }
 
     private fun waitForEntries(count: Int) {
         screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithTag("timeline.entry").fetchSemanticsNodes().size == count }
@@ -194,5 +231,31 @@ class EndToEndTest {
 
     private companion object {
         const val LONGEST_WAIT = 30_000L
+    }
+}
+
+/** A microphone that hears a steady tone, as fast as a real one would. */
+private class Tone : Microphone {
+    override val sampleRate = 16_000
+
+    @Volatile private var listening = false
+    private var listener: Thread? = null
+
+    override fun listen(heard: (ShortArray) -> Unit): Boolean {
+        listening = true
+        listener =
+            thread {
+                while (listening) {
+                    heard(ShortArray(sampleRate / 5) { (sin(it * 0.17) * 9_000).toInt().toShort() })
+                    Thread.sleep(200)
+                }
+            }
+        return true
+    }
+
+    override fun stop() {
+        listening = false
+        listener?.join()
+        listener = null
     }
 }
