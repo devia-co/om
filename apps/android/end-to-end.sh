@@ -29,4 +29,10 @@ wait "$recorder"
 sleep 2
 adb pull /sdcard/end-to-end.mp4 "$video/end-to-end-android.mp4"
 
+# Why, when the tests fail: what they said, and what the phone logged.
+if [ "$result" -ne 0 ]; then
+    cat app/build/outputs/androidTest-results/connected/debug/*.xml 2>/dev/null
+    adb logcat -d -t 3000 | grep -E "co\.devia\.om|AndroidRuntime|TestRunner|DEBUG|libc|om_core|jna" | tail -n 200
+fi
+
 exit "$result"

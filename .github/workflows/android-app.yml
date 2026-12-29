@@ -104,16 +104,17 @@ jobs:
           disable-animations: true
           disk-size: 3072M
           # The emulator reaches the machine it runs on as 10.0.2.2.
-          script: apps/android/end-to-end.sh http://10.0.2.2:8787 "$OM_TEST_SECRET" "$RUNNER_TEMP/video"
+          script: apps/android/end-to-end.sh http://10.0.2.2:8787 "$OM_TEST_SECRET" "$GITHUB_WORKSPACE/apps/android/build/video"
       - name: What the server said, if the tests failed
         if: failure()
         run: cat "$RUNNER_TEMP/server.log"
       - name: Publish the video
         id: video
-        if: always() && hashFiles(format('{0}/video/end-to-end-android.mp4', runner.temp)) != ''
+        # In the workspace, because hashFiles looks nowhere else.
+        if: always() && hashFiles('apps/android/build/video/end-to-end-android.mp4') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ runner.temp }}/video/end-to-end-android.mp4
+          path: apps/android/build/video/end-to-end-android.mp4
           archive: false
           retention-days: 14
       - name: Keep the tests' report, if they failed
