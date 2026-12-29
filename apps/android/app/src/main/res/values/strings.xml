@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">om</string>
+    <color name="launcher_background">#1F2A44</color>
+    <string name="sign_in_prompt">Enter the six-digit code from your authenticator app.</string>
+    <string name="sign_in_code">Code</string>
+    <string name="sign_in">Sign In</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="refresh">Refresh</string>
+    <string name="search">Search</string>
+    <string name="load_older">Show Older Entries</string>
+    <string name="nothing_yet">Nothing here yet.</string>
+    <string name="nothing_found">No entry mentions that.</string>
+    <string name="transcribing">Transcribing…</string>
+    <string name="voice_note">Voice note</string>
+    <string name="picture">Picture</string>
+    <string name="about_another">About another entry</string>
+    <string name="problem_wrong_code">That code is not right. Wait for the next one and try again.</string>
+    <plurals name="problem_locked">
+        <item quantity="one">Too many wrong codes. Sign-in is closed for about %d minute.</item>
+        <item quantity="other">Too many wrong codes. Sign-in is closed for about %d minutes.</item>
+    </plurals>
+    <string name="problem_unreachable">The server cannot be reached. Check the connection and try again.</string>
+    <string name="problem_unexpected">Something unexpected happened. Try again in a while.</string>
+</resources>

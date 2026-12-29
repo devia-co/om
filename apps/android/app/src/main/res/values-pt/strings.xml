@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_in_prompt">Escreva o código de seis dígitos da sua app de autenticação.</string>
+    <string name="sign_in_code">Código</string>
+    <string name="sign_in">Iniciar sessão</string>
+    <string name="sign_out">Terminar sessão</string>
+    <string name="refresh">Atualizar</string>
+    <string name="search">Pesquisar</string>
+    <string name="load_older">Mostrar entradas mais antigas</string>
+    <string name="nothing_yet">Ainda não há nada aqui.</string>
+    <string name="nothing_found">Nenhuma entrada menciona isso.</string>
+    <string name="transcribing">A transcrever…</string>
+    <string name="voice_note">Nota de voz</string>
+    <string name="picture">Imagem</string>
+    <string name="about_another">Sobre outra entrada</string>
+    <string name="problem_wrong_code">Esse código não está certo. Espere pelo seguinte e tente de novo.</string>
+    <plurals name="problem_locked">
+        <item quantity="one">Demasiados códigos errados. O início de sessão está fechado durante cerca de %d minuto.</item>
+        <item quantity="many">Demasiados códigos errados. O início de sessão está fechado durante cerca de %d minutos.</item>
+        <item quantity="other">Demasiados códigos errados. O início de sessão está fechado durante cerca de %d minutos.</item>
+    </plurals>
+    <string name="problem_unreachable">Não foi possível contactar o servidor. Verifique a ligação e tente de novo.</string>
+    <string name="problem_unexpected">Aconteceu algo inesperado. Tente de novo daqui a pouco.</string>
+</resources>

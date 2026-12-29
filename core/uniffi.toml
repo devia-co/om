@@ -1,0 +1,6 @@
+# How the code that calls the core is written for each language.
+[crates.om_core.bindings.kotlin]
+package_name = "co.devia.om.core"
+cdylib_name = "om_core"
+# Use what Android offers for freeing objects, on every version of it.
+android = true

@@ -8,6 +8,7 @@ A personal, chronological, append-only log of facts (voice notes, annotated imag
 - `backend/`: Rust service.
 - `core/`: Rust library shared by every client (ADR 0039): the client of the server's API, and the state behind the sign-in screen and the timeline. Its tests run it against the real server program, with the same rules as the backend (`cd core`, then the same commands, adding `--ignore-filename-regex 'src/foreign\.rs$'` to the coverage one: that file only declares what the apps provide). `core/bindgen` writes the Swift and Kotlin code that calls it.
 - `apps/macos/`: Swift app.
+- `apps/android/`: Kotlin app (ADR 0040). Screens and the phone itself; its rules are the core's.
 - `infra/`: Terraform.
 - `tools/`: small Rust programs used by CI, held to the same test rules as the backend.
 
@@ -19,14 +20,14 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
+- [x] **The Android app: sign in and the timeline** (ADR 0040). Built on the core, which now also holds the state behind those two screens. Installed from a file CI builds.
 - [x] **The shared core: the server's client** (ADR 0039). A Rust library that signs in, reads the timeline and sends files and entries, tested against the real server program.
 - [x] **Notes and annotations in the Mac app** (PR 29). Write or record a note about any entry, and write a note of its own (ADR 0038).
 - [x] **Pictures in the Mac app** (PR 27). Add them from files, from Photos or by dragging them in; they are sent like recordings and shown in the timeline (ADR 0036).
-- [x] **Images: the server** (PR 25). Pictures, typed text and annotations are accepted as facts, next to voice notes (ADR 0035).
 
 **Next, in order (the next six):**
 
-- [ ] **The Android app: sign in and the timeline** (ADR 0040). Built on the core, installed from a file CI builds, with end-to-end tests on an emulator.
+- [ ] **Android: end-to-end tests on an emulator, with video**, against the real server program, and a signing key so that a new build installs over the old one.
 - [ ] **Android: photographs from the gallery, and taken in om.** One taken in om is saved to the phone's gallery first, so camera uploads keep working.
 - [ ] **The Mac app moves onto the shared core**, in steps, each keeping its end-to-end tests green.
 - [ ] **Paste a picture, and type its text as it is added** (Mac). Screenshots usually sit on the clipboard.
@@ -96,6 +97,15 @@ Mac app end to end. The app talks to a stand-in server started by the tests, nev
 cd apps/macos
 xcodebuild test -project Om.xcodeproj -scheme Om -destination "platform=macOS,arch=arm64"
 ```
+
+Android app (ADR 0040). Needs a Java development kit (21), the Android SDK with its NDK, and Rust's two Android targets (`rustup target add aarch64-linux-android x86_64-linux-android`, run inside `core/`). The build compiles the shared core for Android first, with `apps/android/build-core.sh`, then the app. It opens nothing on screen:
+
+```sh
+cd apps/android
+./gradlew lintDebug assembleDebug
+```
+
+The result is `apps/android/app/build/outputs/apk/debug/app-debug.apk`. CI builds the same file on every pull request that touches the app or the core, and keeps it as the artifact `om-android` of the run "Android app": download it on the phone and open it to install. Until the app is signed with a key of its own, each build is signed differently, so a new one installs only after the old one is removed.
 
 ## Infrastructure
 

@@ -52,7 +52,7 @@ jobs:
         run: |
           cargo build --locked
           cargo run --locked --manifest-path bindgen/Cargo.toml -- generate \
-            --library target/debug/libom_core.so --no-format \
+            target/debug/libom_core.so --config uniffi.toml --no-format \
             --language kotlin --language swift --out-dir "$RUNNER_TEMP/bindings"
-          test -s "$RUNNER_TEMP/bindings/uniffi/om_core/om_core.kt"
+          test -s "$RUNNER_TEMP/bindings/co/devia/om/core/om_core.kt"
           test -s "$RUNNER_TEMP/bindings/om_core.swift"
