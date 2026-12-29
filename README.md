@@ -25,7 +25,7 @@ Last updated: 2026-12-29.
 
 **Next, in order (the next six):**
 
-- [ ] **Loose ends of the first version.** Done: a test that the stand-in server the app is tested against answers as the API description says (ADR 0032); an unsent recording says why the server refused it and can be discarded (ADR 0033). Still to do: show the detected language and the time of arrival in the detail; cache the Whisper build so a deploy takes about 5 minutes instead of 15.
+- [ ] **Loose ends of the first version.** Done: a test that the stand-in server the app is tested against answers as the API description says (ADR 0032); an unsent recording says why the server refused it and can be discarded (ADR 0033); a deploy builds the image beside the tests and keeps the compiled libraries (ADR 0034). Still to do: show the detected language and the time of arrival in the detail.
 - [ ] **Install the app with one command.** Today it is built by hand into a temporary folder. A command that builds it and puts it in Applications.
 - [ ] **Mutation testing in CI, on the lines a pull request changes.** Today it is run by hand (ADR 0031).
 - [ ] **Image with annotation** (second use case in `docs/design.md`). Upload a screenshot or photo and annotate it by text or voice.

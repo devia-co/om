@@ -53,9 +53,52 @@ jobs:
   # image to GitHub's registry and the server fetches it within a minute
   # (ADR 0022). CI never connects to the server and stores no secret for this:
   # the token used to publish is the one GitHub gives every run.
+  #
+  # Two jobs, so that the image is built while the tests run (ADR 0034). This
+  # one builds it and publishes it under the commit's name, which the server
+  # does not look at.
+  image:
+    name: Build the image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/devia-co/om-backend
+      # Where Docker keeps the steps it has already built, between runs.
+      KEPT: /tmp/image-steps
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The compiled libraries are kept from one run to the next, for as long
+      # as the files that decide them stay the same.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.KEPT }}
+          key: image-steps-${{ hashFiles('backend/Dockerfile', 'backend/Cargo.toml', 'backend/Cargo.lock', 'backend/rust-toolchain.toml') }}
+      - name: Build the image and publish it under the commit's name
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # The builder that can keep its steps in a folder.
+          docker buildx create --use
+          # The first time there is nothing kept: Docker says so and goes on.
+          docker buildx build \
+            --cache-from "type=local,src=${KEPT}" \
+            --cache-to "type=local,dest=${KEPT}-new,mode=max" \
+            --build-arg "OM_VERSION=${GITHUB_SHA}" \
+            --tag "${IMAGE}:${GITHUB_SHA}" \
+            --push backend
+          rm -rf "${KEPT}"
+          mv "${KEPT}-new" "${KEPT}"
+
+  # Once the tests have passed and the image exists, this gives the image the
+  # name the server looks for, and waits for the server to run it.
   deploy:
     name: Deploy to om.devia.co
-    needs: test
+    needs: [test, image]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
@@ -65,16 +108,12 @@ jobs:
     env:
       IMAGE: ghcr.io/devia-co/om-backend
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build the image
-        run: docker build --build-arg "OM_VERSION=${GITHUB_SHA}" --tag "${IMAGE}:${GITHUB_SHA}" --tag "${IMAGE}:main" backend
-      - name: Publish the image
+      - name: Name the image as the one to run
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker push "${IMAGE}:${GITHUB_SHA}"
-          docker push "${IMAGE}:main"
+          docker buildx imagetools create --tag "${IMAGE}:main" "${IMAGE}:${GITHUB_SHA}"
       - name: Wait until the server is running this version
         run: |
           for _ in $(seq 60); do
