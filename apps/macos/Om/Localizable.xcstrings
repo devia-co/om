@@ -323,6 +323,76 @@
           }
         }
       }
+    },
+    "Discard": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar"
+          }
+        }
+      }
+    },
+    "Discard Recording": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar gravação"
+          }
+        }
+      }
+    },
+    "Discard this recording?": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar esta gravação?"
+          }
+        }
+      }
+    },
+    "It exists only on this Mac. Discarding it deletes it for good.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só existe neste Mac. Descartá-la apaga-a de vez."
+          }
+        }
+      }
+    },
+    "It is %lld MB and the server accepts up to 64 MB, so trying again will not help.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tem %lld MB e o servidor aceita até 64 MB, por isso tentar de novo não resolve."
+          }
+        }
+      }
+    },
+    "The server could not read the file as a recording, so trying again will not help.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O servidor não conseguiu ler o ficheiro como gravação, por isso tentar de novo não resolve."
+          }
+        }
+      }
+    },
+    "The server did not accept it (code %lld).": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O servidor não a aceitou (código %lld)."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

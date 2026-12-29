@@ -26,6 +26,7 @@ public final class StubServer: Sendable {
 
     private struct Uploads {
         var refused = false
+        var largest: Int?
         var attempts = 0
         var blobs: [String: Data] = [:]
         var fetches = 0
@@ -67,6 +68,13 @@ public final class StubServer: Sendable {
     public var refusesUploads: Bool {
         get { uploads.withLock { $0.refused } }
         set { uploads.withLock { $0.refused = newValue } }
+    }
+
+    /// When set, a recording of more bytes than this is refused as too
+    /// large, as the server does past its own limit.
+    public var largestUpload: Int? {
+        get { uploads.withLock { $0.largest } }
+        set { uploads.withLock { $0.largest = newValue } }
     }
 
     /// How many times the app tried to store a recording.
@@ -156,12 +164,15 @@ public final class StubServer: Sendable {
 
     /// `PUT /blobs/{hash}`: accepts a FLAC file whose contents match its address.
     private func store(_ body: Data, as hash: String, type: String?) -> Answer {
-        let refused = uploads.withLock { state -> Bool in
+        let (refused, largest) = uploads.withLock { state -> (Bool, Int?) in
             state.attempts += 1
-            return state.refused
+            return (state.refused, state.largest)
         }
         if refused {
             return Answer(status: "503 Service Unavailable", body: Data())
+        }
+        if let largest, body.count > largest {
+            return Answer(status: "413 Content Too Large", body: Data())
         }
         guard type == "audio/flac" else {
             return Answer(status: "415 Unsupported Media Type", body: Data(#"{"error":"unsupported_type"}"#.utf8))

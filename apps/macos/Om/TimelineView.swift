@@ -151,6 +151,7 @@ private struct RecordingBar: View {
 private struct UnsentRow: View {
     let model: AppModel
     let recording: AppModel.Unsent
+    @State private var isAskingToDiscard = false
 
     var body: some View {
         HStack {
@@ -176,9 +177,21 @@ private struct UnsentRow: View {
                     Task { await model.send(recording.id) }
                 }
                 .accessibilityIdentifier("unsent.retry")
+                Button("Discard", role: .destructive) {
+                    isAskingToDiscard = true
+                }
+                .accessibilityIdentifier("unsent.discard")
             }
         }
         .padding(8)
+        .confirmationDialog("Discard this recording?", isPresented: $isAskingToDiscard) {
+            Button("Discard Recording", role: .destructive) {
+                model.discard(recording.id)
+            }
+            .accessibilityIdentifier("unsent.discard.confirm")
+        } message: {
+            Text("It exists only on this Mac. Discarding it deletes it for good.")
+        }
     }
 }
 

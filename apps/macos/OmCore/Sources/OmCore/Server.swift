@@ -17,6 +17,10 @@ public enum ServerError: Error, Equatable, Sendable {
     case unreachable
     /// An answer this app does not understand.
     case unexpected(status: Int)
+    /// The recording is larger than the server accepts.
+    case tooLarge
+    /// The server could not read the file as a recording.
+    case notARecording
 }
 
 /// The om server's API, as much of it as the app uses.
@@ -81,13 +85,26 @@ public struct Server: Sendable {
 
     /// Stores a recording under the SHA-256 of its contents. Storing the same
     /// file twice is harmless.
+    /// The largest recording the server accepts, in bytes: 64 MiB.
+    public static let largestRecording = 64 * 1024 * 1024
+
     public func store(_ audio: Data, hash: String, token: String) async throws(ServerError) {
         var request = URLRequest(url: baseURL.appending(path: "blobs").appending(path: hash))
         request.httpMethod = "PUT"
         request.setValue("audio/flac", forHTTPHeaderField: "Content-Type")
         request.httpBody = audio
-        let (_, status) = try await send(request, token: token)
-        guard status == 200 || status == 201 else { throw Self.refusal(status) }
+        // Not sent at all when it cannot be accepted: a server may hang up
+        // on a file this large before saying why.
+        guard audio.count <= Self.largestRecording else { throw .tooLarge }
+        let (body, status) = try await send(request, token: token)
+        guard status == 200 || status == 201 else {
+            struct Refusal: Decodable { let error: String }
+            if status == 413 { throw .tooLarge }
+            if status == 422, (try? JSONDecoder().decode(Refusal.self, from: body))?.error == "not_flac" {
+                throw .notARecording
+            }
+            throw Self.refusal(status)
+        }
     }
 
     /// Creates the voice entry for a stored recording. The id is chosen by

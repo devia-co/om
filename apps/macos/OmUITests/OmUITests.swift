@@ -277,6 +277,41 @@ final class OmUITests: XCTestCase {
     }
 
     @MainActor
+    func testSaysWhyARecordingWasRefusedAndDiscardsIt() {
+        // The server takes nothing as large as the test recording.
+        server.largestUpload = 1000
+        let app = launch()
+        signIn(to: app)
+
+        element("toolbar.record", in: app).click()
+        XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5))
+        element("recording.stop", in: app).click()
+
+        // It waits, and says why trying again is no use.
+        XCTAssertTrue(element("unsent.discard", in: app).waitForExistence(timeout: 10))
+        let status = text(of: element("unsent.status", in: app))
+        XCTAssertTrue(status.contains("the server accepts up to 64 MB"), status)
+
+        // Discarding asks first, and saying no keeps it.
+        element("unsent.discard", in: app).click()
+        let confirm = app.descendants(matching: .button)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@", "unsent.discard.confirm", "Discard Recording"))
+            .firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(element("unsent.status", in: app).waitForExistence(timeout: 5))
+
+        // Saying yes removes it, and the server never had it.
+        element("unsent.discard", in: app).click()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.click()
+        XCTAssertTrue(eventually { !self.element("unsent.status", in: app).exists })
+        XCTAssertTrue(element("timeline.empty", in: app).exists)
+        XCTAssertEqual(server.storedRecordings.count, 0)
+        XCTAssertEqual(server.createdEntryCount, 0)
+    }
+
+    @MainActor
     func testSaysWhenTheMicrophoneIsRefused() {
         let app = launch(audio: "refused")
         signIn(to: app)

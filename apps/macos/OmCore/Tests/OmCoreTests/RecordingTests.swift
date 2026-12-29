@@ -212,7 +212,8 @@ import Testing
 
         await model.startRecording()
         await model.stopRecording()
-        #expect(model.unsent.map(\.problem) == [.unexpected])
+        // The server's own status is kept, to be shown.
+        #expect(model.unsent.map(\.problem) == [.refused(status: 500)])
 
         await model.send(entryID(7))
 
@@ -221,6 +222,98 @@ import Testing
         // Byte for byte the same request, so the server sees one entry.
         #expect(transport.requests[2].httpBody == transport.requests[4].httpBody)
         #expect(model.entries.map(\.id) == [entryID(7), entryID(1)])
+    }
+
+    // MARK: Refusals that trying again cannot fix
+
+    @Test func saysHowLargeARecordingIsWhenTheServerFindsItTooLarge() async {
+        let model = await signedIn(FakeTransport(timeline, .reply(status: 413, body: "")))
+
+        await model.startRecording()
+        await model.stopRecording()
+
+        // The test recording is a few bytes: counted as the megabyte it
+        // has begun.
+        #expect(model.unsent.map(\.problem) == [.tooLarge(megabytes: 1)])
+        #expect(outbox.all().map(\.id) == [entryID(7)])
+    }
+
+    @Test func aRecordingPastTheLimitIsNotEvenSent() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).flac")
+        // Three megabytes and one byte over.
+        try Data(count: Server.largestRecording + 3 * 1_048_576 + 1).write(to: file)
+        try outbox.keep(file, id: entryID(2), occurredAt: began)
+        let transport = FakeTransport(timeline)
+        let model = await signedIn(transport)
+
+        await model.send(entryID(2))
+
+        #expect(model.unsent.map(\.problem) == [.tooLarge(megabytes: 68)])
+        #expect(transport.requests.map(\.httpMethod) == ["GET"])
+    }
+
+    @Test func saysSoWhenTheServerCannotReadTheFileAsARecording() async {
+        let model = await signedIn(FakeTransport(timeline, .reply(status: 422, body: #"{"error":"not_flac"}"#)))
+
+        await model.startRecording()
+        await model.stopRecording()
+
+        #expect(model.unsent.map(\.problem) == [.notARecording])
+    }
+
+    @Test func anyOtherRefusalIsShownWithItsStatus() async {
+        let model = await signedIn(FakeTransport(timeline, .reply(status: 422, body: #"{"error":"hash_mismatch"}"#)))
+
+        await model.startRecording()
+        await model.stopRecording()
+
+        #expect(model.unsent.map(\.problem) == [.refused(status: 422)])
+    }
+
+    // MARK: Discarding
+
+    @Test func discardingARecordingRemovesItFromTheWindowAndTheDisk() async throws {
+        try keep(2, at: 100)
+        try keep(3, at: 200)
+        let transport = FakeTransport(timeline)
+        let model = await signedIn(transport)
+
+        model.discard(entryID(2))
+
+        #expect(model.unsent.map(\.id) == [entryID(3)])
+        #expect(outbox.all().map(\.id) == [entryID(3)])
+        // Nothing was said to the server about it.
+        #expect(transport.requests.map(\.httpMethod) == ["GET"])
+    }
+
+    @Test func discardingSomethingUnknownDoesNothing() async throws {
+        try keep(2)
+        let model = await signedIn(FakeTransport(timeline))
+
+        model.discard(entryID(9))
+
+        #expect(model.unsent.map(\.id) == [entryID(2)])
+        #expect(outbox.all().map(\.id) == [entryID(2)])
+    }
+
+    @Test func aRecordingOnItsWayCannotBeDiscarded() async throws {
+        try keep(2)
+        let gate = Gate()
+        let transport = FakeTransport(
+            timeline, .held(gate, status: 201, body: ""),
+            .reply(status: 201, body: entryJSON(2, transcription: "waiting", text: nil)))
+        let model = await signedIn(transport)
+
+        let sending = Task { await model.send(entryID(2)) }
+        await gate.reached()
+        model.discard(entryID(2))
+        #expect(model.unsent.map(\.id) == [entryID(2)])
+        gate.open()
+        await sending.value
+
+        // It arrived, as an entry.
+        #expect(model.unsent.isEmpty)
+        #expect(model.entries.first?.id == entryID(2))
     }
 
     @Test func recordingsLeftFromLastTimeAreShownAfterSignIn() async throws {
