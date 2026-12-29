@@ -320,7 +320,7 @@ async fn the_timeline_comes_in_pages_and_older_ones_stay_on_screen() {
 }
 
 #[tokio::test]
-async fn too_many_wrong_codes_close_sign_in_for_an_hour() {
+async fn too_many_wrong_codes_close_sign_in_for_a_minute() {
     let server = Running::start().await;
     let (app, _, _) = app(&server.address, None);
     app.start().await;
@@ -331,7 +331,7 @@ async fn too_many_wrong_codes_close_sign_in_for_an_hour() {
 
     assert_eq!(
         app.state().sign_in_problem,
-        Some(Problem::Locked { minutes: 60 })
+        Some(Problem::Locked { minutes: 1 })
     );
 }
 
