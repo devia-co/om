@@ -22,6 +22,13 @@ import Testing
         #expect(try AppEnvironment(variables: ["OM_SESSION": "memory"]).keepsSessionInMemory)
     }
 
+    @Test func recordsFromTheMicrophoneUnlessToldOtherwise() throws {
+        #expect(try AppEnvironment(variables: [:]).audio == .microphone)
+        #expect(try AppEnvironment(variables: ["OM_AUDIO": "anything"]).audio == .microphone)
+        #expect(try AppEnvironment(variables: ["OM_AUDIO": "fixture"]).audio == .fixture)
+        #expect(try AppEnvironment(variables: ["OM_AUDIO": "refused"]).audio == .refused)
+    }
+
     @Test(arguments: [(nil, 10), ("3", 3), ("0", 1), ("-5", 1), ("soon", 10)] as [(String?, Int)])
     func looksForTranscriptsEveryFewSeconds(value: String?, seconds: Int) throws {
         let variables = value.map { ["OM_REFRESH_SECONDS": $0] } ?? [:]

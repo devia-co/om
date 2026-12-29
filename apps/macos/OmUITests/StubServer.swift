@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Network
 import Synchronization
@@ -19,6 +20,17 @@ final class StubServer: Sendable {
     /// What `GET /entries` returns: entries as JSON, newest first, by page.
     private let pages = Mutex<[[String]]>([])
     private let signOuts = Mutex(0)
+    /// What the app has sent: recordings by hash, and the entries made for
+    /// them, newest first.
+    private let uploads = Mutex(Uploads())
+
+    private struct Uploads {
+        var refused = false
+        var attempts = 0
+        var blobs: [String: Data] = [:]
+        var fetches = 0
+        var entries: [(id: String, occurredAt: String, hash: String, text: String?)] = []
+    }
 
     /// The address to give the app.
     let url: URL
@@ -51,6 +63,29 @@ final class StubServer: Sendable {
     /// How many times the app ended its session.
     var signOutCount: Int { signOuts.withLock { $0 } }
 
+    /// While true, storing a recording fails, as if the server were unwell.
+    var refusesUploads: Bool {
+        get { uploads.withLock { $0.refused } }
+        set { uploads.withLock { $0.refused = newValue } }
+    }
+
+    /// How many times the app tried to store a recording.
+    var uploadAttempts: Int { uploads.withLock { $0.attempts } }
+    /// The recordings that arrived whole.
+    var storedRecordings: [Data] { uploads.withLock { Array($0.blobs.values) } }
+    /// How many entries the app created.
+    var createdEntryCount: Int { uploads.withLock { $0.entries.count } }
+    /// How many times the app fetched a recording to play it.
+    var recordingFetches: Int { uploads.withLock { $0.fetches } }
+
+    /// Gives every entry the app created its transcript, as the server does
+    /// once the background job has run.
+    func finishTranscriptions(with text: String) {
+        uploads.withLock { state in
+            for index in state.entries.indices { state.entries[index].text = text }
+        }
+    }
+
     // MARK: Reading a request
 
     private func receive(on connection: NWConnection, so far: Data) {
@@ -76,22 +111,97 @@ final class StubServer: Sendable {
                 return
             }
             let request = lines[0].split(separator: " ")
-            let (status, answer) = respond(
-                method: String(request[0]), target: String(request[1]),
-                authorization: headers["authorization"], body: String(decoding: body, as: UTF8.self))
-            let reply =
-                "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(answer.utf8.count)\r\nConnection: close\r\n\r\n\(answer)"
-            connection.send(content: Data(reply.utf8), completion: .contentProcessed { _ in connection.cancel() })
+            let answer = respond(
+                method: String(request[0]), target: String(request[1]), headers: headers, body: Data(body))
+            var reply = Data(
+                "HTTP/1.1 \(answer.status)\r\nContent-Type: \(answer.type)\r\nContent-Length: \(answer.body.count)\r\nConnection: close\r\n\r\n"
+                    .utf8)
+            reply.append(answer.body)
+            connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() })
         }
     }
 
     // MARK: Answering
 
-    private func respond(method: String, target: String, authorization: String?, body: String) -> (String, String) {
+    private struct Answer {
+        let status: String
+        var type = "application/json"
+        let body: Data
+    }
+
+    private func respond(method: String, target: String, headers: [String: String], body: Data) -> Answer {
         let parts = target.split(separator: "?", maxSplits: 1)
         let path = String(parts[0])
         let query = parts.count > 1 ? String(parts[1]) : ""
+        let authorized = headers["authorization"] == "Bearer \(Self.token)"
 
+        if path.hasPrefix("/blobs/") {
+            guard authorized else { return Answer(status: "401 Unauthorized", body: Data(#"{"error":"not_signed_in"}"#.utf8)) }
+            let hash = String(path.dropFirst("/blobs/".count))
+            if method == "PUT" { return store(body, as: hash, type: headers["content-type"]) }
+            let found = uploads.withLock { state -> Data? in
+                state.fetches += 1
+                return state.blobs[hash]
+            }
+            guard method == "GET", let found else {
+                return Answer(status: "404 Not Found", body: Data(#"{"error":"not_found"}"#.utf8))
+            }
+            return Answer(status: "200 OK", type: "audio/flac", body: found)
+        }
+        let (status, text) = respondInText(
+            method: method, path: path, query: query, authorized: authorized,
+            body: String(decoding: body, as: UTF8.self))
+        return Answer(status: status, body: Data(text.utf8))
+    }
+
+    /// `PUT /blobs/{hash}`: accepts a FLAC file whose contents match its address.
+    private func store(_ body: Data, as hash: String, type: String?) -> Answer {
+        let refused = uploads.withLock { state -> Bool in
+            state.attempts += 1
+            return state.refused
+        }
+        if refused {
+            return Answer(status: "503 Service Unavailable", body: Data())
+        }
+        guard type == "audio/flac" else {
+            return Answer(status: "415 Unsupported Media Type", body: Data(#"{"error":"unsupported_type"}"#.utf8))
+        }
+        let actual = SHA256.hash(data: body).map { String(format: "%02x", $0) }.joined()
+        guard actual == hash else {
+            return Answer(status: "422 Unprocessable Content", body: Data(#"{"error":"hash_mismatch"}"#.utf8))
+        }
+        guard body.starts(with: Data("fLaC".utf8)) else {
+            return Answer(status: "422 Unprocessable Content", body: Data(#"{"error":"not_flac"}"#.utf8))
+        }
+        let isNew = uploads.withLock { $0.blobs.updateValue(body, forKey: hash) == nil }
+        return Answer(status: isNew ? "201 Created" : "200 OK", body: Data())
+    }
+
+    /// `POST /entries`: creates the entry once, however often it is asked.
+    private func createEntry(from body: String) -> (String, String) {
+        guard
+            let new = try? JSONDecoder().decode([String: String].self, from: Data(body.utf8)),
+            let id = new["id"], let occurredAt = new["occurred_at"], let hash = new["blob_hash"],
+            new["kind"] == "voice"
+        else {
+            return ("422 Unprocessable Content", #"{"error":"invalid"}"#)
+        }
+        return uploads.withLock { state in
+            guard state.blobs[hash] != nil else {
+                return ("422 Unprocessable Content", #"{"error":"unknown_blob"}"#)
+            }
+            let existed = state.entries.contains { $0.id == id }
+            if !existed {
+                state.entries.insert((id: id, occurredAt: occurredAt, hash: hash, text: nil), at: 0)
+            }
+            let entry = state.entries.first { $0.id == id }!
+            return (existed ? "200 OK" : "201 Created", Self.entry(entry))
+        }
+    }
+
+    private func respondInText(
+        method: String, path: String, query: String, authorized: Bool, body: String
+    ) -> (String, String) {
         if method == "POST", path == "/session" {
             if body.contains("\"\(Self.rightCode)\"") {
                 return ("201 Created", #"{"token":"\#(Self.token)"}"#)
@@ -101,8 +211,11 @@ final class StubServer: Sendable {
             }
             return ("401 Unauthorized", #"{"error":"wrong_code"}"#)
         }
-        guard authorization == "Bearer \(Self.token)" else {
+        guard authorized else {
             return ("401 Unauthorized", #"{"error":"not_signed_in"}"#)
+        }
+        if method == "POST", path == "/entries" {
+            return createEntry(from: body)
         }
         if method == "DELETE", path == "/session" {
             signOuts.withLock { $0 += 1 }
@@ -112,7 +225,9 @@ final class StubServer: Sendable {
             // The cursor is simply the number of the page that comes next.
             let index = query.hasPrefix("before=") ? Int(query.dropFirst("before=".count)) ?? 0 : 0
             let all = pages.withLock { $0 }
-            let entries = index < all.count ? all[index] : []
+            // What the app recorded is newer than anything prepared.
+            let recorded = index == 0 ? uploads.withLock { $0.entries.map(Self.entry) } : []
+            let entries = recorded + (index < all.count ? all[index] : [])
             let next = index + 1 < all.count ? "\"\(index + 1)\"" : "null"
             return ("200 OK", #"{"entries":[\#(entries.joined(separator: ","))],"next":\#(next)}"#)
         }
@@ -120,6 +235,18 @@ final class StubServer: Sendable {
     }
 
     // MARK: Entries
+
+    /// An entry the app created, as the server describes it.
+    private static func entry(_ entry: (id: String, occurredAt: String, hash: String, text: String?)) -> String {
+        let transcript =
+            entry.text.map { #"{"text":"\#($0)","model":"whisper.cpp ggml-medium-q5_0","detail":{"language":"en"}}"# }
+            ?? "null"
+        return #"""
+            {"id":"\#(entry.id)","kind":"voice","occurred_at":"\#(entry.occurredAt)","recorded_at":"\#(entry.occurredAt)",
+             "blob":{"hash":"\#(entry.hash)","mime":"audio/flac","bytes":1000,"duration_ms":1542},
+             "transcript":\#(transcript),"transcription":"\#(entry.text == nil ? "waiting" : "done")"}
+            """#
+    }
 
     /// An entry as the server describes it.
     static func entry(

@@ -20,7 +20,18 @@ public struct AppEnvironment: Equatable, Sendable {
     /// End-to-end tests shorten it.
     public static let refreshVariable = "OM_REFRESH_SECONDS"
 
+    /// Where recordings come from. Set to `fixture` and the app "records" a
+    /// prepared file instead of the microphone, which end-to-end tests cannot
+    /// be given; set to `refused` and it behaves as if the microphone had
+    /// been refused.
+    public static let audioVariable = "OM_AUDIO"
+
+    public enum Audio: Equatable, Sendable {
+        case microphone, fixture, refused
+    }
+
     public let serverURL: URL
+    public let audio: Audio
     public let keepsSessionInMemory: Bool
     public let refreshInterval: Duration
 
@@ -35,6 +46,12 @@ public struct AppEnvironment: Equatable, Sendable {
     ///   real server in that case could send test data to it.
     public init(variables: [String: String]) throws(ConfigurationError) {
         keepsSessionInMemory = variables[Self.sessionVariable] == "memory"
+        audio =
+            switch variables[Self.audioVariable] {
+            case "fixture": .fixture
+            case "refused": .refused
+            default: .microphone
+            }
         let seconds = variables[Self.refreshVariable].flatMap(Int.init) ?? 10
         refreshInterval = .seconds(max(1, seconds))
         guard let override = variables[Self.serverURLVariable] else {

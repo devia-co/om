@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 
@@ -26,6 +27,27 @@ public final class AppModel {
         case locked(minutes: Int)
         case unreachable
         case unexpected
+        case microphoneRefused
+        /// The recording could not be made, kept or read back.
+        case recordingFailed
+        case playbackFailed
+    }
+
+    /// Whether a voice note is being captured.
+    public enum Capture: Equatable, Sendable {
+        case idle
+        /// Asked to start; the microphone is not running yet.
+        case starting
+        case recording(since: Date)
+    }
+
+    /// A recording that has not reached the server yet.
+    public struct Unsent: Identifiable, Equatable, Sendable {
+        public let id: UUID
+        public let occurredAt: Date
+        public var isSending = false
+        /// Why the last attempt failed.
+        public var problem: Problem?
     }
 
     public private(set) var phase: Phase = .starting
@@ -38,17 +60,44 @@ public final class AppModel {
     /// Newest first.
     public private(set) var entries: [Entry] = []
     public var selection: Entry.ID?
+    public private(set) var capture: Capture = .idle
+    /// Shown next to the Record button.
+    public private(set) var recordingProblem: Problem?
+    /// Recordings still on this Mac only, oldest first.
+    public private(set) var unsent: [Unsent] = []
+    /// The entry being listened to.
+    public private(set) var playing: Entry.ID?
+    public private(set) var playbackProblem: Problem?
 
     private let server: Server
     private let sessions: any SessionStore
+    private let recorder: any Recorder
+    private let player: any Player
+    private let outbox: Outbox
+    private let now: () -> Date
+    private let newID: () -> UUID
     private var token: String?
+    /// Counts requests to play, so that an older one ending does not undo a
+    /// newer one.
+    private var playbackTurn = 0
     /// Where the next, older page starts. `nil` when everything is loaded.
     private var next: String?
 
-    public init(server: Server, sessions: any SessionStore) {
+    public init(
+        server: Server, sessions: any SessionStore, recorder: any Recorder, player: any Player, outbox: Outbox,
+        now: @escaping () -> Date = Date.init, newID: @escaping () -> UUID = UUID.init
+    ) {
         self.server = server
         self.sessions = sessions
+        self.recorder = recorder
+        self.player = player
+        self.outbox = outbox
+        self.now = now
+        self.newID = newID
     }
+
+    /// How loud the microphone is right now, from 0 to 1.
+    public var inputLevel: Double { recorder.level }
 
     public var selectedEntry: Entry? {
         entries.first { $0.id == selection }
@@ -76,8 +125,7 @@ public final class AppModel {
             phase = .signedOut
             return
         }
-        token = kept
-        phase = .signedIn
+        enter(with: kept)
         await refresh()
     }
 
@@ -88,8 +136,7 @@ public final class AppModel {
         do {
             let new = try await server.signIn(code: code.filter { !$0.isWhitespace })
             sessions.save(new)
-            token = new
-            phase = .signedIn
+            enter(with: new)
             isBusy = false
             await refresh()
         } catch {
@@ -138,6 +185,130 @@ public final class AppModel {
         forgetSession()
     }
 
+    // MARK: Recording
+
+    public func startRecording() async {
+        guard phase == .signedIn, capture == .idle else { return }
+        capture = .starting
+        recordingProblem = nil
+        do {
+            try await recorder.start()
+            capture = .recording(since: now())
+        } catch {
+            capture = .idle
+            recordingProblem = error == .microphoneRefused ? .microphoneRefused : .recordingFailed
+        }
+    }
+
+    /// Ends the recording, keeps it on disk and sends it.
+    public func stopRecording() async {
+        guard case .recording(let since) = capture else { return }
+        capture = .idle
+        let id = newID()
+        do {
+            try outbox.keep(try await recorder.stop(), id: id, occurredAt: since)
+        } catch {
+            recordingProblem = .recordingFailed
+            return
+        }
+        unsent.append(Unsent(id: id, occurredAt: since))
+        await send(id)
+    }
+
+    /// Throws the recording away. Nothing has become a fact yet.
+    public func cancelRecording() {
+        guard case .recording = capture else { return }
+        recorder.cancel()
+        capture = .idle
+    }
+
+    /// Sends a recording kept on disk: the file first, then its entry. Both
+    /// can be repeated safely, so this is also "try again".
+    public func send(_ id: UUID) async {
+        guard let token, let index = unsent.firstIndex(where: { $0.id == id }), !unsent[index].isSending else {
+            return
+        }
+        unsent[index].isSending = true
+        unsent[index].problem = nil
+        let occurredAt = unsent[index].occurredAt
+        guard let audio = try? outbox.audio(of: id) else {
+            settle(id, with: .recordingFailed)
+            return
+        }
+        let hash = SHA256.hash(data: audio).map { String(format: "%02x", $0) }.joined()
+        do {
+            try await server.store(audio, hash: hash, token: token)
+            let entry = try await server.createEntry(id: id, occurredAt: occurredAt, blobHash: hash, token: token)
+            outbox.remove(id)
+            // Signed out meanwhile: the fact is on the server, and this
+            // window no longer shows a timeline to add it to.
+            guard unsent.contains(where: { $0.id == id }) else { return }
+            unsent.removeAll { $0.id == id }
+            entries.removeAll { $0.id == id }
+            entries.insert(entry, at: 0)
+            selection = entry.id
+        } catch {
+            if error == .notSignedIn {
+                forgetSession()
+            } else {
+                settle(id, with: Self.problem(error))
+            }
+        }
+    }
+
+    private func settle(_ id: UUID, with problem: Problem) {
+        guard let index = unsent.firstIndex(where: { $0.id == id }) else { return }
+        unsent[index].isSending = false
+        unsent[index].problem = problem
+    }
+
+    // MARK: Listening
+
+    public func play(_ entry: Entry) async {
+        guard let token, let hash = entry.blob?.hash else { return }
+        player.stop()
+        playbackTurn += 1
+        let turn = playbackTurn
+        playing = entry.id
+        playbackProblem = nil
+
+        let audio: Data
+        do {
+            audio = try await server.blob(hash: hash, token: token)
+        } catch {
+            if error == .notSignedIn {
+                forgetSession()
+            } else if turn == playbackTurn {
+                playing = nil
+                playbackProblem = Self.problem(error)
+            }
+            return
+        }
+        // Stopped, or something else chosen, while the file was on its way.
+        guard turn == playbackTurn, playing == entry.id else { return }
+        do {
+            try await player.play(audio)
+        } catch {
+            playbackProblem = .playbackFailed
+        }
+        if turn == playbackTurn {
+            playing = nil
+        }
+    }
+
+    public func stopPlaying() {
+        player.stop()
+        playing = nil
+    }
+
+    // MARK: Session
+
+    private func enter(with token: String) {
+        self.token = token
+        phase = .signedIn
+        unsent = outbox.all().map { Unsent(id: $0.id, occurredAt: $0.occurredAt) }
+    }
+
     private func failed(_ error: ServerError) {
         if error == .notSignedIn {
             forgetSession()
@@ -148,6 +319,14 @@ public final class AppModel {
 
     private func forgetSession() {
         sessions.clear()
+        // Recordings kept on disk stay there, and show again after sign-in.
+        recorder.cancel()
+        player.stop()
+        capture = .idle
+        unsent = []
+        playing = nil
+        recordingProblem = nil
+        playbackProblem = nil
         token = nil
         next = nil
         entries = []

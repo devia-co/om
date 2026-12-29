@@ -208,6 +208,7 @@ As of 2026-12-27 the owner's Mac has macOS 26.7.5, Xcode 27.3 (macOS 27.3 SDK, S
 1. Which transcription API replaces the placeholder, and when.
 2. How the chosen Whisper model does on real recordings of the owner's voice. It was chosen on synthetic speech (ADR 0026).
 3. How long an end-to-end run really takes on a macOS runner, and so how many fit in a month (ADR 0015).
-4. Sample rate and bit depth of recordings (ADR 0012).
+4. The bit depth a real recording ends up with (ADR 0029 chose 48 kHz and asks for 16 bits).
+5. What to do with a recording the server refuses for good, such as one over 64 MiB (ADR 0029).
 
 Answered on 2026-12-27: scope of the first version (above), project name (ADR 0009), background transcription (ADR 0011), Object Lock (ADR 0013), session mechanism and enrolment (ADR 0019).

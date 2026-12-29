@@ -131,16 +131,140 @@ final class OmUITests: XCTestCase {
         XCTAssertFalse(element("signin.code", in: app).exists)
     }
 
+    // MARK: Recording
+
+    @MainActor
+    func testRecordsAVoiceNoteSendsItAndListensToIt() {
+        let app = launch()
+        signIn(to: app)
+        XCTAssertTrue(element("timeline.empty", in: app).waitForExistence(timeout: 5))
+
+        // Recording shows the clock, and a second recording cannot start.
+        element("toolbar.record", in: app).click()
+        XCTAssertTrue(element("recording.elapsed", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("recording.level", in: app).exists)
+        XCTAssertFalse(element("toolbar.record", in: app).isEnabled)
+
+        // Stop: the note is sent and appears at once, awaiting its text.
+        element("recording.stop", in: app).click()
+        let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
+        XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertTrue(text(of: rows.element(boundBy: 0)).contains("Transcribing"))
+        XCTAssertFalse(element("recording.elapsed", in: app).exists)
+        XCTAssertFalse(element("unsent.status", in: app).exists)
+        XCTAssertTrue(element("toolbar.record", in: app).isEnabled)
+
+        // The server received one whole FLAC file and one entry for it.
+        XCTAssertEqual(server.storedRecordings.count, 1)
+        XCTAssertTrue(server.storedRecordings[0].starts(with: Data("fLaC".utf8)))
+        XCTAssertGreaterThan(server.storedRecordings[0].count, 10_000)
+        XCTAssertEqual(server.createdEntryCount, 1)
+
+        // It is selected, and its text replaces "transcribing" by itself.
+        XCTAssertTrue(element("detail.status", in: app).waitForExistence(timeout: 5))
+        server.finishTranscriptions(with: "This is a test recording.")
+        XCTAssertTrue(element("detail.transcript", in: app).waitForExistence(timeout: 10))
+        XCTAssertEqual(text(of: element("detail.transcript", in: app)), "This is a test recording.")
+
+        // Listening fetches the recording, and ends by itself.
+        element("detail.play", in: app).click()
+        XCTAssertTrue(element("detail.stop", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("detail.play", in: app).waitForExistence(timeout: 10))
+        XCTAssertEqual(server.recordingFetches, 1)
+        XCTAssertFalse(element("detail.playproblem", in: app).exists)
+
+        // It can also be stopped.
+        element("detail.play", in: app).click()
+        XCTAssertTrue(element("detail.stop", in: app).waitForExistence(timeout: 5))
+        element("detail.stop", in: app).click()
+        XCTAssertTrue(element("detail.play", in: app).waitForExistence(timeout: 2))
+    }
+
+    @MainActor
+    func testCancellingARecordingSendsNothing() {
+        let app = launch()
+        signIn(to: app)
+
+        element("toolbar.record", in: app).click()
+        XCTAssertTrue(element("recording.cancel", in: app).waitForExistence(timeout: 5))
+        element("recording.cancel", in: app).click()
+
+        XCTAssertTrue(element("toolbar.record", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(element("recording.elapsed", in: app).exists)
+        XCTAssertTrue(element("toolbar.record", in: app).isEnabled)
+        XCTAssertTrue(element("timeline.empty", in: app).exists)
+        XCTAssertFalse(element("unsent.status", in: app).exists)
+        XCTAssertEqual(server.uploadAttempts, 0)
+        XCTAssertEqual(server.createdEntryCount, 0)
+    }
+
+    @MainActor
+    func testKeepsARecordingWhoseUploadFailedAndSendsItOnTryAgain() {
+        server.refusesUploads = true
+        let app = launch()
+        signIn(to: app)
+
+        element("toolbar.record", in: app).click()
+        XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5))
+        element("recording.stop", in: app).click()
+
+        // Not in the timeline, but not lost: it waits, and says why.
+        XCTAssertTrue(element("unsent.retry", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(text(of: element("unsent.status", in: app)).contains("Not sent"))
+        XCTAssertTrue(element("timeline.empty", in: app).exists)
+        XCTAssertEqual(server.createdEntryCount, 0)
+
+        // Still failing: it stays.
+        element("unsent.retry", in: app).click()
+        XCTAssertTrue(element("unsent.retry", in: app).waitForExistence(timeout: 10))
+        XCTAssertEqual(server.uploadAttempts, 2)
+
+        // Once the server is well, trying again delivers it, once.
+        server.refusesUploads = false
+        element("unsent.retry", in: app).click()
+        let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
+        XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertFalse(element("unsent.status", in: app).exists)
+        XCTAssertEqual(server.storedRecordings.count, 1)
+        XCTAssertEqual(server.createdEntryCount, 1)
+    }
+
+    @MainActor
+    func testSaysWhenTheMicrophoneIsRefused() {
+        let app = launch(audio: "refused")
+        signIn(to: app)
+
+        element("toolbar.record", in: app).click()
+
+        XCTAssertTrue(element("recording.problem", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(text(of: element("recording.problem", in: app)).contains("microphone"))
+        XCTAssertFalse(element("recording.elapsed", in: app).exists)
+        XCTAssertTrue(element("toolbar.record", in: app).isEnabled)
+        XCTAssertEqual(server.uploadAttempts, 0)
+    }
+
     // MARK: Helpers
 
-    /// Starts the app pointed at the stand-in server (or at `serverURL`),
-    /// signed out, and never at the real server or the person's Keychain.
     @MainActor
-    private func launch(serverURL: String? = nil) -> XCUIApplication {
+    private func signIn(to app: XCUIApplication) {
+        XCTAssertTrue(element("signin.code", in: app).waitForExistence(timeout: 15))
+        enter(code: StubServer.rightCode, in: app)
+        XCTAssertTrue(element("toolbar.record", in: app).waitForExistence(timeout: 5))
+    }
+
+    /// Starts the app pointed at the stand-in server (or at `serverURL`),
+    /// signed out, and never at the real server, the person's Keychain or
+    /// the microphone: recording gives a prepared file (or, with
+    /// `audio: "refused"`, behaves as if the microphone had been refused).
+    @MainActor
+    private func launch(serverURL: String? = nil, audio: String = "fixture") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["OM_SERVER_URL"] = serverURL ?? server.url.absoluteString
         app.launchEnvironment["OM_SESSION"] = "memory"
         app.launchEnvironment["OM_REFRESH_SECONDS"] = "1"
+        app.launchEnvironment["OM_AUDIO"] = audio
         // In English whatever the machine's language, so that the tests can
         // look for words.
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_GB"]
