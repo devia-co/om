@@ -19,7 +19,7 @@
         "tags": [
           "files"
         ],
-        "summary": "Fetch a recording",
+        "summary": "Fetch a file",
         "description": "Returns the whole file. Only files used by one of the owner's entries\ncan be fetched.",
         "operationId": "get_blob",
         "parameters": [
@@ -35,9 +35,49 @@
         ],
         "responses": {
           "200": {
-            "description": "The file",
+            "description": "The file, with the type it was stored as",
             "content": {
               "audio/flac": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "image/heic": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "image/webp": {
                 "schema": {
                   "type": "array",
                   "items": {
@@ -80,8 +120,8 @@
         "tags": [
           "files"
         ],
-        "summary": "Store a recording",
-        "description": "The address names the SHA-256 of the body, which is checked: a file\ndamaged on the way is refused rather than stored. Only FLAC is accepted,\nup to 64 MiB. Sending the same file again is harmless.",
+        "summary": "Store a file",
+        "description": "The address names the SHA-256 of the body, which is checked: a file\ndamaged on the way is refused rather than stored. Recordings are FLAC;\npictures are JPEG, PNG, HEIC or WebP. Up to 64 MiB. Sending the same file\nagain is harmless.",
         "operationId": "put_blob",
         "parameters": [
           {
@@ -98,6 +138,46 @@
           "description": "The file itself",
           "content": {
             "audio/flac": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            },
+            "image/heic": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            },
+            "image/jpeg": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            },
+            "image/webp": {
               "schema": {
                 "type": "array",
                 "items": {
@@ -131,7 +211,7 @@
             "description": "Larger than 64 MiB"
           },
           "415": {
-            "description": "`unsupported_type`: the Content-Type is not `audio/flac`",
+            "description": "`unsupported_type`: the Content-Type is not one of those accepted",
             "content": {
               "application/json": {
                 "schema": {
@@ -141,7 +221,7 @@
             }
           },
           "422": {
-            "description": "`hash_mismatch`: the contents do not match the address. `not_flac`: the contents are not a FLAC file",
+            "description": "`hash_mismatch`: the contents do not match the address. `not_flac`: the contents are not a FLAC file. `not_an_image`: the contents are not a picture of the type given",
             "content": {
               "application/json": {
                 "schema": {
@@ -242,7 +322,7 @@
           "entries"
         ],
         "summary": "Create an entry",
-        "description": "Creates a voice entry for a recording stored beforehand, and queues its\ntranscription. The id is chosen by the client, so sending the very same\nentry again is harmless.",
+        "description": "Three kinds. `voice`: a recording stored beforehand; its transcription is\nqueued. `image`: a picture stored beforehand, with or without typed text.\n`text`: typed text alone. Any of them may name a `parent_id`, the entry\nit annotates. The id is chosen by the client, so sending the very same\nentry again is harmless.",
         "operationId": "create_entry",
         "requestBody": {
           "content": {
@@ -302,7 +382,7 @@
             "description": "The Content-Type is not `application/json`"
           },
           "422": {
-            "description": "`unknown_blob`: the file was never stored. `unsupported_kind`: only `voice` is accepted. Or the body is not what is described here",
+            "description": "`unknown_blob`: the file was never stored, or none was named. `wrong_blob_type`: the file is not of a type this kind takes, or a file was named for a `text` entry. `empty_text`: a `text` entry with nothing typed. `unknown_parent`: the entry it annotates does not exist. `unsupported_kind`. Or the body is not what is described here",
             "content": {
               "application/json": {
                 "schema": {
@@ -508,6 +588,13 @@
               }
             ]
           },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Text typed by the person, if any."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -518,6 +605,14 @@
           "occurred_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The entry this one annotates, if any."
           },
           "recorded_at": {
             "type": "string",
@@ -584,13 +679,22 @@
         "required": [
           "id",
           "kind",
-          "occurred_at",
-          "blob_hash"
+          "occurred_at"
         ],
         "properties": {
           "blob_hash": {
-            "type": "string",
-            "description": "The file it refers to, stored beforehand."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file it refers to, stored beforehand. Needed for `voice` and\n`image`; not allowed for `text`."
+          },
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Text typed by the person. Needed for `text`; optional otherwise."
           },
           "id": {
             "type": "string",
@@ -599,13 +703,21 @@
           },
           "kind": {
             "type": "string",
-            "description": "Only `voice` for now.",
+            "description": "`voice`, `image` or `text`.",
             "example": "voice"
           },
           "occurred_at": {
             "type": "string",
             "format": "date-time",
             "description": "When it happened, which may be well before it reaches the server."
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The earlier entry this one annotates."
           }
         }
       },

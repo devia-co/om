@@ -762,3 +762,302 @@ async fn search_stays_within_the_owners_own_entries() {
 
     assert_eq!(client.page("?q=secret").await.0, [mine]);
 }
+
+// Pictures, typed text and annotations.
+
+/// The beginnings of a picture of each accepted type. The server looks only
+/// at how a file begins.
+fn picture(mime: &str, salt: &str) -> Vec<u8> {
+    let start: &[u8] = match mime {
+        "image/jpeg" => &[0xFF, 0xD8, 0xFF, 0xE0],
+        "image/png" => b"\x89PNG\r\n\x1a\n",
+        "image/webp" => b"RIFF\x24\0\0\0WEBP",
+        "image/heic" => b"\0\0\0\x18ftypheic",
+        other => panic!("no picture of type {other}"),
+    };
+    [start, salt.as_bytes()].concat()
+}
+
+impl Client {
+    async fn upload_as(&self, mime: &str, file: &[u8]) -> Reply {
+        let path = format!("/blobs/{}", sha256(file));
+        self.send("PUT", &path, Some(mime), file.to_vec()).await
+    }
+
+    /// Creates an entry that must be accepted, and returns it as the server
+    /// describes it.
+    async fn created(&self, entry: Value) -> Value {
+        let reply = self.create(entry).await;
+        assert_eq!(
+            reply.status,
+            StatusCode::CREATED,
+            "{}",
+            String::from_utf8_lossy(&reply.bytes)
+        );
+        reply.json()
+    }
+
+    /// Why an entry was refused.
+    async fn refused(&self, entry: Value) -> Value {
+        let reply = self.create(entry).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+        reply.json()["error"].clone()
+    }
+}
+
+fn id(number: u32) -> String {
+    format!("019b0000-0000-7000-8000-{number:012}")
+}
+
+#[tokio::test]
+async fn a_picture_of_each_accepted_type_is_stored_and_comes_back_as_that_type() {
+    let client = Client::signed_in().await;
+
+    for (number, mime) in ["image/jpeg", "image/png", "image/heic", "image/webp"]
+        .into_iter()
+        .enumerate()
+    {
+        let file = picture(mime, "a photograph");
+        assert_eq!(
+            client.upload_as(mime, &file).await.status,
+            StatusCode::CREATED,
+            "{mime}"
+        );
+        let entry = client
+            .created(json!({
+                "id": id(number as u32), "kind": "image",
+                "occurred_at": "2026-12-29T15:00:00Z", "blob_hash": sha256(&file),
+            }))
+            .await;
+
+        assert_eq!(entry["kind"], "image");
+        assert_eq!(
+            entry["blob"],
+            json!({ "hash": sha256(&file), "mime": mime, "bytes": file.len(), "duration_ms": null })
+        );
+        let fetched = client.get(&format!("/blobs/{}", sha256(&file))).await;
+        assert_eq!(fetched.content_type.as_deref(), Some(mime));
+        assert_eq!(fetched.bytes, file);
+    }
+    // A picture is not transcribed.
+    assert_eq!(count(&client.database.owner, "jobs").await, 0);
+}
+
+#[tokio::test]
+async fn a_file_that_is_not_the_picture_it_claims_to_be_is_refused() {
+    let client = Client::signed_in().await;
+    let png = picture("image/png", "x");
+
+    for (said, file) in [
+        ("image/jpeg", png.clone()),
+        ("image/png", ONE_SECOND.to_vec()),
+        ("image/heic", b"just text".to_vec()),
+    ] {
+        let reply = client.upload_as(said, &file).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{said}");
+        assert_eq!(reply.json(), json!({ "error": "not_an_image" }), "{said}");
+    }
+    // And a picture is not a recording.
+    let reply = client.upload_as("audio/flac", &png).await;
+    assert_eq!(reply.json(), json!({ "error": "not_flac" }));
+    // Types that are not accepted at all.
+    for said in ["image/gif", "image/svg+xml", "video/mp4"] {
+        let reply = client.upload_as(said, &png).await;
+        assert_eq!(reply.status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{said}");
+    }
+    assert_eq!(count(&client.database.owner, "blobs").await, 0);
+}
+
+#[tokio::test]
+async fn a_picture_keeps_what_was_typed_with_it_and_is_found_by_those_words() {
+    let client = Client::signed_in().await;
+    let file = picture("image/jpeg", "whiteboard");
+    client.upload_as("image/jpeg", &file).await;
+
+    let entry = client
+        .created(json!({
+            "id": id(1), "kind": "image", "occurred_at": "2026-12-29T15:00:00Z",
+            "blob_hash": sha256(&file), "body": "Quadro da reunião de arquitetura",
+        }))
+        .await;
+    let silent = picture("image/jpeg", "nothing typed");
+    client.upload_as("image/jpeg", &silent).await;
+    let unlabelled = client
+        .created(json!({
+            "id": id(2), "kind": "image", "occurred_at": "2026-12-29T16:00:00Z",
+            "blob_hash": sha256(&silent), "body": "   ",
+        }))
+        .await;
+
+    assert_eq!(entry["body"], "Quadro da reunião de arquitetura");
+    assert_eq!(entry["parent_id"], Value::Null);
+    // Nothing but spaces is nothing typed.
+    assert_eq!(unlabelled["body"], Value::Null);
+    assert_eq!(client.page("").await.0, [id(2), id(1)]);
+    assert_eq!(client.page("?q=reuniao").await.0, [id(1)]);
+}
+
+#[tokio::test]
+async fn typed_text_is_an_entry_of_its_own() {
+    let client = Client::signed_in().await;
+
+    let note = client
+        .created(json!({
+            "id": id(1), "kind": "text", "occurred_at": "2026-12-29T15:00:00Z",
+            "body": "Ligar ao senhorio amanhã.",
+        }))
+        .await;
+
+    assert_eq!(note["kind"], "text");
+    assert_eq!(note["body"], "Ligar ao senhorio amanhã.");
+    assert_eq!(note["blob"], Value::Null);
+    assert_eq!(note["transcription"], Value::Null);
+    assert_eq!(count(&client.database.owner, "jobs").await, 0);
+    assert_eq!(client.page("?q=senhorio").await.0, [id(1)]);
+}
+
+#[tokio::test]
+async fn an_entry_can_annotate_an_earlier_one_by_text_or_by_voice() {
+    let client = Client::signed_in().await;
+    let file = picture("image/png", "screenshot");
+    client.upload_as("image/png", &file).await;
+    client
+        .created(json!({
+            "id": id(1), "kind": "image", "occurred_at": "2026-12-29T15:00:00Z",
+            "blob_hash": sha256(&file),
+        }))
+        .await;
+    client.upload(ONE_SECOND).await;
+
+    let typed = client
+        .created(json!({
+            "id": id(2), "kind": "text", "occurred_at": "2026-12-29T15:01:00Z",
+            "body": "O erro aparece depois do login.", "parent_id": id(1),
+        }))
+        .await;
+    let spoken = client
+        .created(json!({
+            "id": id(3), "kind": "voice", "occurred_at": "2026-12-29T15:02:00Z",
+            "blob_hash": sha256(ONE_SECOND), "parent_id": id(1),
+        }))
+        .await;
+
+    assert_eq!(typed["parent_id"], id(1));
+    assert_eq!(spoken["parent_id"], id(1));
+    // The spoken one is transcribed like any recording.
+    assert_eq!(spoken["transcription"], "waiting");
+    assert_eq!(count(&client.database.owner, "jobs").await, 1);
+    // All three are in the timeline, each a fact of its own.
+    assert_eq!(client.page("").await.0, [id(3), id(2), id(1)]);
+}
+
+#[tokio::test]
+async fn an_entry_whose_parts_do_not_fit_its_kind_is_refused() {
+    let client = Client::signed_in().await;
+    let photo = picture("image/jpeg", "photo");
+    client.upload_as("image/jpeg", &photo).await;
+    client.upload(ONE_SECOND).await;
+    let at = "2026-12-29T15:00:00Z";
+    // Somebody else's entry cannot be annotated, nor one that does not exist.
+    let other_owner = client.database.add_owner().await;
+    let theirs = client
+        .database
+        .add_entry(&other_owner, "text", None, None)
+        .await
+        .unwrap();
+
+    let cases = [
+        (
+            "a picture made of a recording",
+            json!({ "id": id(1), "kind": "image", "occurred_at": at, "blob_hash": sha256(ONE_SECOND) }),
+            "wrong_blob_type",
+        ),
+        (
+            "a recording made of a picture",
+            json!({ "id": id(1), "kind": "voice", "occurred_at": at, "blob_hash": sha256(&photo) }),
+            "wrong_blob_type",
+        ),
+        (
+            "typed text with a file",
+            json!({ "id": id(1), "kind": "text", "occurred_at": at, "body": "x", "blob_hash": sha256(&photo) }),
+            "wrong_blob_type",
+        ),
+        (
+            "a picture without a file",
+            json!({ "id": id(1), "kind": "image", "occurred_at": at, "body": "x" }),
+            "unknown_blob",
+        ),
+        (
+            "a recording without a file",
+            json!({ "id": id(1), "kind": "voice", "occurred_at": at }),
+            "unknown_blob",
+        ),
+        (
+            "typed text with nothing typed",
+            json!({ "id": id(1), "kind": "text", "occurred_at": at }),
+            "empty_text",
+        ),
+        (
+            "typed text of spaces",
+            json!({ "id": id(1), "kind": "text", "occurred_at": at, "body": " \n\t" }),
+            "empty_text",
+        ),
+        (
+            "an annotation of nothing",
+            json!({ "id": id(1), "kind": "text", "occurred_at": at, "body": "x", "parent_id": id(99) }),
+            "unknown_parent",
+        ),
+        (
+            "an annotation of somebody else's entry",
+            json!({ "id": id(1), "kind": "text", "occurred_at": at, "body": "x", "parent_id": theirs }),
+            "unknown_parent",
+        ),
+        (
+            "a kind that does not exist, with a file",
+            json!({ "id": id(1), "kind": "drawing", "occurred_at": at, "blob_hash": sha256(&photo) }),
+            "unsupported_kind",
+        ),
+        (
+            "a kind that does not exist, without one",
+            json!({ "id": id(1), "kind": "drawing", "occurred_at": at, "body": "x" }),
+            "unsupported_kind",
+        ),
+    ];
+
+    for (case, entry, reason) in cases {
+        assert_eq!(client.refused(entry).await, reason, "{case}");
+    }
+    assert_eq!(
+        count(&client.database.owner, "entries").await,
+        1,
+        "only theirs"
+    );
+    assert_eq!(count(&client.database.owner, "jobs").await, 0);
+}
+
+#[tokio::test]
+async fn the_same_entry_again_means_the_same_text_and_the_same_parent() {
+    let client = Client::signed_in().await;
+    let at = "2026-12-29T15:00:00Z";
+    client
+        .created(json!({ "id": id(1), "kind": "text", "occurred_at": at, "body": "first" }))
+        .await;
+    let note = json!({ "id": id(2), "kind": "text", "occurred_at": at, "body": "about the first", "parent_id": id(1) });
+    client.created(note.clone()).await;
+
+    // Sent again, unchanged: nothing happens.
+    assert_eq!(client.create(note.clone()).await.status, StatusCode::OK);
+    // The id with other words, or pointing elsewhere, is another entry.
+    for (field, value) in [
+        ("body", json!("about something else")),
+        ("parent_id", Value::Null),
+        ("parent_id", json!(id(2))),
+    ] {
+        let mut changed = note.clone();
+        changed[field] = value.clone();
+        let reply = client.create(changed).await;
+        assert_eq!(reply.status, StatusCode::CONFLICT, "{field} = {value}");
+        assert_eq!(reply.json(), json!({ "error": "id_taken" }));
+    }
+    assert_eq!(count(&client.database.owner, "entries").await, 2);
+}

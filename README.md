@@ -18,19 +18,19 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
+- [x] **Images: the server** (PR 25). Pictures, typed text and annotations are accepted as facts, next to voice notes (ADR 0035).
 - [x] **Install the app with one command** (PR 24). `apps/macos/install.sh` builds it and puts it in Applications.
 - [x] **Loose ends of the first version** (PRs 21 to 24). The stand-in server is held to the API description (ADR 0032); an unsent recording says why and can be discarded (ADR 0033); a deploy takes about 7 minutes instead of 12 (ADR 0034); the detail shows the language heard and when the entry reached the server.
 - [x] **Mutation testing on the backend, and `docs/design.md` brought up to date** (step 11, PR 20). Six gaps found in the tests; five closed, one cannot be noticed. The last step of the first version.
-- [x] **First real recording against `om.devia.co`** (2026-12-29). The owner signed in, recorded, and read the transcripts in Portuguese and English.
 
 **Next, in order (the next six):**
 
-- [ ] **Images: the server.** Accept photographs and screenshots as facts, next to voice notes.
 - [ ] **Images: from files and the gallery.** Choose pictures in the app, annotate them by text or voice, see them in the timeline.
 - [ ] **Images: take a photograph in om.** It must also land in the device's own gallery, as a photograph taken with the native camera does, so that other apps' camera uploads keep working.
 - [ ] **Hand-drawn diagram** (third use case in `docs/design.md`). Photograph a sketch; a vision model turns it into a described, searchable diagram.
 - [ ] **Record without opening the window.** A menu bar item and a global shortcut, left out of the first version.
 - [ ] **Mutation testing in CI, on the lines a pull request changes.** Today it is run by hand (ADR 0031).
+- [ ] **Read what pictures say.** A vision model describes each picture and reads its text, so that pictures are found by their content.
 
 The owner asked for images next, on 2026-12-29, with the requirement about the gallery. How they are split and what follows them is the assistant's proposal and the owner's to reorder.
 

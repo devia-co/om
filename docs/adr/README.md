@@ -42,3 +42,4 @@ One file per decision, numbered, never renumbered.
 | 0032 | The stand-in server is checked against the API description | accepted |
 | 0033 | An unsent recording says why, and can be discarded | accepted |
 | 0034 | The image is built beside the tests, and keeps its compiled libraries | accepted |
+| 0035 | Pictures, typed text and annotations in the server | accepted |
