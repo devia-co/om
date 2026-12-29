@@ -38,3 +38,4 @@ One file per decision, numbered, never renumbered.
 | 0028 | The Mac app is tested end to end against a stand-in server, and its API client is written by hand | accepted |
 | 0029 | How the Mac app records, keeps and sends a voice note | accepted |
 | 0030 | Keyword search: whole words, no accents, no index yet | accepted |
+| 0031 | Mutation testing of the backend, run by hand | accepted |

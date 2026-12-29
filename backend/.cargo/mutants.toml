@@ -1,0 +1,9 @@
+# Settings for mutation testing (`scripts/mutation-test.sh`, ADR 0031).
+#
+# Each entry here is a change the tool makes that cannot alter what the
+# program does, so no test could notice it. Say why for each.
+exclude_re = [
+    # `patience: -1.0` asks whisper.cpp for its default. Flipping the sign
+    # gives 1.0, which is that default.
+    "delete - in hear",
+]

@@ -18,21 +18,21 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
+- [x] **Mutation testing on the backend, and `docs/design.md` brought up to date** (step 11, PR 20). Six gaps found in the tests; five closed, one cannot be noticed. The last step of the first version.
+- [x] **First real recording against `om.devia.co`** (2026-12-29). The owner signed in, recorded, and read the transcripts in Portuguese and English: the first proof that the app, the microphone, the upload and the transcription work together in production.
 - [x] **Keyword search** (step 10, PR 17). `GET /entries?q=` and a search field in the app; accents and capitals do not matter.
 - [x] **App: record, send, try again, listen** (step 9, PR 16). Record, Stop and Cancel; a failed upload keeps the recording; Play in the detail.
-- [x] **App: sign-in, timeline and detail** (step 8, PR 15). Authenticator code, session in the Keychain, entries with their transcripts.
-- [x] **Backend transcription** (step 7, PRs 12 to 14). Background jobs, Whisper `medium` on the server.
 
 **Next, in order (the next six):**
 
-- [ ] **First real recording against `om.devia.co`.** Done by the owner with the app: the first proof that sign-in, the microphone, the upload and the transcription work together in production. Also settles two open questions: how the model does on a real voice, and the bit depth of a real recording.
-- [ ] **Mutation testing on the backend, and `docs/design.md` brought up to date** (step 11). The last step of the first version.
-- [ ] **Loose ends of the first version.** Discard a recording that cannot be sent; show the detected language and the time of arrival in the detail; cache the Whisper build so a deploy takes about 5 minutes instead of 15.
+- [ ] **Loose ends of the first version.** A test that the stand-in server the app is tested against answers as the API description says; discard a recording that cannot be sent; show the detected language and the time of arrival in the detail; cache the Whisper build so a deploy takes about 5 minutes instead of 15.
+- [ ] **Install the app with one command.** Today it is built by hand into a temporary folder. A command that builds it and puts it in Applications.
+- [ ] **Mutation testing in CI, on the lines a pull request changes.** Today it is run by hand (ADR 0031).
 - [ ] **Image with annotation** (second use case in `docs/design.md`). Upload a screenshot or photo and annotate it by text or voice.
 - [ ] **Hand-drawn diagram** (third use case). Photograph a sketch; a vision model turns it into a described, searchable diagram.
 - [ ] **Record without opening the window.** A menu bar item and a global shortcut, left out of the first version.
 
-The first two are agreed. The other four are the assistant's proposal for what follows and are the owner's to reorder.
+The stand-in server test is agreed. The rest is the assistant's proposal for what follows and is the owner's to reorder.
 
 ## Running the checks locally
 
@@ -65,6 +65,13 @@ cargo run -- api-page > ../docs/api/index.html
 ```
 
 The backend's tests also start a local S3-compatible server in Docker for files. They never use Backblaze.
+
+Mutation testing of the backend (ADR 0031): changes the code one detail at a time and reports the changes no test notices. Slow, about a minute and a half for each change, so it is run by hand and not in CI. Needs `cargo install --locked cargo-mutants`.
+
+```sh
+backend/scripts/mutation-test.sh --file src/auth.rs   # one file
+backend/scripts/mutation-test.sh                      # everything, some hours
+```
 
 Mac app logic:
 

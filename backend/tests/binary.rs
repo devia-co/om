@@ -26,10 +26,6 @@ fn run(command: &str, url: &str) -> Output {
 /// A short spoken recording, and the smallest Whisper model to transcribe
 /// it with (`scripts/fetch-test-model.sh` downloads it).
 const ENGLISH: &[u8] = include_bytes!("fixtures/english-44k-mono.flac");
-const TEST_MODEL: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/target/test-models/ggml-tiny-q5_1.bin"
-);
 
 const APP_PASSWORD: &str = "Zx81Spectrum48kAmstradCpc464Msx2";
 
@@ -264,7 +260,7 @@ async fn a_recording_sent_to_the_server_is_transcribed_in_the_background() {
     let phone = Totp::from_url(address).unwrap();
 
     let mut command = prepared.server_command();
-    command.env("OM_WHISPER_MODEL", TEST_MODEL);
+    command.env("OM_WHISPER_MODEL", test_model());
     let (server, said) = Program::start_command(command);
     assert_eq!(said, "transcribing with whisper.cpp ggml-tiny-q5_1");
 

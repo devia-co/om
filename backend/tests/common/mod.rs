@@ -246,3 +246,12 @@ pub fn assert_documented(method: &str, path: &str, status: u16) {
         "{method} {template} answered {status}, which the API documentation does not mention"
     );
 }
+
+/// Where the smallest Whisper model is (`scripts/fetch-test-model.sh`
+/// downloads it). `OM_TEST_MODELS` names another folder, for runs that build
+/// a copy of this project elsewhere, as mutation testing does.
+pub fn test_model() -> String {
+    let folder = std::env::var("OM_TEST_MODELS")
+        .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/target/test-models").into());
+    format!("{folder}/ggml-tiny-q5_1.bin")
+}
