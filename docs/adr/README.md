@@ -48,3 +48,4 @@ One file per decision, numbered, never renumbered.
 | 0038 | Typed notes and annotations in the Mac app | accepted |
 | 0039 | A core in Rust, shared by every client | accepted |
 | 0040 | The Android app | accepted |
+| 0041 | The Android app's end-to-end tests run against the real server | accepted |

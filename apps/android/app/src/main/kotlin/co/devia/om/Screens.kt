@@ -28,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,7 +50,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** How often the timeline is read again while a transcript is awaited. */
 private const val REFRESH_MILLISECONDS = 5_000L
@@ -59,21 +57,19 @@ private const val REFRESH_MILLISECONDS = 5_000L
 @Composable
 fun Root(om: Om) {
     val state by om.state.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(om) { om.app.start() }
 
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
             val shown = state
             when (shown?.phase) {
-                Phase.SIGNED_OUT -> SignIn(shown) { code -> scope.launch { om.app.signIn(code) } }
+                Phase.SIGNED_OUT -> SignIn(shown, om::signIn)
                 Phase.SIGNED_IN ->
                     Timeline(
                         state = shown,
-                        onRefresh = { scope.launch { om.app.refresh() } },
-                        onSearch = { words -> scope.launch { om.app.search(words) } },
-                        onLoadMore = { scope.launch { om.app.loadMore() } },
-                        onSignOut = { scope.launch { om.app.signOut() } },
+                        onRefresh = om::refresh,
+                        onSearch = om::search,
+                        onLoadMore = om::loadMore,
+                        onSignOut = om::signOut,
                     )
                 // Not known yet whether there is a session: nothing to show.
                 else -> Unit
@@ -83,7 +79,7 @@ fun Root(om: Om) {
                 LaunchedEffect(Unit) {
                     while (true) {
                         delay(REFRESH_MILLISECONDS)
-                        om.app.refresh()
+                        om.refresh()
                     }
                 }
             }

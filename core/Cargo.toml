@@ -27,5 +27,5 @@ bytes = "1.12.2"
 om-backend = { path = "../backend" }
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio"] }
 testcontainers-modules = { version = "0.16.0", features = ["minio", "postgres"] }
-tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net"] }
+tokio = { version = "1.55.1", features = ["rt-multi-thread", "macros", "net", "signal"] }
 totp-rs = { version = "6.0.0", features = ["otpauth"] }

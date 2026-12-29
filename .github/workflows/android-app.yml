@@ -1,13 +1,14 @@
 name: Android app
 
-# Runs when the Android app changes, or the shared core it is built on.
+# Runs when the Android app changes, or the shared core it is built on, or
+# the server its end-to-end tests talk to.
 # Linux runners: nothing here spends macOS minutes.
 on:
   pull_request:
-    paths: ["apps/android/**", "core/**", ".github/workflows/android-app.yml"]
+    paths: ["apps/android/**", "core/**", "backend/**", ".github/workflows/android-app.yml"]
   push:
     branches: [main]
-    paths: ["apps/android/**", "core/**", ".github/workflows/android-app.yml"]
+    paths: ["apps/android/**", "core/**", "backend/**", ".github/workflows/android-app.yml"]
 
 permissions:
   contents: read
@@ -47,3 +48,128 @@ jobs:
           name: om-android
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+  # The app on an emulator, against the real server program (ADR 0041).
+  end-to-end:
+    name: End-to-end tests on an emulator
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Use the Java version the build is written for
+        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - name: Install what the server's speech library needs to compile
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake libclang-dev
+      - name: Install the Rust version pinned for the core, with the Android targets
+        working-directory: core
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-linux-android x86_64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            core
+            core/bindgen
+          key: end-to-end
+      # The emulator wants several gigabytes for its own disk, and the Rust
+      # builds leave little. These come with the runner and are not used here.
+      - name: Make room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h / | tail -1
+      - name: Let the emulator use the machine's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # A database and a file store in containers, and one person enrolled.
+      # All of it is thrown away with the runner.
+      - name: Start the real server
+        working-directory: core
+        run: |
+          cargo build --locked --example test-server
+          ./target/debug/examples/test-server >"$RUNNER_TEMP/server.log" 2>&1 &
+          for _ in $(seq 1 120); do
+            grep -q '^listening on ' "$RUNNER_TEMP/server.log" && break
+            sleep 1
+          done
+          grep '^listening on ' "$RUNNER_TEMP/server.log"
+          echo "OM_TEST_SECRET=$(sed -n 's/^secret //p' "$RUNNER_TEMP/server.log")" >>"$GITHUB_ENV"
+      - name: Run the tests on an emulator, recording its screen
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          disk-size: 3072M
+          # The emulator reaches the machine it runs on as 10.0.2.2.
+          script: apps/android/end-to-end.sh http://10.0.2.2:8787 "$OM_TEST_SECRET" "$GITHUB_WORKSPACE/apps/android/build/video"
+      - name: What the server said, if the tests failed
+        if: failure()
+        run: cat "$RUNNER_TEMP/server.log"
+      - name: Publish the video
+        id: video
+        # In the workspace, because hashFiles looks nowhere else.
+        if: always() && hashFiles('apps/android/build/video/end-to-end-android.mp4') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: apps/android/build/video/end-to-end-android.mp4
+          archive: false
+          retention-days: 14
+      - name: Keep the tests' report, if they failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: end-to-end-report
+          path: apps/android/app/build/reports/androidTests
+          retention-days: 14
+    outputs:
+      video: ${{ steps.video.outputs.artifact-url }}
+
+  # Every end-to-end run produces a video, pass or fail, linked from the pull
+  # request (ADR 0008). It is how the owner reviews a change to the app.
+  report:
+    name: End-to-end video
+    needs: end-to-end
+    if: always() && github.event_name == 'pull_request' && needs.end-to-end.result != 'skipped' && needs.end-to-end.result != 'cancelled'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          RESULT: ${{ needs.end-to-end.result }}
+          VIDEO_URL: ${{ needs.end-to-end.outputs.video }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+        run: |
+          {
+            echo "<!-- om-android-e2e-report -->"
+            echo "### Android end-to-end run"
+            echo
+            if [ -n "$VIDEO_URL" ]; then
+              echo "🎬 **[Download the video]($VIDEO_URL)** (GitHub does not play it in the page; kept for 14 days; you must be signed in to GitHub)"
+            else
+              echo "⚠️ **No video was produced.** That breaks the rule that every run is recorded; see the run."
+            fi
+            echo
+            if [ "$RESULT" = success ]; then
+              echo "✅ The journey passed: sign in, the timeline, search, sign out, on an emulator against the real server program."
+            else
+              echo "❌ The tests did not pass ($RESULT). The run has the report."
+            fi
+            echo
+            echo "[Run]($RUN_URL) for commit ${COMMIT:0:7}."
+          } >comment.md
+          # One comment per pull request, replaced on every run.
+          existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- om-android-e2e-report -->")) | .id' | head -n 1)
+          if [ -n "$existing" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$existing" -F body=@comment.md --silent
+          else
+            gh api --method POST "repos/$REPO/issues/$PR/comments" -F body=@comment.md --silent
+          fi
