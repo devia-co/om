@@ -42,12 +42,17 @@ public struct PendingRecording: Identifiable, Equatable, Sendable {
     public let kind: String
     /// The media type of its file.
     public let mime: String
+    /// The earlier entry it is about, for a spoken annotation.
+    public let parentID: UUID?
 
-    public init(id: UUID, occurredAt: Date, kind: String = "voice", mime: String = "audio/flac") {
+    public init(
+        id: UUID, occurredAt: Date, kind: String = "voice", mime: String = "audio/flac", parentID: UUID? = nil
+    ) {
         self.id = id
         self.occurredAt = occurredAt
         self.kind = kind
         self.mime = mime
+        self.parentID = parentID
     }
 }
 
@@ -67,6 +72,7 @@ public struct Outbox: Sendable {
         /// Absent in notes written before pictures existed: a recording.
         var kind: String?
         var mime: String?
+        var parentID: UUID?
     }
 
     /// The file of a recording or picture. The name ends in `.flac` for
@@ -89,12 +95,13 @@ public struct Outbox: Sendable {
     }
 
     /// Takes over a finished recording, moving its file here.
-    public func keep(_ file: URL, id: UUID, occurredAt: Date) throws {
+    public func keep(_ file: URL, id: UUID, occurredAt: Date, parentID: UUID? = nil) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: file, to: audioURL(id))
         // Written last and in one step: a recording counts as kept only once
         // its note exists.
-        try JSONEncoder().encode(Note(occurredAt: occurredAt)).write(to: noteURL(id), options: .atomic)
+        try JSONEncoder().encode(Note(occurredAt: occurredAt, parentID: parentID))
+            .write(to: noteURL(id), options: .atomic)
     }
 
     /// Everything waiting, oldest first.
@@ -110,7 +117,8 @@ public struct Outbox: Sendable {
                     FileManager.default.fileExists(atPath: audioURL(id).path)
                 else { return nil }
                 return PendingRecording(
-                    id: id, occurredAt: note.occurredAt, kind: note.kind ?? "voice", mime: note.mime ?? "audio/flac")
+                    id: id, occurredAt: note.occurredAt, kind: note.kind ?? "voice", mime: note.mime ?? "audio/flac",
+                    parentID: note.parentID)
             }
             .sorted { $0.occurredAt < $1.occurredAt }
     }

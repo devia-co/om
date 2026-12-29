@@ -262,6 +262,74 @@ final class OmUITests: XCTestCase {
     }
 
     @MainActor
+    func testAnnotatesAPictureByTextAndByVoice() {
+        let app = launch()
+        signIn(to: app)
+        element("toolbar.addpictures", in: app).click()
+        XCTAssertTrue(element("detail.picture", in: app).waitForExistence(timeout: 10))
+
+        // A typed note about the picture appears under it, and the picture
+        // stays on screen.
+        let field = element("note.field", in: app)
+        XCTAssertFalse(element("note.save", in: app).isEnabled)
+        field.click()
+        field.typeText("The error shows after login.")
+        element("note.save", in: app).click()
+        let annotations = app.descendants(matching: .any).matching(identifier: "detail.annotation")
+        XCTAssertTrue(annotations.element(boundBy: 0).waitForExistence(timeout: 10))
+        XCTAssertTrue(text(of: annotations.element(boundBy: 0)).contains("The error shows after login."))
+        XCTAssertTrue(element("detail.picture", in: app).exists)
+        XCTAssertFalse(element("note.problem", in: app).exists)
+        XCTAssertEqual(server.createdKinds, ["text", "image"])
+
+        // So does a spoken one, whose words arrive once it is transcribed.
+        XCTAssertTrue(element("detail.recordabout", in: app).isEnabled)
+        element("detail.recordabout", in: app).click()
+        XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5), "the recording starts")
+        element("recording.stop", in: app).click()
+        XCTAssertTrue(annotations.element(boundBy: 1).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("detail.picture", in: app).exists)
+        XCTAssertEqual(server.createdKinds, ["voice", "text", "image"])
+        XCTAssertEqual(server.createdAnnotationCount, 2)
+        server.finishTranscriptions(with: "This is a test recording.")
+        XCTAssertTrue(eventually { self.text(of: annotations.element(boundBy: 1)).contains("This is a test recording.") })
+
+        // Each is also an entry of its own in the timeline, and leads back
+        // to the picture.
+        let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
+        XCTAssertEqual(rows.count, 3)
+        rows.element(boundBy: 1).click()
+        XCTAssertTrue(element("detail.parent", in: app).waitForExistence(timeout: 5))
+        XCTAssertEqual(text(of: element("detail.body", in: app)), "The error shows after login.")
+        element("detail.parent", in: app).click()
+        XCTAssertTrue(element("detail.picture", in: app).waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testWritesANoteOfItsOwn() {
+        let app = launch()
+        signIn(to: app)
+
+        element("toolbar.write", in: app).click()
+        let field = element("note.field", in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.click()
+        field.typeText("Call the landlord tomorrow.")
+        element("note.save", in: app).click()
+
+        let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
+        XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))
+        XCTAssertTrue(text(of: rows.element(boundBy: 0)).contains("Call the landlord tomorrow."))
+        XCTAssertTrue(element("detail.body", in: app).waitForExistence(timeout: 5))
+        XCTAssertEqual(text(of: element("detail.body", in: app)), "Call the landlord tomorrow.")
+        // Typed text is neither played nor transcribed.
+        XCTAssertFalse(element("detail.play", in: app).exists)
+        XCTAssertFalse(element("detail.status", in: app).exists)
+        XCTAssertEqual(server.createdKinds, ["text"])
+        XCTAssertEqual(server.createdAnnotationCount, 0)
+    }
+
+    @MainActor
     func testKeepsAPictureThatCouldNotBeSentAndSendsItOnTryAgain() {
         server.refusesUploads = true
         let app = launch()

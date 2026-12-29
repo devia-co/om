@@ -1,0 +1,110 @@
+import OmCore
+import SwiftUI
+
+/// A field for typed text and a button to save it. What was typed stays
+/// until it has been saved.
+struct NoteComposer: View {
+    let model: AppModel
+    /// The entry the note is about; `nil` for a note of its own.
+    let parentID: Entry.ID?
+    let prompt: LocalizedStringKey
+    /// Called once the note is saved.
+    var saved: () -> Void = {}
+    @State private var text = ""
+    @State private var isSaving = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .bottom) {
+                TextField(prompt, text: $text, axis: .vertical)
+                    .lineLimit(1...6)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("note.field")
+                Button("Save Note") {
+                    isSaving = true
+                    Task {
+                        if await model.addNote(text, about: parentID) {
+                            text = ""
+                            saved()
+                        }
+                        isSaving = false
+                    }
+                }
+                .disabled(isSaving || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("note.save")
+            }
+            if let problem = model.noteProblem {
+                Text(problem.message)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("note.problem")
+            }
+        }
+    }
+}
+
+/// The toolbar's button for typing a note that is about nothing else.
+struct WriteNoteButton: View {
+    let model: AppModel
+    @State private var isWriting = false
+
+    var body: some View {
+        Button("Write a Note", systemImage: "square.and.pencil") {
+            isWriting = true
+        }
+        .accessibilityIdentifier("toolbar.write")
+        .popover(isPresented: $isWriting, arrowEdge: .bottom) {
+            NoteComposer(model: model, parentID: nil, prompt: "What do you want to note?") {
+                isWriting = false
+            }
+            .padding()
+            .frame(width: 380)
+        }
+    }
+}
+
+/// What has been written or said about an entry, and the ways to add more.
+struct AnnotationsSection: View {
+    let model: AppModel
+    let entry: Entry
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // The ways to add a note come first, so that they stay in reach
+            // however many notes there are.
+            HStack {
+                Text("Notes about this")
+                    .font(.headline)
+                Spacer()
+                Button("Record a Note About This", systemImage: "record.circle") {
+                    Task { await model.startRecording(about: entry.id) }
+                }
+                .disabled(model.capture != .idle)
+                .accessibilityIdentifier("detail.recordabout")
+            }
+            NoteComposer(model: model, parentID: entry.id, prompt: "Write a note about this")
+            ForEach(model.annotations(of: entry)) { annotation in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(annotation.occurredAt, format: .dateTime.day().month().year().hour().minute())
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    // The words themselves carry the identifier: selectable
+                    // text does not lend its words to a combined element.
+                    if let body = annotation.body {
+                        Text(body)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("detail.annotation")
+                    } else if let transcript = annotation.transcript {
+                        Text(transcript.text)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("detail.annotation")
+                    } else {
+                        Text("Voice note")
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("detail.annotation")
+                    }
+                }
+            }
+        }
+    }
+}

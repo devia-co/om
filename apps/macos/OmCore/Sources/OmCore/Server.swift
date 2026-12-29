@@ -111,19 +111,25 @@ public struct Server: Sendable {
 
     /// Creates the entry for a stored recording or picture. The id is chosen by
     /// the app, so asking twice gives the same entry, not two.
+    ///
+    /// `body` is typed text; `parentID` names the earlier entry this one is
+    /// about. What is `nil` is left out of the request.
     public func createEntry(
-        id: UUID, kind: String = "voice", occurredAt: Date, blobHash: String, token: String
+        id: UUID, kind: String = "voice", occurredAt: Date, blobHash: String?, body: String? = nil,
+        parentID: UUID? = nil, token: String
     ) async throws(ServerError) -> Entry {
         struct NewEntry: Encodable {
             let id: String
             let kind: String
             let occurred_at: String
-            let blob_hash: String
+            let blob_hash: String?
+            let body: String?
+            let parent_id: String?
         }
         let new = NewEntry(
             id: id.uuidString.lowercased(), kind: kind,
             occurred_at: occurredAt.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)),
-            blob_hash: blobHash)
+            blob_hash: blobHash, body: body, parent_id: parentID?.uuidString.lowercased())
 
         var request = URLRequest(url: baseURL.appending(path: "entries"))
         request.httpMethod = "POST"

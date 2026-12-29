@@ -45,3 +45,4 @@ One file per decision, numbered, never renumbered.
 | 0035 | Pictures, typed text and annotations in the server | accepted |
 | 0036 | Pictures in the Mac app | accepted |
 | 0037 | Mutation testing runs in CI, when asked | accepted |
+| 0038 | Typed notes and annotations in the Mac app | accepted |
