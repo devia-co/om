@@ -50,3 +50,4 @@ One file per decision, numbered, never renumbered.
 | 0040 | The Android app | accepted |
 | 0041 | The Android app's end-to-end tests run against the real server | accepted |
 | 0042 | The core keeps and sends what a person adds; photographs on Android | accepted |
+| 0043 | Three wrong codes cost a minute, not an hour | accepted |

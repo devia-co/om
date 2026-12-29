@@ -16,7 +16,7 @@ pub const SESSION_IDLE_LIMIT: Duration = Duration::days(30);
 /// Wrong codes allowed before sign-in is locked.
 const FAILURES_BEFORE_LOCK: i32 = 3;
 /// How long the first lock lasts. Each further wrong code doubles it.
-const FIRST_LOCK: Duration = Duration::hours(1);
+const FIRST_LOCK: Duration = Duration::minutes(1);
 const LONGEST_LOCK: Duration = Duration::hours(24);
 
 /// What the authenticator app shows next to the code.
@@ -26,13 +26,16 @@ const ACCOUNT: &str = "om.devia.co";
 /// How long sign-in stays locked after this many wrong codes in a row, or
 /// `None` if it is not locked yet.
 ///
-/// A six-digit code can be guessed, so guesses are made scarce: three, then
-/// one per lock, with locks of 1, 2, 4, 8, 16 and then 24 hours.
+/// A slip costs the owner a minute (ADR 0043). A six-digit code can be
+/// guessed, though, so guesses are made scarce for whoever keeps at it:
+/// three, then one per lock, with locks of 1, 2, 4 minutes and so on,
+/// doubling up to 24 hours.
 pub fn lock_after(failed_attempts: i32) -> Option<Duration> {
     if failed_attempts < FAILURES_BEFORE_LOCK {
         return None;
     }
-    let doublings = (failed_attempts - FAILURES_BEFORE_LOCK).min(5) as u32;
+    // Eleven doublings of a minute already pass a day.
+    let doublings = (failed_attempts - FAILURES_BEFORE_LOCK).min(11) as u32;
     Some((FIRST_LOCK * 2_i32.pow(doublings)).min(LONGEST_LOCK))
 }
 
@@ -234,15 +237,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn three_wrong_codes_lock_for_an_hour_then_each_one_doubles_up_to_a_day() {
+    fn three_wrong_codes_lock_for_a_minute_then_each_one_doubles_up_to_a_day() {
         assert_eq!(lock_after(0), None);
         assert_eq!(lock_after(2), None);
-        assert_eq!(lock_after(3), Some(Duration::hours(1)));
-        assert_eq!(lock_after(4), Some(Duration::hours(2)));
-        assert_eq!(lock_after(5), Some(Duration::hours(4)));
-        assert_eq!(lock_after(6), Some(Duration::hours(8)));
-        assert_eq!(lock_after(7), Some(Duration::hours(16)));
-        assert_eq!(lock_after(8), Some(Duration::hours(24)));
+        assert_eq!(lock_after(3), Some(Duration::minutes(1)));
+        assert_eq!(lock_after(4), Some(Duration::minutes(2)));
+        assert_eq!(lock_after(5), Some(Duration::minutes(4)));
+        assert_eq!(lock_after(9), Some(Duration::minutes(64)));
+        assert_eq!(lock_after(13), Some(Duration::minutes(1024)));
+        assert_eq!(lock_after(14), Some(Duration::hours(24)));
+        assert_eq!(lock_after(15), Some(Duration::hours(24)));
         assert_eq!(lock_after(1000), Some(Duration::hours(24)));
     }
 
