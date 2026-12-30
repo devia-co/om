@@ -2,6 +2,7 @@ package co.devia.om
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -11,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +28,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +58,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -163,8 +170,22 @@ private fun Timeline(state: State, om: Om) {
     val notes = remember(state.entries, opened?.id) { opened?.let { om.notesAbout(it.id) }.orEmpty() }
     BackHandler(enabled = opened != null) { open = null }
 
+    // While recording, the phone shows that om is listening, with a way to
+    // stop. It asks the person once whether om may show that; the recording
+    // goes on whatever the answer.
+    val mayNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     // Said about the entry that is open, if one is.
-    val record = { microphoneProblem = if (om.startRecording(opened?.id)) null else R.string.problem_microphone }
+    val record = {
+        val started = om.startRecording(opened?.id)
+        microphoneProblem = if (started) null else R.string.problem_microphone
+        if (
+            started &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            mayNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     // The phone asks the person, the first time, whether om may listen.
     val mayListen =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -183,6 +204,18 @@ private fun Timeline(state: State, om: Om) {
             photograph?.let { if (taken) om.addPictures(listOf(it)) else om.forgetPhotograph(it) }
             photograph = null
         }
+
+    // Whether what can be added is being offered.
+    var adding by remember { mutableStateOf(false) }
+    val addLabel = stringResource(R.string.add)
+    // Records, once the phone has been asked whether om may listen.
+    val listen = {
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            record()
+        } else {
+            mayListen.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     Scaffold(
         // Above the keyboard when it is up, so that what is being typed shows.
@@ -229,40 +262,63 @@ private fun Timeline(state: State, om: Om) {
                         }
                     }
                 }
-            } else BottomAppBar {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(
-                        onClick = {
-                            val allowed = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                            if (allowed == PackageManager.PERMISSION_GRANTED) {
-                                record()
-                            } else {
-                                mayListen.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        },
-                        modifier = Modifier.testTag("add.record"),
-                    ) {
-                        Text(stringResource(if (opened == null) R.string.record else R.string.record_about))
+            } else if (opened != null) {
+                // About the entry that is open there is one thing to add by
+                // a button; its typed notes have a field of their own.
+                BottomAppBar {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        TextButton(onClick = listen, modifier = Modifier.testTag("add.record")) {
+                            Text(stringResource(R.string.record_about))
+                        }
                     }
-                    if (opened == null) TextButton(
-                        onClick = {
-                            gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                        modifier = Modifier.testTag("add.pictures"),
+                }
+            }
+        },
+        // On the timeline, one button: touched, it offers what can be added,
+        // one under the other.
+        floatingActionButton = {
+            if (opened == null && state.recording == null) {
+                Box {
+                    FloatingActionButton(
+                        onClick = { adding = true },
+                        modifier = Modifier.testTag("add").semantics { contentDescription = addLabel },
                     ) {
-                        Text(stringResource(R.string.add_pictures))
+                        Text("+", style = MaterialTheme.typography.headlineMedium)
                     }
-                    if (opened == null) TextButton(
-                        onClick = {
-                            photograph = om.newPhotograph()
-                            photograph?.let(camera::launch)
-                        },
-                        modifier = Modifier.testTag("add.photograph"),
-                    ) {
-                        Text(stringResource(R.string.take_photograph))
-                    }
-                    if (opened == null) TextButton(onClick = { writing = true }, modifier = Modifier.testTag("add.note")) {
-                        Text(stringResource(R.string.note))
+                    DropdownMenu(expanded = adding, onDismissRequest = { adding = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.record)) },
+                            onClick = {
+                                adding = false
+                                listen()
+                            },
+                            modifier = Modifier.testTag("add.record"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.add_pictures)) },
+                            onClick = {
+                                adding = false
+                                gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                            modifier = Modifier.testTag("add.pictures"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.take_photograph)) },
+                            onClick = {
+                                adding = false
+                                photograph = om.newPhotograph()
+                                photograph?.let(camera::launch)
+                            },
+                            modifier = Modifier.testTag("add.photograph"),
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.write_note)) },
+                            onClick = {
+                                adding = false
+                                writing = true
+                            },
+                            modifier = Modifier.testTag("add.note"),
+                        )
                     }
                 }
             }
