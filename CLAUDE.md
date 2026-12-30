@@ -76,6 +76,7 @@ Bootstrap credentials are in the macOS Keychain (account = the macOS user). The 
 | `backblaze-key-id-personal-log` | Backblaze B2 key ID |
 | `backblaze-app-key-personal-log` | Backblaze B2 application key (all buckets) |
 | `github-packages-token-personal-log` | GitHub token that can only read packages; the server uses it to fetch the backend's image |
+| `anthropic-api-key-personal-log` | Claude API key; the server uses it to read pictures (ADR 0058). Optional: without it pictures are not read |
 
 Read one with `security find-generic-password -a "$USER" -s <service> -w`, into an environment variable, never to the terminal.
 

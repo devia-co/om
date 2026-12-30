@@ -18,7 +18,10 @@ TF_VAR_registry_token="$(secret github-packages-token-personal-log)"
 # GitHub: the token `gh` already holds for the account that drives this
 # repository. Never the machine's default account (see CLAUDE.md).
 GITHUB_TOKEN="$(gh auth token --user zesantos)"
-export B2_APPLICATION_KEY_ID B2_APPLICATION_KEY NEON_API_KEY HCLOUD_TOKEN TF_VAR_registry_token GITHUB_TOKEN
+# The key that lets the server ask Claude what pictures show (ADR 0058).
+# Optional: while the Keychain has none, the server reads no pictures.
+TF_VAR_reader_key="$(secret anthropic-api-key-personal-log 2>/dev/null || true)"
+export B2_APPLICATION_KEY_ID B2_APPLICATION_KEY NEON_API_KEY HCLOUD_TOKEN TF_VAR_registry_token TF_VAR_reader_key GITHUB_TOKEN
 
 # The state bucket is reached through B2's S3-compatible API, which takes the
 # same key pair under AWS's variable names.

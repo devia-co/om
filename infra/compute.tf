@@ -160,6 +160,17 @@ variable "registry_token" {
   ephemeral = true
 }
 
+# Lets the server ask Claude what pictures show (ADR 0058). A key the owner
+# makes by hand in the Claude Console, kept in the Keychain and passed in by
+# ./tf. Empty while there is none: the server then reads no pictures.
+# Ephemeral: it is not written to Terraform's state.
+variable "reader_key" {
+  type      = string
+  sensitive = true
+  ephemeral = true
+  default   = ""
+}
+
 locals {
   registry_user = "zesantos"
 
@@ -192,7 +203,7 @@ locals {
 resource "terraform_data" "server_settings" {
   # Copied again when the machine is replaced, or when the application's
   # settings or one of the server's files change. After changing the owner
-  # role's password in Neon or the registry token, run
+  # role's password in Neon, the registry token or the reader's key, run
   # `./tf apply -var ssh_open=true -replace=terraform_data.server_settings`.
   triggers_replace = [
     hcloud_server.om.id,
@@ -259,6 +270,13 @@ resource "terraform_data" "server_settings" {
     destination = "/etc/om/owner.env"
   }
 
+  # Read by the serving container. Empty without a key, which the backend
+  # takes as "do not read pictures".
+  provisioner "file" {
+    content     = var.reader_key == "" ? "" : "ANTHROPIC_API_KEY=${var.reader_key}\n"
+    destination = "/etc/om/reader.env"
+  }
+
   provisioner "file" {
     content     = var.registry_token
     destination = "/etc/om/registry-token"
@@ -268,7 +286,7 @@ resource "terraform_data" "server_settings" {
   # versions, so the first check finds everything in place.
   provisioner "remote-exec" {
     inline = [
-      "chmod 0600 /etc/om/app.env /etc/om/owner.env /etc/om/registry-token",
+      "chmod 0600 /etc/om/app.env /etc/om/owner.env /etc/om/reader.env /etc/om/registry-token",
       "docker login ghcr.io --username ${local.registry_user} --password-stdin < /etc/om/registry-token",
       "rm /etc/om/registry-token",
       "chmod 0755 /usr/local/bin/om-update",

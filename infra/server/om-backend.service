@@ -14,6 +14,7 @@ ExecStartPre=-/usr/bin/docker rm --force om-backend
 ExecStart=/usr/bin/docker run --rm --name om-backend \
   --env-file /etc/om/app.env \
   --env-file /etc/om/whisper.env \
+  --env-file /etc/om/reader.env \
   --volume /var/lib/om/models:/models:ro \
   --publish 127.0.0.1:8080:8080 \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
