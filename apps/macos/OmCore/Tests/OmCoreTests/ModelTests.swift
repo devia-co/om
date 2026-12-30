@@ -1,4 +1,6 @@
 import Foundation
+import Observation
+import Synchronization
 import class OmRust.Client
 import OmStandIn
 import Testing
@@ -528,6 +530,26 @@ private func impossibleFolder() -> URL {
         #expect(await world.model.addNote("Too late.") == false)
 
         #expect(world.stub.createdEntryCount == 0)
+    }
+
+    @Test func aWindowShowingAnEntrysNotesIsToldWhenOneArrives() async throws {
+        let world = try await World.signedIn()
+        await world.model.addPictures([pngPicture])
+        let picture = try #require(world.model.entries.first)
+
+        // What a window does: it reads the notes, and is told when what it
+        // read has changed, so that it reads them again.
+        let told = Mutex(false)
+        withObservationTracking {
+            #expect(world.model.annotations(of: picture).isEmpty)
+        } onChange: {
+            told.withLock { $0 = true }
+        }
+
+        #expect(await world.model.addNote("The error shows after login.", about: picture.id))
+
+        #expect(told.withLock { $0 })
+        #expect(world.model.annotations(of: picture).map(\.body) == ["The error shows after login."])
     }
 
     @Test func notesAboutAnEntryStayWithItTypedOrSaid() async throws {
