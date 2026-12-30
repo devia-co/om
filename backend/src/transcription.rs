@@ -1,19 +1,22 @@
 //! Turning recordings into text, in the background (ADR 0011).
 //!
-//! Creating a voice entry adds a row to `jobs`. A worker takes waiting jobs
-//! one at a time, oldest first, hands the recording to a [`Transcriber`] and
-//! stores what comes back as a derivation of the entry. The entry itself is
-//! never touched: a transcript can be thrown away and made again.
+//! Creating a voice entry adds a `transcribe` job. The worker in [`jobs`]
+//! hands the recording to a [`Transcriber`] and stores what comes back as
+//! the entry's `transcript`.
 
-use std::{future::Future, pin::Pin, sync::Arc, time::Duration};
+use std::{future::Future, ops::Deref, sync::Arc, time::Duration};
 
 use async_trait::async_trait;
 use bytes::Bytes;
 use serde::Serialize;
 use sqlx::PgPool;
-use uuid::Uuid;
 
-use crate::blobs::BlobStore;
+use crate::{
+    blobs::BlobStore,
+    jobs::{self, Derived, Deriver},
+};
+
+pub use crate::jobs::MAX_ATTEMPTS;
 
 /// What a transcriber heard in a recording.
 pub struct Transcript {
@@ -61,134 +64,67 @@ pub trait Transcriber: Send + Sync {
     async fn transcribe(&self, recording: Bytes) -> Result<Transcript, TranscribeError>;
 }
 
-/// How many times a recording is tried before its job is marked as failed.
-pub const MAX_ATTEMPTS: i32 = 3;
+/// The kind of job, and of derivation, that transcription is.
+const JOB: &str = "transcribe";
+const DERIVATION: &str = "transcript";
 
-/// Deals with jobs that were being worked on when the server last stopped:
-/// they go back to waiting, or to failed if that was their last attempt.
-/// Returns how many there were.
-///
-/// Stopping counts as an attempt on purpose. A recording that makes the
-/// server run out of memory would otherwise be retried for ever.
-pub async fn recover(db: &PgPool) -> Result<u64, sqlx::Error> {
-    let recovered = sqlx::query!(
-        "UPDATE jobs
-         SET status = CASE WHEN attempts >= $1 THEN 'failed' ELSE 'waiting' END,
-             last_error = 'the server stopped while this was running',
-             updated_at = now()
-         WHERE kind = 'transcribe' AND status = 'running'",
-        MAX_ATTEMPTS
-    )
-    .execute(db)
-    .await?;
-    Ok(recovered.rows_affected())
+/// A transcriber, as the background worker sees it.
+struct Transcribing<P>(P);
+
+#[async_trait]
+impl<T, P> Deriver for Transcribing<P>
+where
+    T: Transcriber + ?Sized,
+    P: Deref<Target = T> + Send + Sync,
+{
+    fn job(&self) -> &'static str {
+        JOB
+    }
+
+    fn derivation(&self) -> &'static str {
+        DERIVATION
+    }
+
+    fn model(&self) -> String {
+        self.0.model().to_string()
+    }
+
+    fn file(&self) -> &'static str {
+        "recording"
+    }
+
+    async fn derive(&self, file: Bytes, _mime: &str) -> Result<Derived, String> {
+        match self.0.transcribe(file).await {
+            Ok(transcript) => Ok(Derived {
+                content: transcript.text,
+                detail: serde_json::json!({
+                    "language": transcript.language,
+                    "segments": transcript.segments,
+                }),
+            }),
+            Err(error) => Err(format!("transcribing: {error}")),
+        }
+    }
 }
 
-/// Works on the oldest waiting job, if there is one, and returns whether
-/// there was. A job that fails goes back to waiting until it has been tried
-/// [`MAX_ATTEMPTS`] times; the reason is kept in `last_error`.
-///
-/// An error from this function is the database failing, not the job.
+/// Deals with transcriptions that were in progress when the server last
+/// stopped. Returns how many there were.
+pub async fn recover(db: &PgPool) -> Result<u64, sqlx::Error> {
+    jobs::recover(db, JOB).await
+}
+
+/// Transcribes the oldest waiting recording, if there is one. Says whether
+/// there was one.
 pub async fn work_once(
     db: &PgPool,
     blobs: &dyn BlobStore,
     transcriber: &dyn Transcriber,
 ) -> Result<bool, sqlx::Error> {
-    // Taking the job and marking it as running is one statement, so two
-    // workers can never take the same job.
-    let Some(job) = sqlx::query!(
-        "UPDATE jobs
-         SET status = 'running', attempts = attempts + 1, updated_at = now()
-         WHERE id = (
-             SELECT id FROM jobs
-             WHERE kind = 'transcribe' AND status = 'waiting'
-             ORDER BY created_at, id
-             LIMIT 1
-             FOR UPDATE SKIP LOCKED
-         )
-         RETURNING id, entry_id"
-    )
-    .fetch_optional(db)
-    .await?
-    else {
-        return Ok(false);
-    };
-
-    match attempt(db, blobs, transcriber, job.entry_id).await? {
-        Ok(transcript) => {
-            let detail = serde_json::json!({
-                "language": transcript.language,
-                "segments": transcript.segments,
-            });
-            // The transcript and the job's new status are saved together:
-            // a job is never done without its transcript.
-            let mut saving = db.begin().await?;
-            sqlx::query!(
-                "INSERT INTO derivations (entry_id, kind, model, content, detail)
-                 VALUES ($1, 'transcript', $2, $3, $4)",
-                job.entry_id,
-                transcriber.model(),
-                transcript.text,
-                detail
-            )
-            .execute(&mut *saving)
-            .await?;
-            sqlx::query!(
-                "UPDATE jobs SET status = 'done', last_error = NULL, updated_at = now()
-                 WHERE id = $1",
-                job.id
-            )
-            .execute(&mut *saving)
-            .await?;
-            saving.commit().await?;
-        }
-        Err(reason) => {
-            sqlx::query!(
-                "UPDATE jobs
-                 SET status = CASE WHEN attempts >= $2 THEN 'failed' ELSE 'waiting' END,
-                     last_error = $3,
-                     updated_at = now()
-                 WHERE id = $1",
-                job.id,
-                MAX_ATTEMPTS,
-                reason
-            )
-            .execute(db)
-            .await?;
-        }
-    }
-    Ok(true)
+    jobs::work_once(db, blobs, &Transcribing(transcriber)).await
 }
 
-/// One try at transcribing the recording of an entry. The inner result is
-/// the job's: a transcript, or the reason there is none.
-async fn attempt(
-    db: &PgPool,
-    blobs: &dyn BlobStore,
-    transcriber: &dyn Transcriber,
-    entry_id: Uuid,
-) -> Result<Result<Transcript, String>, sqlx::Error> {
-    let hash = sqlx::query_scalar!("SELECT blob_hash FROM entries WHERE id = $1", entry_id)
-        .fetch_one(db)
-        .await?;
-    let Some(hash) = hash else {
-        return Ok(Err("the entry has no recording".to_string()));
-    };
-    let recording = match blobs.get(&hash).await {
-        Ok(recording) => recording,
-        Err(error) => return Ok(Err(format!("reading the recording: {error}"))),
-    };
-    match transcriber.transcribe(recording).await {
-        Ok(transcript) => Ok(Ok(transcript)),
-        Err(error) => Ok(Err(format!("transcribing: {error}"))),
-    }
-}
-
-/// Works through the jobs until `stop` completes, looking again every
-/// `pause` when there is nothing to do. Started once, beside the server.
-///
-/// If the database fails, the failure is logged and the worker tries again
-/// after `pause`: it does not give up, because nothing would restart it.
+/// Transcribes waiting recordings until `stop` resolves, looking again every
+/// `pause` when there are none.
 pub async fn run(
     db: PgPool,
     blobs: Arc<dyn BlobStore>,
@@ -196,37 +132,5 @@ pub async fn run(
     pause: Duration,
     stop: impl Future<Output = ()> + Send + 'static,
 ) {
-    work_until(db, blobs, transcriber, pause, Box::pin(stop)).await
-}
-
-/// `run`, with the signal to stop in one fixed shape.
-async fn work_until(
-    db: PgPool,
-    blobs: Arc<dyn BlobStore>,
-    transcriber: Arc<dyn Transcriber>,
-    pause: Duration,
-    mut stop: Pin<Box<dyn Future<Output = ()> + Send>>,
-) {
-    if let Err(error) = recover(&db).await {
-        eprintln!("transcription: could not recover interrupted jobs: {error}");
-    }
-    loop {
-        let worked = tokio::select! {
-            _ = &mut stop => return,
-            worked = work_once(&db, blobs.as_ref(), transcriber.as_ref()) => worked,
-        };
-        let busy = match worked {
-            Ok(busy) => busy,
-            Err(error) => {
-                eprintln!("transcription: the database failed: {error}");
-                false
-            }
-        };
-        if !busy {
-            tokio::select! {
-                _ = &mut stop => return,
-                _ = tokio::time::sleep(pause) => {}
-            }
-        }
-    }
+    jobs::run(db, blobs, Arc::new(Transcribing(transcriber)), pause, stop).await
 }

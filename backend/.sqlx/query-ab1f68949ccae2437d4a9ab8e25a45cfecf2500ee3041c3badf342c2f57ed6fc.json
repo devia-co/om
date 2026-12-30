@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT e.id, e.kind, e.occurred_at, e.recorded_at, e.body, e.parent_id,\n                  b.hash AS \"blob_hash?\", b.mime AS \"blob_mime?\", b.bytes AS \"blob_bytes?\",\n                  b.duration_ms AS \"blob_duration_ms?\",\n                  t.content AS \"transcript_text?\", t.model AS \"transcript_model?\",\n                  t.detail AS \"transcript_detail?\",\n                  j.status AS \"transcription?\"\n           FROM entries e\n           LEFT JOIN blobs b ON b.hash = e.blob_hash\n           LEFT JOIN LATERAL (\n               SELECT content, model, detail FROM derivations\n               WHERE entry_id = e.id AND kind = 'transcript'\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) t ON true\n           LEFT JOIN LATERAL (\n               SELECT status FROM jobs\n               WHERE entry_id = e.id AND kind = 'transcribe'\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) j ON true\n           WHERE e.owner_id = $1\n             AND ($2::uuid IS NULL OR e.id = $2)\n             AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))\n             AND ($6::text IS NULL\n                  OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, ''))\n                     @@ to_tsquery('om_search', $6))\n           ORDER BY e.occurred_at DESC, e.id DESC\n           LIMIT $5",
+  "query": "SELECT e.id, e.kind, e.occurred_at, e.recorded_at, e.body, e.parent_id,\n                  b.hash AS \"blob_hash?\", b.mime AS \"blob_mime?\", b.bytes AS \"blob_bytes?\",\n                  b.duration_ms AS \"blob_duration_ms?\",\n                  t.kind AS \"derived_kind?\", t.content AS \"derived_text?\",\n                  t.model AS \"derived_model?\", t.detail AS \"derived_detail?\",\n                  j.kind AS \"job_kind?\", j.status AS \"job_status?\"\n           FROM entries e\n           LEFT JOIN blobs b ON b.hash = e.blob_hash\n           LEFT JOIN LATERAL (\n               SELECT kind, content, model, detail FROM derivations\n               WHERE entry_id = e.id AND kind IN ('transcript', 'description')\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) t ON true\n           LEFT JOIN LATERAL (\n               SELECT kind, status FROM jobs\n               WHERE entry_id = e.id AND kind IN ('transcribe', 'read')\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) j ON true\n           WHERE e.owner_id = $1\n             AND ($2::uuid IS NULL OR e.id = $2)\n             AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))\n             AND ($6::text IS NULL\n                  OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, ''))\n                     @@ to_tsquery('om_search', $6))\n           ORDER BY e.occurred_at DESC, e.id DESC\n           LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -115,7 +115,18 @@
       },
       {
         "ordinal": 10,
-        "name": "transcript_text?",
+        "name": "derived_kind?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "derivations",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "derived_text?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -125,8 +136,8 @@
         }
       },
       {
-        "ordinal": 11,
-        "name": "transcript_model?",
+        "ordinal": 12,
+        "name": "derived_model?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -136,8 +147,8 @@
         }
       },
       {
-        "ordinal": 12,
-        "name": "transcript_detail?",
+        "ordinal": 13,
+        "name": "derived_detail?",
         "type_info": "Jsonb",
         "origin": {
           "Table": {
@@ -147,8 +158,19 @@
         }
       },
       {
-        "ordinal": 13,
-        "name": "transcription?",
+        "ordinal": 14,
+        "name": "job_kind?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "jobs",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "job_status?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -182,8 +204,10 @@
       false,
       false,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "01380715402cc1dea13c59706ad25edcebd6ad3c28dcc35569d44e5a3dc8b0db"
+  "hash": "ab1f68949ccae2437d4a9ab8e25a45cfecf2500ee3041c3badf342c2f57ed6fc"
 }

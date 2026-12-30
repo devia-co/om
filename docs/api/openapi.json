@@ -568,6 +568,81 @@
           }
         }
       },
+      "Description": {
+        "type": "object",
+        "description": "What a picture shows, as a reader wrote it down.",
+        "required": [
+          "text",
+          "model",
+          "doubts"
+        ],
+        "properties": {
+          "diagram": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Diagram",
+                "description": "The picture as a diagram, when it is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "doubts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the reader could not make out, or was unsure of."
+          },
+          "model": {
+            "type": "string",
+            "description": "The reader that wrote it."
+          },
+          "text": {
+            "type": "string",
+            "description": "Everything the picture shows, in prose."
+          }
+        }
+      },
+      "Diagram": {
+        "type": "object",
+        "description": "A diagram as data: what was drawn and where. Enough to draw it again in\nthe same arrangement, and to turn it into any diagram language later.\n\nEvery position is in the units of `size`, from the picture's top left.",
+        "required": [
+          "size"
+        ],
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            },
+            "description": "Lines and arrows."
+          },
+          "shapes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Shape"
+            },
+            "description": "Boxes and other outlines, groups among them, in the order to draw\nthem: what lies behind comes first."
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "The width and height that positions are measured against."
+          },
+          "texts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            },
+            "description": "Words that stand on their own, outside any shape."
+          }
+        }
+      },
       "Entry": {
         "type": "object",
         "description": "An entry as shown in the timeline.",
@@ -595,6 +670,17 @@
             ],
             "description": "Text typed by the person, if any."
           },
+          "description": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Description",
+                "description": "What the picture shows, in the newest reading of it, once there is\none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -613,6 +699,13 @@
             ],
             "format": "uuid",
             "description": "The entry this one annotates, if any."
+          },
+          "reading": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the reading of the picture stands: `waiting`, `running`, `done`\nor `failed`. Absent for entries that are not pictures."
           },
           "recorded_at": {
             "type": "string",
@@ -652,6 +745,90 @@
           "version": {
             "type": "string",
             "description": "The commit this build was made from, or `dev` for a local build."
+          }
+        }
+      },
+      "Label": {
+        "type": "object",
+        "description": "Words on their own in a diagram.",
+        "required": [
+          "at",
+          "text"
+        ],
+        "properties": {
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "The middle of the words."
+          },
+          "colour": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The colour, as `#rrggbb`, when it is not the usual ink."
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "Link": {
+        "type": "object",
+        "description": "One line or arrow in a diagram.",
+        "required": [
+          "route"
+        ],
+        "properties": {
+          "arrow": {
+            "type": "string",
+            "description": "Where it has arrowheads: `none`, `end`, `start` or `both`."
+          },
+          "dashed": {
+            "type": "boolean",
+            "description": "Whether it is a dashed line."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The shape it leaves, when it leaves one."
+          },
+          "route": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "format": "float"
+              }
+            },
+            "description": "The points it passes through, corners included, start to end."
+          },
+          "stroke": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Its colour, as `#rrggbb`, when it is not the usual ink."
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The words written on it, if any."
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The shape it reaches, when it reaches one."
           }
         }
       },
@@ -765,6 +942,61 @@
           "token": {
             "type": "string",
             "description": "The session token: 64 hexadecimal characters. Shown only this once."
+          }
+        }
+      },
+      "Shape": {
+        "type": "object",
+        "description": "One outline in a diagram and the words inside it.",
+        "required": [
+          "id",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "Left, top, right, bottom."
+          },
+          "dashed": {
+            "type": "boolean",
+            "description": "Whether its border is a dashed line."
+          },
+          "fill": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The colour inside, as `#rrggbb`, when it has one."
+          },
+          "group": {
+            "type": "boolean",
+            "description": "Whether it holds other shapes: its words then sit at its top left."
+          },
+          "id": {
+            "type": "string",
+            "description": "A name for links to refer to; unique within the diagram."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The words inside, line by line, as written."
+          },
+          "outline": {
+            "type": "string",
+            "description": "`rectangle`, `rounded`, `ellipse`, `diamond` or `cylinder`."
+          },
+          "stroke": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The colour of the border, as `#rrggbb`, when it is not the usual ink."
           }
         }
       },
