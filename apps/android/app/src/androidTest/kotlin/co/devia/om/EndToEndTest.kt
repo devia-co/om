@@ -214,8 +214,12 @@ class EndToEndTest {
         look()
     }
 
+    // Looked for among the parts of a row too: a row that can be touched
+    // is one thing to the tests otherwise, and what is in it is not found.
     private fun waitFor(tag: String) {
-        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        screen.waitUntil(LONGEST_WAIT) {
+            screen.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun notesAbout(): Int = screen.onAllNodesWithTag("detail.note").fetchSemanticsNodes().size
