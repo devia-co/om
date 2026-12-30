@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -56,7 +57,7 @@ class EndToEndTest {
     private val sessions = KeystoreSessions(instrumentation.targetContext)
 
     @Test
-    fun aPersonSignsInReadsSearchesAddsANoteAPictureAndAVoiceNoteAndSignsOut() {
+    fun aPersonSignsInReadsSearchesAddsListensAnnotatesAndSignsOut() {
         // Signing in: nothing to send until there are six digits.
         waitFor("signin.code")
         screen.onNodeWithTag("signin.submit").assertIsNotEnabled()
@@ -174,6 +175,36 @@ class EndToEndTest {
         assertEquals(0 to 1, unsent() to voiceNotes())
         look()
 
+        // The voice note by itself. Hearing it: the app fetches the recording
+        // and hands it to what plays it, which in this test makes no sound.
+        val player = Silent()
+        (instrumentation.targetContext.applicationContext as OmApplication).om.player = player
+        screen.onAllNodesWithTag("timeline.entry").onFirst().performClick()
+        waitFor("detail")
+        screen.onNodeWithTag("listen").performClick()
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("Stop").fetchSemanticsNodes().size == 1 }
+        assertEquals("fLaC", player.heard)
+        look()
+        screen.onNodeWithTag("listen").performClick()
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("Play").fetchSemanticsNodes().size == 1 }
+
+        // A note written about it, and one said about it.
+        screen.onNodeWithTag("detail.add").assertIsNotEnabled()
+        screen.onNodeWithTag("detail.write").performTextInput("Sobre a gravação")
+        screen.onNodeWithTag("detail.add").performClick()
+        screen.waitUntil(LONGEST_WAIT) { notesAbout() == 1 }
+        screen.onNodeWithText("Sobre a gravação").assertIsDisplayed()
+        look()
+        screen.onNodeWithTag("add.record").performClick()
+        waitFor("record.stop")
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("0:01").fetchSemanticsNodes().isNotEmpty() }
+        screen.onNodeWithTag("record.stop").performClick()
+        screen.waitUntil(LONGEST_WAIT) { notesAbout() == 2 }
+        look()
+        screen.onNodeWithTag("detail.back").performClick()
+        waitFor("timeline.list")
+        look()
+
         // Signing out forgets the session, here and on the server.
         screen.onNodeWithTag("timeline.signout").performClick()
         waitFor("signin.code")
@@ -186,6 +217,8 @@ class EndToEndTest {
     private fun waitFor(tag: String) {
         screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
     }
+
+    private fun notesAbout(): Int = screen.onAllNodesWithTag("detail.note").fetchSemanticsNodes().size
 
     private fun unsent(): Int = screen.onAllNodesWithTag("timeline.unsent").fetchSemanticsNodes().size
 
@@ -258,4 +291,16 @@ private class Tone : Microphone {
         listener?.join()
         listener = null
     }
+}
+
+/** Plays nothing, and remembers how the recording it was given begins. */
+private class Silent : Player {
+    @Volatile var heard: String? = null
+
+    override fun play(recording: File, ended: () -> Unit): Boolean {
+        heard = recording.inputStream().use { String(it.readNBytes(4), Charsets.ISO_8859_1) }
+        return true
+    }
+
+    override fun stop() = Unit
 }

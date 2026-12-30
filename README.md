@@ -20,19 +20,19 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
+- [x] **Android: listen to a voice note, and notes about an entry**, typed or said (ADR 0045).
 - [x] **Android: voice notes** (ADR 0044). The phone listens; the core makes the recording, says how long it has been, and sends it.
 - [x] **Android: photographs and typed notes** (ADR 0042). From the gallery, or taken with the phone's camera into the gallery. The core keeps each thing on disk until the server has it.
 - [x] **Android: end-to-end tests on an emulator, with video** (ADR 0041). In CI, against the real server program. The owner signed in on his own phone on 2026-12-29 and saw his notes.
-- [x] **The Android app: sign in and the timeline** (ADR 0040). Built on the core, which now also holds the state behind those two screens. Installed from a file CI builds.
 
 **Next, in order (the next six):**
 
 - [ ] **Android: a signing key of its own**, so that a new build installs over the old one. Needs a `terraform apply` by the owner.
-- [ ] **Android: listen to a voice note, and notes about an entry**, typed or said.
 - [ ] **The Mac app moves onto the shared core**, in steps, each keeping its end-to-end tests green.
 - [ ] **Paste a picture, and type its text as it is added** (Mac). Screenshots usually sit on the clipboard.
 - [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.
 - [ ] **Mutation testing in CI, on the lines a pull request changes**, for the backend and the core.
+- [ ] **Android: record with om off the screen**, and keep a recording if the app is closed meanwhile.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: the hand-drawn diagram, and a vision model that reads what pictures say.
 

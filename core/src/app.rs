@@ -543,6 +543,16 @@ impl App {
         self.change(|inner| inner.state.unsent.retain(|unsent| unsent.id != id));
     }
 
+    /// What has been written or said about an entry, oldest first, among
+    /// the entries on screen.
+    pub fn notes_about(&self, id: String) -> Vec<Entry> {
+        let inner = self.inner();
+        let about = |entry: &&Entry| entry.parent_id.as_deref() == Some(id.as_str());
+        let mut notes: Vec<Entry> = inner.state.entries.iter().filter(about).cloned().collect();
+        notes.sort_by_key(|note| note.occurred_at);
+        notes
+    }
+
     /// A stored file, such as a picture to show. Nothing when it cannot be
     /// had right now.
     pub async fn file(&self, hash: String) -> Option<Vec<u8>> {
