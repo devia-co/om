@@ -126,6 +126,8 @@ public final class AppModel {
     /// What is typed in the search field. `applySearch` acts on it.
     public var searchText = ""
     public private(set) var capture: Capture = .idle
+    /// How loud the microphone is right now, from 0 to 1.
+    public private(set) var inputLevel = 0.0
     /// Shown next to the Record button.
     public private(set) var recordingProblem: Problem?
     /// The entry being listened to.
@@ -144,7 +146,7 @@ public final class AppModel {
 
     private let core: OmRust.App
     private let watching: Watching
-    private let recorder: any Recorder
+    private let microphone: any Microphone
     private let player: any Player
     private let now: () -> Date
     private let dateTaken: (Data) -> Date?
@@ -160,7 +162,7 @@ public final class AppModel {
     ///     yet is kept.
     ///   - dateTaken: when a picture says it was taken, if it says.
     public init(
-        server: URL, folder: URL, sessions: any SessionStore, recorder: any Recorder, player: any Player,
+        server: URL, folder: URL, sessions: any SessionStore, microphone: any Microphone, player: any Player,
         now: @escaping () -> Date, dateTaken: @escaping (Data) -> Date?
     ) {
         let watching = Watching()
@@ -170,7 +172,7 @@ public final class AppModel {
             server: address, folder: folder.path(percentEncoded: false), sessions: Sessions(kept: sessions),
             watcher: watching)
         self.watching = watching
-        self.recorder = recorder
+        self.microphone = microphone
         self.player = player
         self.now = now
         self.dateTaken = dateTaken
@@ -181,11 +183,17 @@ public final class AppModel {
         }
     }
 
-    /// How loud the microphone is right now, from 0 to 1.
-    public var inputLevel: Double { recorder.level }
 
     public var selectedEntry: Entry? {
         entries.first { $0.id == selection }
+    }
+
+    /// The core says how loud the microphone is as a share of the loudest it
+    /// can be. A meter reads better in decibels: anything under -50 shows as
+    /// silence, and the loudest as full.
+    static func meter(_ level: Float) -> Double {
+        guard level > 0 else { return 0 }
+        return min(1, max(0, (20 * log10(Double(level)) + 50) / 50))
     }
 
     /// Six digits, ignoring spaces: worth sending to the server.
@@ -238,42 +246,55 @@ public final class AppModel {
         recordingAbout = parentID
         capture = .starting
         recordingProblem = nil
+        // The core is ready before the microphone speaks, so that nothing
+        // of what is heard is lost.
+        core.startRecording(sampleRate: microphoneSampleRate, about: parentID)
         do {
-            try await recorder.start()
-            // Signed out while the microphone was starting.
-            guard capture == .starting else { return recorder.cancel() }
-            capture = .recording(since: now())
+            try await microphone.start { [core] samples in core.heard(samples: samples) }
         } catch {
+            core.cancelRecording()
             capture = .idle
             recordingAbout = nil
             recordingProblem = error == .microphoneRefused ? .microphoneRefused : .recordingFailed
+            return
         }
+        // Signed out while the microphone was starting.
+        guard capture == .starting else { return microphone.stop() }
+        capture = .recording(since: now())
+        sync()
     }
 
     /// Ends the recording and adds it to the log.
     public func stopRecording() async {
-        guard case .recording(let since) = capture else { return }
+        guard case .recording = capture else { return }
         capture = .idle
-        let parentID = recordingAbout
         recordingAbout = nil
-        guard let file = try? await recorder.stop(), let audio = try? Data(contentsOf: file) else {
-            recordingProblem = .recordingFailed
-            return
-        }
-        try? FileManager.default.removeItem(at: file)
-        await core.addRecording(file: audio, startedAt: since.milliseconds, about: parentID)
+        microphone.stop()
+        let known = things(in: core.state())
+        await core.stopRecording()
         sync()
-        if core.state().addingProblem != nil {
+        let state = core.state()
+        if state.addingProblem != nil {
             recordingProblem = .couldNotKeep
+        } else if things(in: state).isSubset(of: known) {
+            // Nothing was heard, so there is nothing to add.
+            recordingProblem = .recordingFailed
         }
     }
 
     /// Throws the recording away. Nothing has become a fact yet.
     public func cancelRecording() {
         guard case .recording = capture else { return }
-        recorder.cancel()
+        microphone.stop()
+        core.cancelRecording()
         capture = .idle
         recordingAbout = nil
+        sync()
+    }
+
+    /// What is in the log or waiting to be.
+    private func things(in state: OmRust.State) -> Set<String> {
+        Set(state.entries.map(\.id) + state.unsent.map(\.id))
     }
 
     /// Tries again to send something that is waiting.
@@ -404,6 +425,7 @@ public final class AppModel {
         isBusy = state.busy
         canLoadMore = state.canLoadMore
         isWaitingForTranscripts = state.waitingForTranscripts
+        inputLevel = Self.meter(state.recording?.level ?? 0)
 
         // The core leaves a search when something new arrives, so that it
         // is not lost from view. The field follows.
@@ -433,7 +455,8 @@ public final class AppModel {
 
     /// The session ended: nothing of it stays in this window.
     private func leave() {
-        recorder.cancel()
+        microphone.stop()
+        core.cancelRecording()
         player.stop()
         capture = .idle
         playing = nil

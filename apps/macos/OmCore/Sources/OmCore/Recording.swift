@@ -4,22 +4,24 @@ import Foundation
 public enum RecorderError: Error, Equatable, Sendable {
     /// The person, or the Mac's settings, said no to the microphone.
     case microphoneRefused
-    /// Anything else: no input device, or the file could not be written.
+    /// Anything else: no input device, or nothing was heard.
     case failed
 }
 
-/// Captures a voice note. The microphone in the app; a prepared file in tests,
-/// which cannot be given a microphone.
+/// How the microphone hands over what it hears: this many samples a second,
+/// one channel, 16 bits each (ADR 0012).
+public let microphoneSampleRate: UInt32 = 48_000
+
+/// Listens. The microphone in the app; a prepared file in tests, which
+/// cannot be given a microphone. The shared core makes the recording out of
+/// what is heard (ADR 0048).
 @MainActor
-public protocol Recorder {
-    /// Starts capturing, asking for the microphone the first time.
-    func start() async throws(RecorderError)
-    /// Stops and hands over the finished FLAC file. The caller moves it.
-    func stop() async throws(RecorderError) -> URL
-    /// Stops and throws away what was captured. Harmless when not recording.
-    func cancel()
-    /// How loud the input is right now, from 0 to 1.
-    var level: Double { get }
+public protocol Microphone {
+    /// Starts listening, asking for the microphone the first time. What is
+    /// heard goes to `heard` a piece at a time, from a thread of its own.
+    func start(heard: @escaping @Sendable ([Int16]) -> Void) async throws(RecorderError)
+    /// Stops listening. Harmless when not listening.
+    func stop()
 }
 
 /// Plays a recording through the speakers.

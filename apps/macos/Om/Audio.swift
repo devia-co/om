@@ -2,89 +2,104 @@ import AVFoundation
 import OmCore
 
 // The app's ends of recording and playback. Like the other adapters they
-// hold no decisions. The two that touch real hardware, `MicrophoneRecorder`
+// hold no decisions. The two that touch real hardware, `EngineMicrophone`
 // and `SpeakerPlayer`, cannot run in automated tests (a test machine has no
 // microphone to grant), so they are checked by use; the end-to-end tests use
 // the stand-ins below them (ADR 0029).
 
-/// Records the microphone to a FLAC file, one channel (ADR 0012).
+/// Listens to the microphone and hands over what it hears as 16-bit
+/// samples, one channel, 48 000 a second (ADR 0012). The shared core makes
+/// the recording.
 @MainActor
-final class MicrophoneRecorder: Recorder {
-    private var recorder: AVAudioRecorder?
+final class EngineMicrophone: Microphone {
+    private var engine: AVAudioEngine?
 
-    func start() async throws(RecorderError) {
+    func start(heard: @escaping @Sendable ([Int16]) -> Void) async throws(RecorderError) {
         // Asks the person the first time; afterwards answers at once.
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
             throw .microphoneRefused
         }
-        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).flac")
-        let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatFLAC,
-            AVSampleRateKey: 48_000,
-            AVNumberOfChannelsKey: 1,
-            AVEncoderBitDepthHintKey: 16,
-        ]
-        guard let new = try? AVAudioRecorder(url: file, settings: settings) else {
+        let engine = AVAudioEngine()
+        let input = engine.inputNode
+        let from = input.outputFormat(forBus: 0)
+        guard
+            from.sampleRate > 0,
+            let to = AVAudioFormat(
+                commonFormat: .pcmFormatInt16, sampleRate: Double(microphoneSampleRate), channels: 1, interleaved: true),
+            let converter = AVAudioConverter(from: from, to: to)
+        else { throw .failed }
+        input.installTap(
+            onBus: 0, bufferSize: 4800, format: from, block: Self.tap(with: converter, to: to, heard: heard))
+        do {
+            try engine.start()
+        } catch {
+            input.removeTap(onBus: 0)
             throw .failed
         }
-        new.isMeteringEnabled = true
-        guard new.record() else {
-            new.deleteRecording()
-            throw .failed
+        self.engine = engine
+    }
+
+    func stop() {
+        engine?.inputNode.removeTap(onBus: 0)
+        engine?.stop()
+        engine = nil
+    }
+
+    /// What runs for each piece of sound, on a thread of the sound system's
+    /// own. Made outside the main actor on purpose: a block made inside it
+    /// would be taken to belong to the main thread, and stop the app when
+    /// called from another.
+    nonisolated private static func tap(
+        with converter: AVAudioConverter, to format: AVAudioFormat, heard: @escaping @Sendable ([Int16]) -> Void
+    ) -> AVAudioNodeTapBlock {
+        { piece, _ in
+            let ratio = format.sampleRate / piece.format.sampleRate
+            let room = AVAudioFrameCount(Double(piece.frameLength) * ratio) + 64
+            guard let converted = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: room) else { return }
+            // The converter asks for input until it is told there is no
+            // more for now: the piece is given once.
+            nonisolated(unsafe) var given = false
+            var error: NSError?
+            converter.convert(to: converted, error: &error) { _, status in
+                if given {
+                    status.pointee = .noDataNow
+                    return nil
+                }
+                given = true
+                status.pointee = .haveData
+                return piece
+            }
+            guard error == nil, let samples = converted.int16ChannelData else { return }
+            heard(Array(UnsafeBufferPointer(start: samples[0], count: Int(converted.frameLength))))
         }
-        recorder = new
-    }
-
-    func stop() async throws(RecorderError) -> URL {
-        guard let recorder else { throw .failed }
-        // Closes the file, which is then complete.
-        recorder.stop()
-        self.recorder = nil
-        return recorder.url
-    }
-
-    func cancel() {
-        recorder?.stop()
-        recorder?.deleteRecording()
-        recorder = nil
-    }
-
-    var level: Double {
-        guard let recorder else { return 0 }
-        recorder.updateMeters()
-        // Decibels, where 0 is the loudest; anything under -50 shows as silence.
-        let decibels = Double(recorder.averagePower(forChannel: 0))
-        return min(1, max(0, (decibels + 50) / 50))
     }
 }
 
-/// "Records" a prepared file that ships inside the app. For end-to-end tests.
+/// "Hears" a prepared recording that ships inside the app. For end-to-end
+/// tests, which cannot be given a microphone.
 @MainActor
-final class FixtureRecorder: Recorder {
-    let level = 0.5
-
-    func start() async throws(RecorderError) {}
-
-    func stop() async throws(RecorderError) -> URL {
-        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).flac")
+final class FixtureMicrophone: Microphone {
+    func start(heard: @escaping @Sendable ([Int16]) -> Void) async throws(RecorderError) {
         guard
             let fixture = Bundle.main.url(forResource: "test-recording", withExtension: "flac"),
-            (try? FileManager.default.copyItem(at: fixture, to: file)) != nil
+            let file = try? AVAudioFile(forReading: fixture),
+            let sound = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
+            (try? file.read(into: sound)) != nil,
+            let samples = sound.floatChannelData
         else { throw .failed }
-        return file
+        // The file is read as numbers from -1 to 1; the core takes 16 bits.
+        let first = UnsafeBufferPointer(start: samples[0], count: Int(sound.frameLength))
+        heard(first.map { Int16(max(-1, min(1, $0)) * 32767) })
     }
 
-    func cancel() {}
+    func stop() {}
 }
 
 /// Behaves as if the microphone had been refused. For end-to-end tests.
 @MainActor
-final class RefusedRecorder: Recorder {
-    let level = 0.0
-
-    func start() async throws(RecorderError) { throw .microphoneRefused }
-    func stop() async throws(RecorderError) -> URL { throw .failed }
-    func cancel() {}
+final class RefusedMicrophone: Microphone {
+    func start(heard: @escaping @Sendable ([Int16]) -> Void) async throws(RecorderError) { throw .microphoneRefused }
+    func stop() {}
 }
 
 /// Plays a recording through the Mac's sound output.

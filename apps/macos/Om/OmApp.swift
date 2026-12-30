@@ -15,11 +15,11 @@ struct OmApp: App {
                 // Outside the real thing (tests), nothing touches the
                 // microphone, the speakers or the recordings kept on disk.
                 let isReal = environment.audio == .microphone
-                let recorder: any Recorder =
+                let microphone: any Microphone =
                     switch environment.audio {
-                    case .microphone: MicrophoneRecorder()
-                    case .fixture: FixtureRecorder()
-                    case .refused: RefusedRecorder()
+                    case .microphone: EngineMicrophone()
+                    case .fixture: FixtureMicrophone()
+                    case .refused: RefusedMicrophone()
                     }
                 // A folder of its own: the one named "Unsent" holds what
                 // earlier versions kept, in a shape of their own (ADR 0048).
@@ -31,7 +31,7 @@ struct OmApp: App {
                     server: environment.serverURL,
                     folder: waiting,
                     sessions: environment.keepsSessionInMemory ? MemorySessions() : KeychainSessions(),
-                    recorder: recorder,
+                    microphone: microphone,
                     player: isReal ? SpeakerPlayer() : SilentPlayer(),
                     now: Date.init,
                     dateTaken: dateTaken(of:)

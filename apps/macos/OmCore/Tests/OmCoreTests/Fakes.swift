@@ -60,35 +60,28 @@ final class Gate: Sendable {
     }
 }
 
-/// What a recording made in tests contains.
-let recordedAudio = Data("fLaC, as far as these tests care".utf8)
+/// A second of a steady tone, as the microphone would hand it over.
+let aSecondOfTone: [Int16] = (0..<48_000).map { Int16(12_000 * sin(Double($0) * 2 * .pi * 440 / 48_000)) }
 
-/// "Records" by writing `recordedAudio` to a new file.
+/// "Hears" what it was given, all at once, as soon as it starts.
 @MainActor
-final class FakeRecorder: Recorder {
+final class FakeMicrophone: Microphone {
     var startError: RecorderError?
-    var stopError: RecorderError?
     /// Holds `start` back.
     var gate: Gate?
+    var hears: [Int16] = aSecondOfTone
     private(set) var starts = 0
-    private(set) var cancels = 0
-    let level = 0.25
+    private(set) var stops = 0
 
-    func start() async throws(RecorderError) {
+    func start(heard: @escaping @Sendable ([Int16]) -> Void) async throws(RecorderError) {
         starts += 1
         await gate?.arrive()
         if let startError { throw startError }
+        heard(hears)
     }
 
-    func stop() async throws(RecorderError) -> URL {
-        if let stopError { throw stopError }
-        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).flac")
-        try! recordedAudio.write(to: file)
-        return file
-    }
-
-    func cancel() {
-        cancels += 1
+    func stop() {
+        stops += 1
     }
 }
 

@@ -14,7 +14,7 @@ private let standInToken = "stub-session-token"
 private struct World {
     let stub: StubServer
     let sessions: FakeSessions
-    let recorder = FakeRecorder()
+    let microphone = FakeMicrophone()
     let player = FakePlayer()
     let model: AppModel
     /// What the model's clock says.
@@ -26,7 +26,7 @@ private struct World {
         stub = try StubServer()
         sessions = FakeSessions(session)
         model = AppModel(
-            server: stub.url, folder: folder, sessions: sessions, recorder: recorder, player: player,
+            server: stub.url, folder: folder, sessions: sessions, microphone: microphone, player: player,
             now: { World.now }, dateTaken: dateTaken)
     }
 
@@ -169,7 +169,7 @@ private func impossibleFolder() -> URL {
         // core must not be given twice.
         let model = AppModel(
             server: URL(string: "http://127.0.0.1:1/")!, folder: temporaryFolder(), sessions: FakeSessions(),
-            recorder: FakeRecorder(), player: FakePlayer(), now: Date.init, dateTaken: { _ in nil })
+            microphone: FakeMicrophone(), player: FakePlayer(), now: Date.init, dateTaken: { _ in nil })
         await model.start()
 
         await model.signIn(code: StubServer.rightCode)
@@ -196,7 +196,7 @@ private func impossibleFolder() -> URL {
         #expect(world.model.pictures.isEmpty)
         #expect(world.model.searchText.isEmpty)
         #expect(world.model.selection == nil)
-        #expect(world.recorder.cancels == 1)
+        #expect(world.microphone.stops == 1)
         #expect(world.player.stops == 1)
     }
 
@@ -275,7 +275,7 @@ private func impossibleFolder() -> URL {
         let stub = try StubServer()
         let sessions = FakeSessions(standInToken)
         let model = AppModel(
-            server: stub.url, folder: temporaryFolder(), sessions: sessions, recorder: FakeRecorder(),
+            server: stub.url, folder: temporaryFolder(), sessions: sessions, microphone: FakeMicrophone(),
             player: FakePlayer(), now: Date.init, dateTaken: { _ in nil })
         await model.start()
         #expect(model.timelineProblem == nil)
@@ -332,19 +332,27 @@ private func impossibleFolder() -> URL {
 
         await world.model.startRecording()
         #expect(world.model.capture == .recording(since: World.now))
-        #expect(world.model.inputLevel == 0.25)
+        // The tone is a little over a third of the loudest there is: about
+        // nine decibels under it, on a meter that starts fifty under.
+        #expect(abs(world.model.inputLevel - 0.83) < 0.01)
         // Asking again while recording starts nothing new.
         await world.model.startRecording()
-        #expect(world.recorder.starts == 1)
+        #expect(world.microphone.starts == 1)
 
         await world.model.stopRecording()
 
         #expect(world.model.capture == .idle)
-        #expect(world.stub.storedRecordings == [recordedAudio])
+        #expect(world.model.inputLevel == 0)
+        #expect(world.microphone.stops == 1)
+        let recording = try #require(world.stub.storedRecordings.first)
+        #expect(recording.starts(with: Data("fLaC".utf8)))
+        // A second of sound, at 48 000 samples a second, as its header says.
+        #expect(recording[18..<22] == Data([0x0B, 0xB8, 0x00, 0xF0]))
         #expect(world.stub.createdKinds == ["voice"])
         #expect(world.model.unsent.isEmpty)
         let entry = try #require(world.model.selectedEntry)
-        #expect(entry.occurredAt == World.now)
+        // Dated by the core, when the recording began: just now.
+        #expect(abs(entry.occurredAt.timeIntervalSinceNow) < 60)
         #expect(entry.transcription == .waiting)
         #expect(world.model.isWaitingForTranscripts)
         #expect(world.model.recordingProblem == nil)
@@ -358,34 +366,34 @@ private func impossibleFolder() -> URL {
         await world.model.stopRecording()
         world.model.cancelRecording()
 
-        #expect(world.recorder.starts == 0)
-        #expect(world.recorder.cancels == 0)
+        #expect(world.microphone.starts == 0)
+        #expect(world.microphone.stops == 0)
         #expect(world.model.capture == .idle)
     }
 
     @Test func saysWhenTheMicrophoneIsRefusedOrFails() async throws {
         let world = try await World.signedIn()
 
-        world.recorder.startError = .microphoneRefused
+        world.microphone.startError = .microphoneRefused
         await world.model.startRecording(about: entryID(1))
         #expect(world.model.recordingProblem == .microphoneRefused)
         #expect(world.model.capture == .idle)
         #expect(world.model.recordingAbout == nil)
 
-        world.recorder.startError = .failed
+        world.microphone.startError = .failed
         await world.model.startRecording()
         #expect(world.model.recordingProblem == .recordingFailed)
 
         // Trying again clears what was said.
-        world.recorder.startError = nil
+        world.microphone.startError = nil
         await world.model.startRecording()
         #expect(world.model.recordingProblem == nil)
     }
 
-    @Test func aRecordingThatCannotBeFinishedIsNotSent() async throws {
+    @Test func aRecordingInWhichNothingWasHeardIsNotSent() async throws {
         let world = try await World.signedIn()
+        world.microphone.hears = []
         await world.model.startRecording()
-        world.recorder.stopError = .failed
 
         await world.model.stopRecording()
 
@@ -401,16 +409,20 @@ private func impossibleFolder() -> URL {
 
         world.model.cancelRecording()
 
-        #expect(world.recorder.cancels == 1)
+        #expect(world.microphone.stops == 1)
         #expect(world.model.capture == .idle)
         #expect(world.model.recordingAbout == nil)
+        #expect(world.model.inputLevel == 0)
+        // Nothing is left to stop, and nothing was sent.
+        await world.model.stopRecording()
         #expect(world.stub.uploadAttempts == 0)
+        #expect(world.model.recordingProblem == nil)
     }
 
     @Test func signingOutWhileTheMicrophoneStartsLeavesNothingRecording() async throws {
         let world = try await World.signedIn()
         let gate = Gate()
-        world.recorder.gate = gate
+        world.microphone.gate = gate
         let starting = Task { await world.model.startRecording() }
         await gate.reached()
         #expect(world.model.capture == .starting)
@@ -421,7 +433,11 @@ private func impossibleFolder() -> URL {
 
         #expect(world.model.capture == .idle)
         // Once on signing out, once more when the microphone was ready.
-        #expect(world.recorder.cancels == 2)
+        #expect(world.microphone.stops == 2)
+        // And what it then heard went nowhere.
+        await world.model.signIn(code: StubServer.rightCode)
+        await world.model.stopRecording()
+        #expect(world.stub.uploadAttempts == 0)
     }
 
     @Test func aRecordingThatCannotBeKeptIsSaid() async throws {
@@ -444,7 +460,7 @@ private func impossibleFolder() -> URL {
 
         let waiting = try #require(world.model.unsent.first)
         #expect(waiting.kind == "voice")
-        #expect(waiting.occurredAt == World.now)
+        #expect(abs(waiting.occurredAt.timeIntervalSinceNow) < 60)
         #expect(waiting.problem == .unexpected)
         #expect(!waiting.isSending)
         #expect(waiting.parentID == nil && waiting.body == nil)
@@ -460,7 +476,7 @@ private func impossibleFolder() -> URL {
         #expect(world.model.unsent.isEmpty)
         #expect(world.model.entries.map(\.id) == [waiting.id])
         #expect(world.model.selection == waiting.id)
-        #expect(world.stub.storedRecordings == [recordedAudio])
+        #expect(world.stub.storedRecordings.count == 1)
     }
 
     @Test func whileItIsBeingSentItSaysSo() async throws {
@@ -554,7 +570,7 @@ private func impossibleFolder() -> URL {
         let stub = try StubServer()
         let model = AppModel(
             server: stub.url, folder: temporaryFolder(), sessions: FakeSessions(standInToken),
-            recorder: FakeRecorder(), player: FakePlayer(), now: Date.init, dateTaken: { _ in nil })
+            microphone: FakeMicrophone(), player: FakePlayer(), now: Date.init, dateTaken: { _ in nil })
         await model.start()
         stub.stop()
 
@@ -691,7 +707,7 @@ private func impossibleFolder() -> URL {
         gate.open()
         await playing.value
 
-        #expect(world.player.played == [recordedAudio])
+        #expect(world.player.played == world.stub.storedRecordings)
         #expect(world.model.playing == nil)
         #expect(world.model.playbackProblem == nil)
     }
