@@ -88,7 +88,9 @@ jobs:
         run: ./scripts/fetch-test-model.sh
       - name: Change those lines and run the tests against each change
         if: steps.changed.outputs.any == 'true'
-        run: cargo mutants --in-place --in-diff "$RUNNER_TEMP/changed.diff"
+        # Every outcome is printed as it comes, so that a run cut short
+        # still says how far it got.
+        run: cargo mutants --in-place --caught --unviable --in-diff "$RUNNER_TEMP/changed.diff"
       - name: Say what was found
         if: always() && steps.changed.outputs.any == 'true'
         run: |

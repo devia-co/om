@@ -193,18 +193,17 @@ async fn work_until(
             _ = &mut stop => return,
             worked = work_once(&db, blobs.as_ref(), deriver.as_ref()) => worked,
         };
-        let busy = match worked {
-            Ok(busy) => busy,
-            Err(error) => {
-                eprintln!("{job}: the database failed: {error}");
-                false
-            }
-        };
-        if !busy {
-            tokio::select! {
-                _ = &mut stop => return,
-                _ = tokio::time::sleep(pause) => {}
-            }
+        match worked {
+            // More may be waiting: look again at once.
+            Ok(true) => continue,
+            Ok(false) => {}
+            Err(error) => eprintln!("{job}: the database failed: {error}"),
+        }
+        // Nothing to do, or a failure: either way, not again before the
+        // pause. A failure that repeated at once would fill the log.
+        tokio::select! {
+            _ = &mut stop => return,
+            _ = tokio::time::sleep(pause) => {}
         }
     }
 }
