@@ -58,11 +58,8 @@ fun DiagramView(diagram: Diagram, modifier: Modifier = Modifier) {
     }
 }
 
-/** A colour written as `#rrggbb`, or nothing when it is absent or is not one. */
-internal fun colour(written: String?): Color? {
-    val digits = written?.removePrefix("#")?.takeIf { it.length == 6 } ?: return null
-    return digits.toLongOrNull(16)?.let { Color(0xFF000000 or it) }
-}
+/** A colour the core gives as `0xRRGGBB`, or nothing when there is none. */
+private fun colour(given: UInt?): Color? = given?.let { Color(0xFF000000 or it.toLong()) }
 
 private fun DrawScope.shape(
     shape: Shape,
