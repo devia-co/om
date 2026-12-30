@@ -31,8 +31,8 @@ Last updated: 2026-12-29.
 - [ ] **Paste a picture, and type its text as it is added** (Mac). Screenshots usually sit on the clipboard.
 - [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.
 - [ ] **Mutation testing in CI, on the lines a pull request changes**, for the backend and the core.
-- [ ] **Keep a recording if the app is closed while it is being made**, in the shared core: what is heard is written down as it is heard, and found again the next time the app opens.
 - [ ] **The hand-drawn diagram**: photograph a drawing and keep it as a fact, with its description as a derivation.
+- [ ] **A vision model that reads what pictures say**, as a derivation, so that pictures are found by their words.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: a vision model that reads what pictures say.
 

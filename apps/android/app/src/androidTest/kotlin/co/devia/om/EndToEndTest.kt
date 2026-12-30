@@ -208,9 +208,32 @@ class EndToEndTest {
         }
         look()
         screen.onNodeWithTag("record.stop").performClick()
-        waitFor("add")
+        // Stopped, it is not in the log yet: it waits, to be listened to.
+        waitFor("review.add")
         // No longer recording, the phone no longer says it is.
         screen.waitUntil(LONGEST_WAIT) { !saysItIsListening() }
+        assertEquals(0 to 0, unsent() to voiceNotes())
+        // The phone's own player has to accept what was recorded.
+        screen.onNodeWithTag("review.play").performClick()
+        screen.waitUntil(LONGEST_WAIT) {
+            screen.onAllNodesWithText("Stop").fetchSemanticsNodes().isNotEmpty() ||
+                screen.onAllNodesWithTag("review.problem").fetchSemanticsNodes().isNotEmpty()
+        }
+        screen.onNodeWithTag("review.problem").assertDoesNotExist()
+        look()
+        // Thrown away: nothing is added.
+        screen.onNodeWithTag("review.discard").performClick()
+        waitFor("add")
+        screen.waitForIdle()
+        assertEquals(0 to 0, unsent() to voiceNotes())
+        // Recorded again, and added this time.
+        choose("add.record")
+        waitFor("record.stop")
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("0:01").fetchSemanticsNodes().isNotEmpty() }
+        screen.onNodeWithTag("record.stop").performClick()
+        waitFor("review.add")
+        screen.onNodeWithTag("review.add").performClick()
+        waitFor("add")
         // Sent, and at the head of the timeline, its text still to come.
         screen.waitUntil(LONGEST_WAIT) { unsent() == 0 && voiceNotes() == 1 }
         look()
@@ -261,6 +284,8 @@ class EndToEndTest {
         waitFor("record.stop")
         screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("0:01").fetchSemanticsNodes().isNotEmpty() }
         screen.onNodeWithTag("record.stop").performClick()
+        waitFor("review.add")
+        screen.onNodeWithTag("review.add").performClick()
         screen.waitUntil(LONGEST_WAIT) { notesAbout() == 2 }
         look()
         screen.onNodeWithTag("detail.back").performClick()
