@@ -51,4 +51,6 @@
     <string name="record_about">Record a note about this</string>
     <string name="problem_play">This phone could not play the recording.</string>
     <string name="problem_fetch">The recording could not be fetched. Try again.</string>
+    <string name="recording_channel">Recording</string>
+    <string name="recording_notification">om is recording</string>
 </resources>

@@ -41,6 +41,8 @@ import kotlinx.coroutines.launch
 class Om(context: Context, server: String, sessions: SessionStore) {
     private val shown = Shown()
     private val resolver = context.contentResolver
+    private val phone = context.applicationContext
+    private val hearing = MutableStateFlow(false)
     private val cache = context.cacheDir
     private val sounding = MutableStateFlow<String?>(null)
     private val silent = MutableStateFlow<NotPlayed?>(null)
@@ -55,6 +57,9 @@ class Om(context: Context, server: String, sessions: SessionStore) {
 
     /** What plays a voice note. The tests put their own here. */
     @Volatile var player: Player = PhonePlayer()
+
+    /** Whether a voice note is being recorded. While it is, a service keeps om listening off the screen. */
+    val listening: StateFlow<Boolean> = hearing
 
     /** The recording being played, by the hash of its file. */
     val playing: StateFlow<String?> = sounding
@@ -103,25 +108,33 @@ class Om(context: Context, server: String, sessions: SessionStore) {
         stopPlaying()
         app.startRecording(microphone.sampleRate.toUInt(), about)
         val listening = microphone.listen { app.heard(it.asList()) }
-        if (!listening) app.cancelRecording()
+        if (listening) {
+            hearing.value = true
+            RecordingService.start(phone)
+        } else {
+            app.cancelRecording()
+        }
         return listening
     }
 
     /** Ends the voice note and adds it to the log. */
     fun stopRecording() {
         microphone.stop()
+        hearing.value = false
         work.launch { app.stopRecording() }
     }
 
     /** Ends the voice note and throws it away. */
     fun cancelRecording() {
         microphone.stop()
+        hearing.value = false
         app.cancelRecording()
     }
 
     /** Stops listening, whatever became of the recording: the microphone is never left on. */
     fun quiet() {
         microphone.stop()
+        hearing.value = false
         stopPlaying()
     }
 

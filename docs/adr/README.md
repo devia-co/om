@@ -56,3 +56,4 @@ One file per decision, numbered, never renumbered.
 | 0046 | The repository is public | accepted |
 | 0047 | The Android app is signed with a key of its own, made by Terraform | accepted |
 | 0050 | The Android app people install is a release build, and the end-to-end tests run against it | accepted |
+| 0051 | On Android, a voice note goes on with om off the screen, kept alive by a foreground service | accepted |

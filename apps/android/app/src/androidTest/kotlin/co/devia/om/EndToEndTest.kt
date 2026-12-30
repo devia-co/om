@@ -1,9 +1,11 @@
 package co.devia.om
 
 import android.Manifest
+import android.app.NotificationManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import co.devia.om.core.Client
@@ -160,13 +163,35 @@ class EndToEndTest {
             instrumentation.targetContext.packageName,
             Manifest.permission.RECORD_AUDIO,
         )
+        // Allowed beforehand too: showing that om is listening, which the
+        // phone would otherwise ask about in the middle of the recording.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            instrumentation.uiAutomation.grantRuntimePermission(
+                instrumentation.targetContext.packageName,
+                Manifest.permission.POST_NOTIFICATIONS,
+            )
+        }
         (instrumentation.targetContext.applicationContext as OmApplication).om.microphone = Tone()
         screen.onNodeWithTag("add.record").performClick()
         waitFor("record.stop")
-        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("0:02").fetchSemanticsNodes().isNotEmpty() }
+        // While it records, the phone shows that om is listening: that is
+        // the service which keeps it going with om off the screen.
+        screen.waitUntil(LONGEST_WAIT) { saysItIsListening() }
+        // Off the screen for a while, and back: still recording, and the
+        // time has gone on.
+        screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        Thread.sleep(OFF_SCREEN_MILLISECONDS)
+        assertEquals(true, saysItIsListening())
+        screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        waitFor("record.stop")
+        screen.waitUntil(LONGEST_WAIT) {
+            (2..9).any { screen.onAllNodesWithText("0:0$it").fetchSemanticsNodes().isNotEmpty() }
+        }
         look()
         screen.onNodeWithTag("record.stop").performClick()
         waitFor("add.record")
+        // No longer recording, the phone no longer says it is.
+        screen.waitUntil(LONGEST_WAIT) { !saysItIsListening() }
         // Sent, and at the head of the timeline, its text still to come.
         screen.waitUntil(LONGEST_WAIT) { unsent() == 0 && voiceNotes() == 1 }
         look()
@@ -244,6 +269,13 @@ class EndToEndTest {
 
     private fun unsent(): Int = screen.onAllNodesWithTag("timeline.unsent").fetchSemanticsNodes().size
 
+    /** Whether the phone is showing that om is listening. */
+    private fun saysItIsListening(): Boolean =
+        instrumentation.targetContext
+            .getSystemService(NotificationManager::class.java)
+            .activeNotifications
+            .any { it.id == RecordingService.NOTIFICATION }
+
     /** Recordings on screen whose text has not come: the server in the test produces none. */
     private fun voiceNotes(): Int =
         listOf("Transcribing…", "Voice note").sumOf { screen.onAllNodesWithText(it).fetchSemanticsNodes().size }
@@ -293,6 +325,7 @@ class EndToEndTest {
 
     private companion object {
         const val LONGEST_WAIT = 30_000L
+        const val OFF_SCREEN_MILLISECONDS = 2_000L
     }
 }
 

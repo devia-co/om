@@ -2,6 +2,7 @@ package co.devia.om
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -163,8 +164,22 @@ private fun Timeline(state: State, om: Om) {
     val notes = remember(state.entries, opened?.id) { opened?.let { om.notesAbout(it.id) }.orEmpty() }
     BackHandler(enabled = opened != null) { open = null }
 
+    // While recording, the phone shows that om is listening, with a way to
+    // stop. It asks the person once whether om may show that; the recording
+    // goes on whatever the answer.
+    val mayNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     // Said about the entry that is open, if one is.
-    val record = { microphoneProblem = if (om.startRecording(opened?.id)) null else R.string.problem_microphone }
+    val record = {
+        val started = om.startRecording(opened?.id)
+        microphoneProblem = if (started) null else R.string.problem_microphone
+        if (
+            started &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            mayNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     // The phone asks the person, the first time, whether om may listen.
     val mayListen =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
