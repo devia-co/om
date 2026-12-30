@@ -25,13 +25,13 @@ resource "tls_self_signed_cert" "android_signing" {
 }
 
 resource "github_actions_secret" "android_signing_key" {
-  repository      = "om"
-  secret_name     = "ANDROID_SIGNING_KEY"
-  plaintext_value = tls_private_key.android_signing.private_key_pem_pkcs8
+  repository  = "om"
+  secret_name = "ANDROID_SIGNING_KEY"
+  value       = tls_private_key.android_signing.private_key_pem_pkcs8
 }
 
 resource "github_actions_secret" "android_signing_certificate" {
-  repository      = "om"
-  secret_name     = "ANDROID_SIGNING_CERTIFICATE"
-  plaintext_value = tls_self_signed_cert.android_signing.cert_pem
+  repository  = "om"
+  secret_name = "ANDROID_SIGNING_CERTIFICATE"
+  value       = tls_self_signed_cert.android_signing.cert_pem
 }
