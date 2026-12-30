@@ -34,7 +34,7 @@ Last updated: 2026-12-29.
 - [ ] **The hand-drawn diagram**: photograph a drawing and keep it as a fact, with its description as a derivation.
 - [ ] **A vision model that reads what pictures say**, as a derivation, so that pictures are found by their words.
 
-The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: a vision model that reads what pictures say.
+The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.
 
 ## Running the checks locally
 
