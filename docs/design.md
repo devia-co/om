@@ -41,7 +41,7 @@ Flows:
 4. **Open the app.** Loads the most recent days and fetches older ones on scroll.
 5. **Read and listen.** Selecting an entry opens its detail.
 
-Not in the first version: threads in the UI (the column exists and stays empty), menu bar item, global shortcut, images, calendar, corrections and annotations, settings. Search was added right after it (ADR 0030).
+Not in the first version: threads in the UI (the column exists and stays empty), menu bar item, global shortcut, images, calendar, corrections and annotations, settings. Search was added right after it (ADR 0030); images, annotations, the menu bar item and the global shortcut have been added since.
 
 Built differently from the description above, as of 2026-12-29:
 

@@ -140,7 +140,12 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # There are none when GitHub had no macOS runner and gave up before
+      # the tests started. The comment below then says so, and this job
+      # passes: nothing was tested, and nothing failed.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: recordings
+        continue-on-error: true
         with:
           name: end-to-end-recordings
           path: recordings
@@ -161,6 +166,7 @@ jobs:
           # its own copies would fill the 10 GB the repository is allowed.
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Join the recordings into one captioned video
+        if: steps.recordings.outcome == 'success'
         run: >
           cargo run --release --locked --quiet --manifest-path tools/e2e-report/Cargo.toml --
           recordings end-to-end-video.mp4 report.md /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
