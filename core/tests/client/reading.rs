@@ -1,0 +1,324 @@
+//! Having a picture read: what a reader is asked, what is made of its
+//! answer, and the app's part in between, against the real server.
+
+use om_core::{
+    app::Phase,
+    entry::NewEntry,
+    reading::{Diagram, Label, Link, Reading, Shape, asking, question, understood},
+};
+use serde_json::{Value, json};
+
+use crate::{
+    app::app,
+    server::{Running, new},
+};
+
+/// A reader's answer about a picture twice as wide as it is tall.
+fn answer() -> Value {
+    json!({
+        "description": "A sketch of making tea.",
+        "is_diagram": true,
+        "shapes": [
+            { "id": "kitchen", "left": 10, "top": 20, "right": 990, "bottom": 980, "outline": "rounded",
+              "lines": ["Kitchen"], "group": true, "dashed": true, "fill": "", "stroke": " " },
+            { "id": "kettle", "left": 100, "top": 400, "right": 400, "bottom": 600, "outline": "rectangle",
+              "lines": ["Kettle", "2 L"], "group": false, "dashed": false, "fill": "#fff3c4", "stroke": "#333333" },
+        ],
+        "links": [
+            { "from": "kettle", "to": "", "route": [{ "x": 400, "y": 500 }, { "x": 700, "y": 500 }],
+              "arrow": "end", "dashed": true, "text": "fills", "stroke": "#cc0000" },
+            { "from": "", "to": "", "route": [], "arrow": "none", "dashed": false, "text": "", "stroke": "" },
+        ],
+        "texts": [
+            { "x": 500, "y": 900, "text": "5 minutes", "colour": "#cc0000" },
+            { "x": 1, "y": 2, "text": "x", "colour": "" },
+        ],
+        "doubts": ["a word under the kettle", "  "],
+    })
+}
+
+#[test]
+fn a_reader_is_told_what_to_do_and_in_what_shape_to_answer() {
+    let asked = asking();
+
+    assert!(asked.instructions.contains("exactly as written"));
+    assert!(asked.instructions.contains("thousandths"));
+    // The shape is a schema a reader can be held to, and the answer the
+    // tests use is of that shape: every part it names is asked for.
+    let schema: Value = serde_json::from_str(&asked.schema).unwrap();
+    assert_eq!(schema["type"], "object");
+    let named = |schema: &Value| {
+        let mut names: Vec<String> = schema["properties"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        names.sort();
+        names
+    };
+    let given = |value: &Value| {
+        let mut names: Vec<String> = value.as_object().unwrap().keys().cloned().collect();
+        names.sort();
+        names
+    };
+    let answer = answer();
+    assert_eq!(named(&schema), given(&answer));
+    for part in ["shapes", "links", "texts"] {
+        let items = &schema["properties"][part]["items"];
+        assert_eq!(named(items), given(&answer[part][0]), "{part}");
+        assert_eq!(items["additionalProperties"], false);
+    }
+    assert_eq!(schema["additionalProperties"], false);
+
+    assert_eq!(
+        question("/tmp/a picture.png".into()),
+        "Read the picture in the file /tmp/a picture.png and write down what it shows."
+    );
+}
+
+#[test]
+fn an_answer_becomes_a_diagram_with_the_proportions_of_the_picture() {
+    let reading = understood(&answer().to_string(), "reader-1".into(), 800, 400).unwrap();
+
+    // Down the picture a thousandth of the height is half a unit, the
+    // picture being half as tall as it is wide.
+    assert_eq!(
+        reading,
+        Reading {
+            model: "reader-1".into(),
+            description: "A sketch of making tea.".into(),
+            diagram: Some(Diagram {
+                size: [1000.0, 500.0],
+                shapes: vec![
+                    Shape {
+                        id: "kitchen".into(),
+                        at: [10.0, 10.0, 990.0, 490.0],
+                        outline: "rounded".into(),
+                        lines: vec!["Kitchen".into()],
+                        group: true,
+                        dashed: true,
+                        fill: None,
+                        stroke: None,
+                    },
+                    Shape {
+                        id: "kettle".into(),
+                        at: [100.0, 200.0, 400.0, 300.0],
+                        outline: "rectangle".into(),
+                        lines: vec!["Kettle".into(), "2 L".into()],
+                        group: false,
+                        dashed: false,
+                        fill: Some("#fff3c4".into()),
+                        stroke: Some("#333333".into()),
+                    },
+                ],
+                links: vec![
+                    Link {
+                        from: Some("kettle".into()),
+                        to: None,
+                        route: vec![[400.0, 250.0], [700.0, 250.0]],
+                        arrow: "end".into(),
+                        dashed: true,
+                        text: Some("fills".into()),
+                        stroke: Some("#cc0000".into()),
+                    },
+                    Link {
+                        from: None,
+                        to: None,
+                        route: vec![],
+                        arrow: "none".into(),
+                        dashed: false,
+                        text: None,
+                        stroke: None,
+                    },
+                ],
+                texts: vec![
+                    Label {
+                        at: [500.0, 450.0],
+                        text: "5 minutes".into(),
+                        colour: Some("#cc0000".into()),
+                    },
+                    Label {
+                        at: [1.0, 1.0],
+                        text: "x".into(),
+                        colour: None,
+                    },
+                ],
+            }),
+            doubts: vec!["a word under the kettle".into()],
+        }
+    );
+    // As the server takes it: the reader's name beside what it saw.
+    let sent = serde_json::to_value(&reading).unwrap();
+    assert_eq!(sent["model"], "reader-1");
+    assert_eq!(
+        sent["diagram"]["shapes"][1]["at"],
+        json!([100.0, 200.0, 400.0, 300.0])
+    );
+    assert_eq!(
+        sent["diagram"]["links"][0]["route"],
+        json!([[400.0, 250.0], [700.0, 250.0]])
+    );
+    assert_eq!(sent["diagram"]["texts"][1]["colour"], Value::Null);
+}
+
+#[test]
+fn an_answer_that_is_no_diagram_or_no_answer_is_taken_for_what_it_is() {
+    let with = |change: fn(&mut Value)| {
+        let mut answer = answer();
+        change(&mut answer);
+        understood(&answer.to_string(), "r".into(), 0, 0)
+    };
+
+    // A photograph of a cat: prose and nothing to draw.
+    let cat = with(|answer| answer["is_diagram"] = json!(false)).unwrap();
+    assert_eq!(
+        (cat.diagram, cat.description.as_str()),
+        (None, "A sketch of making tea.")
+    );
+    // Called a diagram, with nothing drawn in it: none either.
+    let empty = with(|answer| {
+        answer["shapes"] = json!([]);
+        answer["links"] = json!([]);
+    })
+    .unwrap();
+    assert_eq!(empty.diagram, None);
+    // Only lines, or only shapes, is still a drawing; and a picture whose
+    // size is not known is taken as square.
+    let lines = with(|answer| answer["shapes"] = json!([])).unwrap();
+    assert_eq!(lines.diagram.unwrap().size, [1000.0, 1000.0]);
+    assert!(
+        with(|answer| answer["links"] = json!([]))
+            .unwrap()
+            .diagram
+            .is_some()
+    );
+
+    // Nothing said, a part missing, and no JSON at all.
+    assert_eq!(with(|answer| answer["description"] = json!(" \n")), None);
+    assert_eq!(with(|answer| answer["doubts"] = Value::Null), None);
+    assert_eq!(understood("I see a kettle.", "r".into(), 800, 400), None);
+}
+
+#[tokio::test]
+async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
+    let server = Running::start().await;
+    let (app, kept, _) = app(&server.address, None);
+    app.start().await;
+    assert_eq!(app.next_to_read(), None);
+    app.sign_in(server.code()).await;
+    let token = kept.token().unwrap();
+    let client = &server.client;
+    let png = |words: &str| [b"\x89PNG\r\n\x1a\n".as_slice(), words.as_bytes()].concat();
+    for (number, words) in [(1, "older"), (2, "newer")] {
+        let hash = client
+            .store(png(words), "image/png".into(), token.clone())
+            .await
+            .unwrap();
+        let picture = NewEntry {
+            blob_hash: Some(hash),
+            occurred_at: crate::server::THEN + i64::from(number),
+            ..new(number, "image")
+        };
+        client.create_entry(picture, token.clone()).await.unwrap();
+    }
+    // A note and a recording wait for no reader.
+    let note = NewEntry {
+        body: Some("typed".into()),
+        occurred_at: crate::server::THEN + 9,
+        ..new(3, "text")
+    };
+    client.create_entry(note, token.clone()).await.unwrap();
+    app.refresh().await;
+    let (older, newer) = (crate::server::id(1), crate::server::id(2));
+
+    // The newest first. A reader that gave no answer, or one that cannot
+    // be understood: the picture is left for another day, and the next
+    // one comes up.
+    assert_eq!(
+        app.next_to_read().map(|entry| entry.id),
+        Some(newer.clone())
+    );
+    app.read(newer.clone(), "reader-1".into(), None, 800, 400)
+        .await;
+    assert_eq!(
+        app.next_to_read().map(|entry| entry.id),
+        Some(older.clone())
+    );
+    app.read(
+        older.clone(),
+        "reader-1".into(),
+        Some("no idea".into()),
+        800,
+        400,
+    )
+    .await;
+    assert_eq!(app.next_to_read(), None);
+    assert!(
+        app.state()
+            .entries
+            .iter()
+            .all(|entry| entry.description.is_none())
+    );
+
+    // An answer: the server is told, and the screen shows it.
+    app.read(
+        older.clone(),
+        "reader-1".into(),
+        Some(answer().to_string()),
+        800,
+        400,
+    )
+    .await;
+    let state = app.state();
+    let read = state
+        .entries
+        .iter()
+        .find(|entry| entry.id == older)
+        .unwrap();
+    assert_eq!(read.reading.as_deref(), Some("done"));
+    let shown = read.description.clone().unwrap();
+    assert_eq!(
+        (shown.text.as_str(), shown.model.as_str()),
+        ("A sketch of making tea.", "reader-1")
+    );
+    assert_eq!(shown.doubts, ["a word under the kettle"]);
+    let diagram = shown.diagram.unwrap();
+    assert_eq!((diagram.width, diagram.height), (1000.0, 500.0));
+    assert_eq!(diagram.shapes[1].fill, Some(0xfff3c4));
+    assert_eq!(app.next_to_read(), None);
+
+    // A picture the server does not know: said no, and nothing changes.
+    app.read(
+        crate::server::id(77),
+        "reader-1".into(),
+        Some(answer().to_string()),
+        800,
+        400,
+    )
+    .await;
+    assert_eq!(app.state().phase, Phase::SignedIn);
+
+    // The session ended elsewhere: the app goes back to signing in, and
+    // after that has nobody to tell.
+    client.sign_out(token).await.unwrap();
+    app.read(
+        newer.clone(),
+        "reader-1".into(),
+        Some(answer().to_string()),
+        800,
+        400,
+    )
+    .await;
+    assert_eq!(app.state().phase, Phase::SignedOut);
+    assert_eq!(kept.token(), None);
+    app.read(
+        newer,
+        "reader-1".into(),
+        Some(answer().to_string()),
+        800,
+        400,
+    )
+    .await;
+    assert_eq!(app.state().phase, Phase::SignedOut);
+}

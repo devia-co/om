@@ -236,8 +236,10 @@ pub fn assert_documented(method: &str, path: &str, status: u16) {
     }
     let document: serde_json::Value = serde_json::from_str(&om_backend::openapi()).unwrap();
     let path = path.split('?').next().unwrap();
+    let described = path.starts_with("/entries/") && path.ends_with("/description");
     let template = match path.strip_prefix("/blobs/") {
         Some(_) => "/blobs/{hash}",
+        None if described => "/entries/{id}/description",
         None => path,
     };
     let responses = &document["paths"][template][method.to_lowercase()]["responses"];

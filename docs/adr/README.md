@@ -65,3 +65,4 @@ One file per decision, numbered, never renumbered.
 | 0055 | Transcripts are in Portuguese or English, and a recording without speech has no words | accepted |
 | 0056 | The Mac app's tests run on main after the merge, not on the pull request | accepted |
 | 0057 | What a picture shows is kept as prose and as data, with positions; no diagram language is stored | accepted |
+| 0058 | Pictures are read by the Mac app, with Claude Code under the owner's sign-in; the server only keeps the queue and the result | accepted |

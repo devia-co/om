@@ -6,7 +6,10 @@
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use crate::entry::{Entry, NewEntry, Page};
+use crate::{
+    entry::{Entry, NewEntry, Page},
+    reading::Reading,
+};
 
 /// Why a request did not do what was asked.
 #[derive(Debug, Clone, PartialEq, uniffi::Error)]
@@ -170,6 +173,18 @@ impl Client {
         serde_json::from_value(json)
             .ok()
             .ok_or(Error::Unexpected { status })
+    }
+}
+
+impl Client {
+    /// Tells the server what a picture shows, as a reader saw it. The
+    /// picture then no longer waits to be read.
+    pub async fn describe(&self, id: &str, reading: &Reading, token: String) -> Result<(), Error> {
+        let request = self
+            .http
+            .put(format!("{}/entries/{id}/description", self.base))
+            .json(reading);
+        answer(request.bearer_auth(token)).await.map(|_| ())
     }
 }
 
