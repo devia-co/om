@@ -42,7 +42,7 @@ jobs:
           tool: cargo-llvm-cov
       # The tests build the backend, and the backend builds Whisper.
       - name: Install what compiling Whisper needs
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake libclang-dev
+        uses: ./.github/actions/speech-packages
       - name: Formatting
         run: cargo fmt --check
       - name: Lints
