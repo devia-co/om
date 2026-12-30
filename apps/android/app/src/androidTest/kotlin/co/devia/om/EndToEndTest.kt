@@ -143,14 +143,26 @@ class EndToEndTest {
         look()
 
         // A picture, as the gallery or the camera would hand it over: it is
-        // sent, and shown in the timeline once fetched back.
+        // shown first, and only added once the person has looked and said so.
         val picture = File(instrumentation.targetContext.cacheDir, "picture.png")
         picture.outputStream().use { file ->
             val drawn = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
             drawn.eraseColor(Color.rgb(31, 122, 92))
             drawn.compress(Bitmap.CompressFormat.PNG, 100, file)
         }
-        (instrumentation.targetContext.applicationContext as OmApplication).om.addPictures(listOf(Uri.fromFile(picture)))
+        val om = (instrumentation.targetContext.applicationContext as OmApplication).om
+        // Let go of: nothing is added.
+        om.offer(listOf(Uri.fromFile(picture)), taken = false)
+        waitFor("offered.picture")
+        look()
+        screen.onNodeWithTag("offered.discard").performClick()
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithTag("offered").fetchSemanticsNodes().isEmpty() }
+        screen.onAllNodesWithTag("timeline.picture").assertCountEquals(0)
+        screen.onAllNodesWithTag("timeline.unsent").assertCountEquals(0)
+        // Added: it is sent, and shown in the timeline once fetched back.
+        om.offer(listOf(Uri.fromFile(picture)), taken = false)
+        waitFor("offered.picture")
+        screen.onNodeWithTag("offered.add").performClick()
         // Not by counting rows: the list only has the rows that fit on the
         // screen, and the picture takes the room of several.
         waitFor("timeline.picture")

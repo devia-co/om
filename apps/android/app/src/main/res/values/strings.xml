@@ -53,4 +53,8 @@
     <string name="problem_fetch">The recording could not be fetched. Try again.</string>
     <string name="recording_channel">Recording</string>
     <string name="recording_notification">om is recording</string>
+    <plurals name="offered_title">
+        <item quantity="one">Add %d picture?</item>
+        <item quantity="other">Add %d pictures?</item>
+    </plurals>
 </resources>

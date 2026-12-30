@@ -195,13 +195,13 @@ private fun Timeline(state: State, om: Om) {
     // From the gallery: the phone's own picker, which needs no permission.
     val gallery =
         rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MOST_PICTURES)) { chosen ->
-            om.addPictures(chosen)
+            om.offer(chosen, taken = false)
         }
     // A new photograph: the phone's own camera takes it, into the gallery.
     var photograph by rememberSaveable { mutableStateOf<Uri?>(null) }
     val camera =
         rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-            photograph?.let { if (taken) om.addPictures(listOf(it)) else om.forgetPhotograph(it) }
+            photograph?.let { if (taken) om.offer(listOf(it), taken = true) else om.forgetPhotograph(it) }
             photograph = null
         }
 
@@ -404,6 +404,41 @@ private fun Timeline(state: State, om: Om) {
         }
     }
 
+    // Chosen or taken, pictures are looked at before they are added: what
+    // goes into the log stays there.
+    val offered by om.offered.collectAsStateWithLifecycle()
+    offered?.let { waiting ->
+        AlertDialog(
+            onDismissRequest = om::dropOffered,
+            modifier = Modifier.testTag("offered"),
+            title = { Text(pluralStringResource(R.plurals.offered_title, waiting.pictures.size)) },
+            text = {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(waiting.pictures) { picture ->
+                        val look = waiting.looks[picture]
+                        if (look != null) {
+                            Image(
+                                bitmap = look,
+                                contentDescription = stringResource(R.string.picture),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag("offered.picture"),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = om::addOffered, modifier = Modifier.testTag("offered.add")) {
+                    Text(stringResource(R.string.add))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = om::dropOffered, modifier = Modifier.testTag("offered.discard")) {
+                    Text(stringResource(R.string.discard))
+                }
+            },
+        )
+    }
     if (writing) {
         WriteNote(
             onAdd = {
