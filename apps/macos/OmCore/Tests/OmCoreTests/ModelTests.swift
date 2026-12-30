@@ -965,6 +965,21 @@ extension AppModel {
         #expect(world.microphone.starts == 2)
     }
 
+    @Test func oneKeyCombinationStartsARecordingAndStopsIt() async throws {
+        let world = try await World.signedIn()
+
+        await world.model.toggleRecording()
+        #expect(world.model.capture == .recording(since: World.now))
+
+        await world.model.toggleRecording()
+        #expect(world.model.capture == .idle)
+        #expect(world.model.stopped?.seconds == 1)
+
+        // While one waits, pressing again starts nothing.
+        await world.model.toggleRecording()
+        #expect(world.microphone.starts == 1)
+    }
+
     @Test func aStoppedRecordingIsListenedToBeforeItIsAdded() async throws {
         let world = try await World.signedIn()
         await world.model.startRecording()

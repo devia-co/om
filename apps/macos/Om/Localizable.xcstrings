@@ -534,6 +534,36 @@
         }
       }
     },
+    "Open om": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir o om"
+          }
+        }
+      }
+    },
+    "Quit om": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair do om"
+          }
+        }
+      }
+    },
+    "Sign in in the window to record": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicia sessão na janela para gravar"
+          }
+        }
+      }
+    },
     "Add Picture": {
       "localizations": {
         "pt-PT": {

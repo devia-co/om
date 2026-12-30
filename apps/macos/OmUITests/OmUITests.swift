@@ -441,6 +441,34 @@ final class OmUITests: XCTestCase {
     }
 
     @MainActor
+    func testRecordsFromTheMenuBarAndWithTheKeyCombination() {
+        let app = launch()
+        signIn(to: app)
+
+        // From the item in the menu bar: record, stop, add.
+        let item = app.statusItems.firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "om has an item in the menu bar")
+        item.click()
+        app.menuItems["Record"].click()
+        XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5), "the recording starts")
+        item.click()
+        app.menuItems["Stop"].click()
+        XCTAssertTrue(element("stopped.add", in: app).waitForExistence(timeout: 5), "stopped, it waits")
+        item.click()
+        app.menuItems["Add"].click()
+        XCTAssertTrue(eventually { server.createdKinds == ["voice"] })
+
+        // With the key combination: once to start, once more to stop.
+        XCTAssertTrue(eventually { element("toolbar.record", in: app).isEnabled })
+        app.typeKey("r", modifierFlags: [.control, .option, .command])
+        XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5), "the keys start a recording")
+        app.typeKey("r", modifierFlags: [.control, .option, .command])
+        XCTAssertTrue(element("stopped.add", in: app).waitForExistence(timeout: 5), "and stop it")
+        element("stopped.discard", in: app).click()
+        XCTAssertTrue(eventually { server.createdKinds == ["voice"] && !element("stopped.add", in: app).exists })
+    }
+
+    @MainActor
     func testCancellingARecordingSendsNothing() {
         let app = launch()
         signIn(to: app)
