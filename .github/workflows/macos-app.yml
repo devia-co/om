@@ -61,7 +61,9 @@ jobs:
           } >>"$GITHUB_STEP_SUMMARY"
       - name: Logic tests
         working-directory: apps/macos/OmCore
-        run: ../../../scripts/ci-timed.sh "Logic tests" swift test --enable-code-coverage
+        # One test at a time: run side by side, the count of which lines ran
+        # is sometimes lost, and a line that did run is reported as not run.
+        run: ../../../scripts/ci-timed.sh "Logic tests" swift test --no-parallel --enable-code-coverage
       - name: Logic coverage must be 100%
         working-directory: apps/macos/OmCore
         run: |
