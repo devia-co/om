@@ -20,19 +20,19 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
-- [x] **Android: record with om off the screen** (ADR 0051). A voice note goes on while another app is used or the screen is off; the phone shows that om is listening, with a way to stop.
 - [x] **A recording survives the app being closed while it is made** (ADR 0052), in the shared core: what is heard is written down as it is heard, and waits to be sent the next time the app opens.
+- [x] **Android: record with om off the screen** (ADR 0051). A voice note goes on while another app is used or the screen is off; the phone shows that om is listening, with a way to stop.
+- [x] **Mutation testing on the lines a pull request changes** (ADR 0049), for the backend and the core: a change to those lines that no test notices fails the check.
 - [x] **Android: a release build** (ADR 0050), a third of the size and not open to a debugger. The end-to-end tests run against it, and it is what CI keeps to install.
-- [x] **Android: a signing key of its own**, so that a new build installs over the old one (ADR 0047).
 
 **Next, in order (the next six):**
 
 - [ ] **The Mac app moves onto the shared core**, in steps, each keeping its end-to-end tests green.
 - [ ] **Paste a picture, and type its text as it is added** (Mac). Screenshots usually sit on the clipboard.
 - [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.
-- [ ] **Mutation testing in CI, on the lines a pull request changes**, for the backend and the core.
 - [ ] **The hand-drawn diagram**: photograph a drawing and keep it as a fact, with its description as a derivation.
 - [ ] **A vision model that reads what pictures say**, as a derivation, so that pictures are found by their words.
+- [ ] **Semantic search**, once keyword search is what limits finding things.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.
 
