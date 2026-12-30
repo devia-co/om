@@ -12,6 +12,10 @@ use om_backend::{transcription::Transcriber, whisper::Whisper};
 
 const ENGLISH: &[u8] = include_bytes!("fixtures/english-44k-mono.flac");
 const PORTUGUESE: &[u8] = include_bytes!("fixtures/portuguese-16k-stereo.flac");
+/// Three seconds in which nothing at all is heard.
+const SILENCE: &[u8] = include_bytes!("fixtures/silence.flac");
+/// Four seconds of the faint hiss of a quiet room.
+const HISS: &[u8] = include_bytes!("fixtures/hiss.flac");
 
 fn whisper() -> Whisper {
     Whisper::load(&common::test_model(), 2)
@@ -79,4 +83,25 @@ fn transcripts_are_labelled_with_the_program_and_the_model_file() {
 #[test]
 fn a_model_file_that_is_not_there_cannot_be_loaded() {
     assert!(Whisper::load("/nowhere/ggml-missing.bin", 2).is_err());
+}
+
+#[tokio::test]
+async fn a_recording_in_which_nobody_speaks_has_no_words() {
+    // Asked for words where there are none, the model writes some anyway
+    // ("[BLANK_AUDIO]", or a word in a language nobody spoke). None of that
+    // is kept, and the language is still one of the two notes are said in.
+    for quiet in [SILENCE, HISS] {
+        let transcript = whisper()
+            .transcribe(Bytes::from_static(quiet))
+            .await
+            .unwrap();
+
+        assert_eq!(transcript.text, "");
+        assert!(transcript.segments.is_empty());
+        let language = transcript.language.as_deref();
+        assert!(
+            language == Some("pt") || language == Some("en"),
+            "{language:?}"
+        );
+    }
 }
