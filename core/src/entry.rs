@@ -92,9 +92,10 @@ pub struct Shape {
     /// Whether it holds other shapes: its words then sit at its top left.
     pub group: bool,
     pub dashed: bool,
-    /// Colours are `#rrggbb`; none means the usual.
-    pub fill: Option<String>,
-    pub stroke: Option<String>,
+    /// Colours are red, green and blue in one number, `0xRRGGBB`; none
+    /// means the usual.
+    pub fill: Option<u32>,
+    pub stroke: Option<u32>,
 }
 
 /// One line or arrow in a diagram.
@@ -108,7 +109,7 @@ pub struct Link {
     pub arrow: String,
     pub dashed: bool,
     pub text: Option<String>,
-    pub stroke: Option<String>,
+    pub stroke: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
@@ -122,7 +123,7 @@ pub struct Point {
 pub struct Label {
     pub at: Point,
     pub text: String,
-    pub colour: Option<String>,
+    pub colour: Option<u32>,
 }
 
 /// The diagram as the server writes it, with positions as lists of numbers.
@@ -187,6 +188,14 @@ mod wire {
         Point { x: at[0], y: at[1] }
     }
 
+    /// A colour the server writes as `#rrggbb`, as one number. Anything
+    /// else is no colour, and what is drawn takes the usual one.
+    fn colour(written: Option<String>) -> Option<u32> {
+        let digits = written.as_deref()?.strip_prefix('#')?;
+        let plain = digits.len() == 6 && digits.bytes().all(|digit| digit.is_ascii_hexdigit());
+        plain.then(|| u32::from_str_radix(digits, 16).expect("six hexadecimal digits"))
+    }
+
     impl From<Diagram> for super::Diagram {
         fn from(diagram: Diagram) -> Self {
             super::Diagram {
@@ -205,8 +214,8 @@ mod wire {
                         lines: shape.lines,
                         group: shape.group,
                         dashed: shape.dashed,
-                        fill: shape.fill,
-                        stroke: shape.stroke,
+                        fill: colour(shape.fill),
+                        stroke: colour(shape.stroke),
                     })
                     .collect(),
                 links: diagram
@@ -219,7 +228,7 @@ mod wire {
                         arrow: link.arrow,
                         dashed: link.dashed,
                         text: link.text,
-                        stroke: link.stroke,
+                        stroke: colour(link.stroke),
                     })
                     .collect(),
                 texts: diagram
@@ -228,7 +237,7 @@ mod wire {
                     .map(|label| super::Label {
                         at: point(label.at),
                         text: label.text,
-                        colour: label.colour,
+                        colour: colour(label.colour),
                     })
                     .collect(),
             }

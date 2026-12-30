@@ -335,11 +335,12 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
         r##""shapes":[{"id":"app","at":[40.0,50.0,240.0,120.0],"outline":"cylinder","lines":["App","v2"],"##,
         r##""group":true,"dashed":true,"fill":"#e7f3e8","stroke":null},"##,
         // Only what a shape and a link cannot do without.
-        r#"{"id":"b","at":[1.0,2.0,3.0,4.0],"outline":"rectangle"}],"#,
+        // and colours that are none: a name, too few digits, no digits.
+        r##"{"id":"b","at":[1.0,2.0,3.0,4.0],"outline":"rectangle","fill":"red","stroke":"#12345"}],"##,
         r##""links":[{"from":"app","to":"b","route":[[240.0,80.0],[440.5,80.0]],"arrow":"both","##,
         r##""dashed":true,"text":"HTTPS","stroke":"#cc0000"},"##,
         r#"{"route":[[0.0,0.0],[5.0,5.0]],"arrow":"none"}],"#,
-        r##""texts":[{"at":[400.0,300.0],"text":"draft","colour":"#cc0000"},{"at":[1.0,2.0],"text":"x"}]}"##,
+        r##""texts":[{"at":[400.0,300.0],"text":"draft","colour":"#cc0000"},{"at":[1.0,2.0],"text":"x","colour":"#+12345"}]}"##,
     );
     let body = format!(
         r#"{{"entries":[{},{},{}],"next":null}}"#,
@@ -374,6 +375,7 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
     );
     assert_eq!(sketch.doubts, ["a smudge"]);
     let none = || None::<String>;
+    let usual = None::<u32>;
     assert_eq!(
         sketch.diagram,
         Some(Diagram {
@@ -390,8 +392,8 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
                     lines: vec!["App".into(), "v2".into()],
                     group: true,
                     dashed: true,
-                    fill: Some("#e7f3e8".into()),
-                    stroke: none(),
+                    fill: Some(0xe7f3e8),
+                    stroke: usual,
                 },
                 Shape {
                     id: "b".into(),
@@ -403,8 +405,8 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
                     lines: vec![],
                     group: false,
                     dashed: false,
-                    fill: none(),
-                    stroke: none(),
+                    fill: usual,
+                    stroke: usual,
                 },
             ],
             links: vec![
@@ -415,7 +417,7 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
                     arrow: "both".into(),
                     dashed: true,
                     text: Some("HTTPS".into()),
-                    stroke: Some("#cc0000".into()),
+                    stroke: Some(0xcc0000),
                 },
                 Link {
                     from: none(),
@@ -424,19 +426,19 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
                     arrow: "none".into(),
                     dashed: false,
                     text: none(),
-                    stroke: none(),
+                    stroke: usual,
                 },
             ],
             texts: vec![
                 Label {
                     at: Point { x: 400.0, y: 300.0 },
                     text: "draft".into(),
-                    colour: Some("#cc0000".into()),
+                    colour: Some(0xcc0000),
                 },
                 Label {
                     at: Point { x: 1.0, y: 2.0 },
                     text: "x".into(),
-                    colour: none(),
+                    colour: usual,
                 },
             ],
         })
