@@ -123,7 +123,14 @@ class EndToEndTest {
         keyboardAway()
         waitForEntries(3)
 
-        // Writing a note: it goes to the head of the timeline.
+        // What can be added is behind one button, offered one under the
+        // other. Writing a note: it goes to the head of the timeline.
+        screen.onNodeWithTag("add").performClick()
+        waitFor("add.note")
+        for (offered in listOf("add.record", "add.pictures", "add.photograph", "add.note")) {
+            screen.onNodeWithTag(offered).assertIsDisplayed()
+        }
+        look()
         screen.onNodeWithTag("add.note").performClick()
         waitFor("note.words")
         screen.onNodeWithTag("note.add").assertIsNotEnabled()
@@ -172,7 +179,7 @@ class EndToEndTest {
             )
         }
         (instrumentation.targetContext.applicationContext as OmApplication).om.microphone = Tone()
-        screen.onNodeWithTag("add.record").performClick()
+        choose("add.record")
         waitFor("record.stop")
         // While it records, the phone shows that om is listening: that is
         // the service which keeps it going with om off the screen.
@@ -189,7 +196,7 @@ class EndToEndTest {
         }
         look()
         screen.onNodeWithTag("record.stop").performClick()
-        waitFor("add.record")
+        waitFor("add")
         // No longer recording, the phone no longer says it is.
         screen.waitUntil(LONGEST_WAIT) { !saysItIsListening() }
         // Sent, and at the head of the timeline, its text still to come.
@@ -197,10 +204,10 @@ class EndToEndTest {
         look()
 
         // One that is cancelled leaves nothing.
-        screen.onNodeWithTag("add.record").performClick()
+        choose("add.record")
         waitFor("record.cancel")
         screen.onNodeWithTag("record.cancel").performClick()
-        waitFor("add.record")
+        waitFor("add")
         screen.waitForIdle()
         assertEquals(0 to 1, unsent() to voiceNotes())
         look()
@@ -268,6 +275,13 @@ class EndToEndTest {
     private fun notesAbout(): Int = screen.onAllNodesWithTag("detail.note").fetchSemanticsNodes().size
 
     private fun unsent(): Int = screen.onAllNodesWithTag("timeline.unsent").fetchSemanticsNodes().size
+
+    /** Touches the button that adds, and then what to add. */
+    private fun choose(what: String) {
+        screen.onNodeWithTag("add").performClick()
+        waitFor(what)
+        screen.onNodeWithTag(what).performClick()
+    }
 
     /** Whether the phone is showing that om is listening. */
     private fun saysItIsListening(): Boolean =
