@@ -93,6 +93,16 @@ pub struct Recording {
     pub about: Option<String>,
 }
 
+/// A voice recording that was stopped and is not in the log yet: it can be
+/// listened to, and then added or thrown away.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Review {
+    /// How long it is, in whole seconds.
+    pub seconds: u32,
+    /// The entry it is said about, for an annotation.
+    pub about: Option<String>,
+}
+
 /// Everything the screens show.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct State {
@@ -115,6 +125,8 @@ pub struct State {
     pub adding_problem: Option<Problem>,
     /// The voice recording being made, if one is.
     pub recording: Option<Recording>,
+    /// The voice recording waiting to be added or thrown away, if one is.
+    pub review: Option<Review>,
 }
 
 /// Six digits, ignoring spaces: worth sending to the server.
@@ -188,9 +200,17 @@ struct Take {
     about: Option<String>,
 }
 
+/// A recording that was stopped, whole, until it is added or thrown away.
+struct Stopped {
+    file: Vec<u8>,
+    started_at: i64,
+    about: Option<String>,
+}
+
 struct Inner {
     state: State,
     take: Option<Take>,
+    stopped: Option<Stopped>,
     token: Option<String>,
     /// Where the next, older page starts.
     next: Option<String>,
@@ -213,8 +233,10 @@ impl Inner {
                 unsent: Vec::new(),
                 adding_problem: None,
                 recording: None,
+                review: None,
             },
             take: None,
+            stopped: None,
             token: None,
             next: None,
             wanted: String::new(),
@@ -438,7 +460,9 @@ impl App {
     /// - `sample_rate`: samples a second, as the microphone gives them.
     /// - `about`: the entry it is said about, for an annotation.
     pub fn start_recording(&self, sample_rate: u32, about: Option<String>) {
-        let idle = |inner: &Inner| inner.state.phase == Phase::SignedIn && inner.take.is_none();
+        let idle = |inner: &Inner| {
+            inner.state.phase == Phase::SignedIn && inner.take.is_none() && inner.stopped.is_none()
+        };
         if !idle(&self.inner()) {
             return;
         }
@@ -499,6 +523,57 @@ impl App {
             self.add_recording(file, take.started_at, take.about).await;
         }
         // Kept as a recording now, or with nothing in it to keep.
+        take::forget(&self.folder);
+    }
+
+    /// Ends the recording without adding it to the log yet: it waits, to
+    /// be listened to, and then added with [`App::keep_reviewed`] or thrown
+    /// away with [`App::discard_reviewed`]. Nothing else can be recorded
+    /// meanwhile. One in which nothing was heard is dropped.
+    pub fn finish_recording(&self) {
+        let Some(take) = self.end_recording() else {
+            return;
+        };
+        let seconds = take.recorder.seconds();
+        let Some(file) = take.recorder.finish() else {
+            take::forget(&self.folder);
+            return;
+        };
+        // What was written down stays until the recording is added or
+        // thrown away: closed before that, the app finds it again.
+        self.change(|inner| {
+            inner.state.review = Some(Review {
+                seconds,
+                about: take.about.clone(),
+            });
+            inner.stopped = Some(Stopped {
+                file,
+                started_at: take.started_at,
+                about: take.about,
+            });
+        });
+    }
+
+    /// The recording that is waiting, as a file to be played. Nothing when
+    /// none is.
+    pub fn reviewed(&self) -> Option<Vec<u8>> {
+        let inner = self.inner();
+        inner.stopped.as_ref().map(|stopped| stopped.file.clone())
+    }
+
+    /// Adds the recording that is waiting to the log.
+    pub async fn keep_reviewed(&self) {
+        let Some(stopped) = self.end_review() else {
+            return;
+        };
+        self.add_recording(stopped.file, stopped.started_at, stopped.about)
+            .await;
+        take::forget(&self.folder);
+    }
+
+    /// Throws away the recording that is waiting.
+    pub fn discard_reviewed(&self) {
+        self.end_review();
         take::forget(&self.folder);
     }
 
@@ -622,6 +697,17 @@ impl App {
         self.change(|inner| {
             ended = inner.take.take();
             inner.state.recording = None;
+        });
+        ended
+    }
+
+    /// Takes the recording that is waiting out of the state, if there is one.
+    fn end_review(&self) -> Option<Stopped> {
+        self.inner().stopped.as_ref()?;
+        let mut ended = None;
+        self.change(|inner| {
+            ended = inner.stopped.take();
+            inner.state.review = None;
         });
         ended
     }
