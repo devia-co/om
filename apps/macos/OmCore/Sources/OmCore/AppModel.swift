@@ -315,7 +315,10 @@ public final class AppModel {
     /// What has been said or written about an entry, oldest first, among
     /// the entries that are loaded.
     public func annotations(of entry: Entry) -> [Entry] {
-        core.notesAbout(id: entry.id).map(Entry.init)
+        // The core answers, but it is the entries here that a window watches:
+        // reading them is what has it ask again when a note arrives.
+        _ = entries
+        return core.notesAbout(id: entry.id).map(Entry.init)
     }
 
     /// Adds typed text as an entry of its own, or as an annotation of
