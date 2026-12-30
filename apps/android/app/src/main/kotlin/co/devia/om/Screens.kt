@@ -640,9 +640,17 @@ private fun Detail(
 private fun Shown(entry: Entry) {
     val description = entry.description
     if (description == null) {
-        if (entry.reading == "waiting" || entry.reading == "running") {
+        // "Waiting" is true for as long as it takes, and for good on a
+        // server that has no reader.
+        val standing =
+            when (entry.reading) {
+                "waiting", "running" -> R.string.reading
+                "failed" -> R.string.reading_failed
+                else -> null
+            }
+        standing?.let {
             Text(
-                stringResource(R.string.reading),
+                stringResource(it),
                 style = MaterialTheme.typography.labelMedium,
                 modifier = Modifier.testTag("detail.reading"),
             )
