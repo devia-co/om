@@ -12,6 +12,9 @@
     <string name="nothing_yet">Nothing here yet.</string>
     <string name="nothing_found">No entry mentions that.</string>
     <string name="transcribing">Transcribing…</string>
+    <string name="reading">Reading the picture…</string>
+    <string name="what_it_shows">What it shows</string>
+    <string name="unsure_of">Unsure: %1$s</string>
     <string name="voice_note">Voice note</string>
     <string name="picture">Picture</string>
     <string name="about_another">About another entry</string>

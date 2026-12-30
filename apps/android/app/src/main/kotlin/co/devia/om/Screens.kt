@@ -583,6 +583,7 @@ private fun Detail(
                 said(entry)?.let { Text(it, modifier = Modifier.testTag("detail.words")) }
                 Listen(entry, playing, om)
                 entry.transcript?.let { Text(it.model, style = MaterialTheme.typography.labelSmall) }
+                Shown(entry)
                 problem?.let {
                     Text(
                         stringResource(it),
@@ -632,6 +633,33 @@ private fun Detail(
             }
         }
     }
+}
+
+/** For a picture: what a reader saw in it, or that this is still to come. */
+@Composable
+private fun Shown(entry: Entry) {
+    val description = entry.description
+    if (description == null) {
+        if (entry.reading == "waiting" || entry.reading == "running") {
+            Text(
+                stringResource(R.string.reading),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.testTag("detail.reading"),
+            )
+        }
+        return
+    }
+    Text(stringResource(R.string.what_it_shows), style = MaterialTheme.typography.titleSmall)
+    description.diagram?.let { DiagramView(it, Modifier.testTag("detail.diagram")) }
+    Text(description.text, modifier = Modifier.testTag("detail.description"))
+    description.doubts.forEach {
+        Text(
+            stringResource(R.string.unsure_of, it),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("detail.doubt"),
+        )
+    }
+    Text(description.model, style = MaterialTheme.typography.labelSmall)
 }
 
 /** For a recording: a way to hear it, and to stop hearing it. */
