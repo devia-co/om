@@ -20,10 +20,10 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
+- [x] **Android: updates without downloading by hand** (ADR 0054). Each build of `main` is published as a GitHub release with a rising build number, and the phone follows them with Obtainium.
 - [x] **A recording survives the app being closed while it is made** (ADR 0052), in the shared core: what is heard is written down as it is heard, and waits to be sent the next time the app opens.
 - [x] **Android: record with om off the screen** (ADR 0051). A voice note goes on while another app is used or the screen is off; the phone shows that om is listening, with a way to stop.
 - [x] **Mutation testing on the lines a pull request changes** (ADR 0049), for the backend and the core: a change to those lines that no test notices fails the check.
-- [x] **Android: a release build** (ADR 0050), a third of the size and not open to a debugger. The end-to-end tests run against it, and it is what CI keeps to install.
 
 **Next, in order (the next six):**
 

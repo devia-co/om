@@ -84,6 +84,7 @@ jobs:
       # (ADR 0047). A pull request from a fork gets no secrets, and its
       # build is signed with a throwaway key, as before.
       - name: Put the signing key where the build finds it
+        id: signing
         env:
           SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
           SIGNING_CERTIFICATE: ${{ secrets.ANDROID_SIGNING_CERTIFICATE }}
@@ -100,6 +101,7 @@ jobs:
             -inkey <(printf '%s\n' "$SIGNING_KEY") -in <(printf '%s\n' "$SIGNING_CERTIFICATE")
           echo "OM_KEYSTORE=$RUNNER_TEMP/om.p12" >> "$GITHUB_ENV"
           echo "OM_KEYSTORE_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "own=true" >> "$GITHUB_OUTPUT"
       - name: Lint and build the app
         working-directory: apps/android
         run: ./gradlew --no-daemon lintRelease assembleRelease
@@ -177,6 +179,7 @@ jobs:
           key: gradle-${{ hashFiles('apps/android/gradle/wrapper/gradle-wrapper.properties', 'apps/android/gradle/libs.versions.toml', 'apps/android/**/*.gradle.kts') }}
     outputs:
       video: ${{ steps.video.outputs.artifact-url }}
+      signed: ${{ steps.signing.outputs.own }}
 
   # Every end-to-end run produces a video, pass or fail, linked from the pull
   # request (ADR 0008). It is how the owner reviews a change to the app.
@@ -224,3 +227,30 @@ jobs:
           else
             gh api --method POST "repos/$REPO/issues/$PR/comments" -F body=@comment.md --silent
           fi
+
+  # Each build of main that passed on the emulator is published as a release,
+  # which is where the owner's phone looks for a newer one (ADR 0054). Only a
+  # build signed with the app's own key: the phone would refuse any other.
+  release:
+    name: Publish the app
+    needs: end-to-end
+    if: github.event_name == 'push' && needs.end-to-end.outputs.signed == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: om-android
+      - name: Publish it as a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BUILD: ${{ github.run_number }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          mv app-release.apk "om-$BUILD.apk"
+          gh release create "android-$BUILD" "om-$BUILD.apk" --repo "$REPO" --target "$COMMIT" \
+            --title "om for Android, build $BUILD" \
+            --notes "Built from $COMMIT after its end-to-end tests passed on an emulator."
