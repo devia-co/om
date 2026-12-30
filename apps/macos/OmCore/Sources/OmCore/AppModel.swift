@@ -1,6 +1,8 @@
-import CryptoKit
 import Foundation
 import Observation
+// Only these two: the core has an Entry, an Unsent and an Error of its own.
+import func OmRust.hash
+import func OmRust.isPlausible
 
 /// Keeps the session token between launches. The Keychain in the app.
 public protocol SessionStore: Sendable {
@@ -152,10 +154,10 @@ public final class AppModel {
         entries.contains(where: \.isBeingTranscribed)
     }
 
-    /// Six digits, ignoring spaces: worth sending to the server.
+    /// Six digits, ignoring spaces: worth sending to the server. The shared
+    /// core's rule.
     public static func isPlausible(code: String) -> Bool {
-        let digits = code.filter { !$0.isWhitespace }
-        return digits.count == 6 && digits.allSatisfy { ("0"..."9").contains($0) }
+        OmRust.isPlausible(code: code)
     }
 
     /// Call once at launch: goes straight to the timeline when a session was
@@ -307,7 +309,7 @@ public final class AppModel {
             settle(id, with: .recordingFailed)
             return
         }
-        let hash = SHA256.hash(data: audio).map { String(format: "%02x", $0) }.joined()
+        let hash = OmRust.hash(bytes: audio)
         do {
             try await server.store(audio, hash: hash, mime: mime, token: token)
             let entry = try await server.createEntry(

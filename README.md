@@ -28,7 +28,7 @@ Last updated: 2026-12-29.
 **Next, in order (the next six):**
 
 - [ ] **Android: a signing key of its own**, so that a new build installs over the old one. Needs a `terraform apply` by the owner.
-- [ ] **The Mac app moves onto the shared core**, in steps, each keeping its end-to-end tests green.
+- [ ] **The Mac app moves onto the shared core**, in four steps (ADR 0048), each keeping its end-to-end tests green. Done: the app links the core and takes three stand-alone rules from it. Next: the session and the timeline.
 - [ ] **Paste a picture, and type its text as it is added** (Mac). Screenshots usually sit on the clipboard.
 - [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.
 - [ ] **Mutation testing in CI, on the lines a pull request changes**, for the backend and the core.
@@ -75,9 +75,10 @@ backend/scripts/mutation-test.sh --file src/auth.rs   # one file
 backend/scripts/mutation-test.sh                      # everything, some hours
 ```
 
-Mac app logic:
+Mac app logic. The app is built on the shared core, so build that first, and again whenever the core changes (ADR 0048):
 
 ```sh
+apps/macos/build-core.sh
 cd apps/macos/OmCore
 swift test --enable-code-coverage
 jq '[.data[0].files[] | select(.filename | contains("/Sources/OmCore/")) | .summary.lines]' "$(swift test --show-codecov-path)"
@@ -94,6 +95,7 @@ It is signed for this Mac only, so after each install macOS asks again for the m
 Mac app end to end. The app talks to a stand-in server started by the tests, never to the real one, and "records" a prepared file instead of the microphone (ADR 0029). This opens the app on screen for about half a minute, takes over the mouse and keyboard meanwhile, and records the **whole screen** into the result bundle, so close anything private first and do not share a local result bundle. CI runs these on every pull request that touches the app:
 
 ```sh
+apps/macos/build-core.sh
 cd apps/macos
 xcodebuild test -project Om.xcodeproj -scheme Om -destination "platform=macOS,arch=arm64"
 ```
