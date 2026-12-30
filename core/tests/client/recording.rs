@@ -74,6 +74,11 @@ fn what_is_heard_comes_back_from_the_file_sample_for_sample() {
     assert_eq!(sound, heard);
     // Smaller than the samples as they are.
     assert!(file.len() < heard.len() * 2, "{}", file.len());
+
+    // The file says its blocks are all one size, the short last one aside:
+    // bytes 8 to 11, the smallest and the largest block. Players that go by
+    // the book refuse a file that says otherwise.
+    assert_eq!(file[8..12], [0x10, 0x00, 0x10, 0x00]);
 }
 
 #[test]

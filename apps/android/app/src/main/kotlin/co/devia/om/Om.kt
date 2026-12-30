@@ -43,7 +43,7 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     private val resolver = context.contentResolver
     private val cache = context.cacheDir
     private val sounding = MutableStateFlow<String?>(null)
-    private val silent = MutableStateFlow(false)
+    private val silent = MutableStateFlow<NotPlayed?>(null)
     private val app = App(server, File(context.filesDir, "unsent").path, sessions, shown)
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
@@ -59,8 +59,8 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     /** The recording being played, by the hash of its file. */
     val playing: StateFlow<String?> = sounding
 
-    /** The last recording asked for could not be played. */
-    val couldNotPlay: StateFlow<Boolean> = silent
+    /** Why the last recording asked for was not played, if it was not. */
+    val couldNotPlay: StateFlow<NotPlayed?> = silent
 
     /** What the screens should show. Empty until the core has said. */
     val state: StateFlow<State?> = shown.state
@@ -142,7 +142,12 @@ class Om(context: Context, server: String, sessions: SessionStore) {
             main.post {
                 val started = recording != null && player.play(recording) { sounding.value = null }
                 sounding.value = if (started) hash else null
-                silent.value = !started
+                silent.value =
+                    when {
+                        recording == null -> NotPlayed.NOT_FETCHED
+                        !started -> NotPlayed.NOT_ACCEPTED
+                        else -> null
+                    }
             }
         }
     }
@@ -151,7 +156,7 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     fun stopPlaying() {
         player.stop()
         sounding.value = null
-        silent.value = false
+        silent.value = null
     }
 
     /**
@@ -238,4 +243,13 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     private companion object {
         const val LONGEST_SIDE = 1024
     }
+}
+
+/** Why a recording was not played. */
+enum class NotPlayed {
+    /** The file could not be had from the server. */
+    NOT_FETCHED,
+
+    /** The phone's player would not play the file. */
+    NOT_ACCEPTED,
 }

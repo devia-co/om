@@ -98,6 +98,11 @@ impl Recorder {
         let about = self.stream.stream_info_mut();
         about.set_md5_digest(&heard.md5_digest());
         about.set_total_samples(heard.total_samples());
+        // Every block is the same size but the last, which may be shorter
+        // and by FLAC's rules does not count. The encoder counts it, and a
+        // file that says its blocks vary while each block says they do not
+        // is one some players refuse.
+        let _ = about.set_block_sizes(BLOCK, BLOCK);
         let mut file = ByteSink::new();
         self.stream.write(&mut file).ok()?;
         Some(file.as_slice().to_vec())
