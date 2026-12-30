@@ -3,10 +3,12 @@ package co.devia.om
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -150,8 +153,17 @@ private fun Timeline(state: State, om: Om) {
     val pictures by om.pictures.collectAsStateWithLifecycle()
     var microphoneProblem by rememberSaveable { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
+    val playing by om.playing.collectAsStateWithLifecycle()
+    val couldNotPlay by om.couldNotPlay.collectAsStateWithLifecycle()
 
-    val record = { microphoneProblem = if (om.startRecording()) null else R.string.problem_microphone }
+    // The entry looked at by itself, with what is about it. None: the timeline.
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val opened = state.entries.firstOrNull { it.id == open }
+    val notes = remember(state.entries, opened?.id) { opened?.let { om.notesAbout(it.id) }.orEmpty() }
+    BackHandler(enabled = opened != null) { open = null }
+
+    // Said about the entry that is open, if one is.
+    val record = { microphoneProblem = if (om.startRecording(opened?.id)) null else R.string.problem_microphone }
     // The phone asks the person, the first time, whether om may listen.
     val mayListen =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -175,6 +187,13 @@ private fun Timeline(state: State, om: Om) {
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
+                navigationIcon = {
+                    if (opened != null) {
+                        TextButton(onClick = { open = null }, modifier = Modifier.testTag("detail.back")) {
+                            Text(stringResource(R.string.back))
+                        }
+                    }
+                },
                 actions = {
                     TextButton(onClick = om::refresh, modifier = Modifier.testTag("timeline.refresh")) {
                         Text(stringResource(R.string.refresh))
@@ -220,9 +239,9 @@ private fun Timeline(state: State, om: Om) {
                         },
                         modifier = Modifier.testTag("add.record"),
                     ) {
-                        Text(stringResource(R.string.record))
+                        Text(stringResource(if (opened == null) R.string.record else R.string.record_about))
                     }
-                    TextButton(
+                    if (opened == null) TextButton(
                         onClick = {
                             gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         },
@@ -230,7 +249,7 @@ private fun Timeline(state: State, om: Om) {
                     ) {
                         Text(stringResource(R.string.add_pictures))
                     }
-                    TextButton(
+                    if (opened == null) TextButton(
                         onClick = {
                             photograph = om.newPhotograph()
                             photograph?.let(camera::launch)
@@ -239,14 +258,26 @@ private fun Timeline(state: State, om: Om) {
                     ) {
                         Text(stringResource(R.string.take_photograph))
                     }
-                    TextButton(onClick = { writing = true }, modifier = Modifier.testTag("add.note")) {
+                    if (opened == null) TextButton(onClick = { writing = true }, modifier = Modifier.testTag("add.note")) {
                         Text(stringResource(R.string.note))
                     }
                 }
             }
         },
     ) { inside ->
-        LazyColumn(modifier = Modifier.fillMaxSize().padding(inside).testTag("timeline.list")) {
+        if (opened != null) {
+            val hash = opened.blob?.hash?.takeIf { opened.kind == "image" }
+            if (hash != null) LaunchedEffect(hash) { om.wantPicture(hash) }
+            Detail(
+                entry = opened,
+                notes = notes,
+                picture = hash?.let(pictures::get),
+                playing = playing,
+                problem = microphoneProblem ?: R.string.problem_play.takeIf { couldNotPlay },
+                om = om,
+                modifier = Modifier.fillMaxSize().padding(inside),
+            )
+        } else LazyColumn(modifier = Modifier.fillMaxSize().padding(inside).testTag("timeline.list")) {
             item {
                 OutlinedTextField(
                     value = typed,
@@ -292,7 +323,7 @@ private fun Timeline(state: State, om: Om) {
             items(state.entries, key = { it.id }) { entry ->
                 val hash = entry.blob?.hash?.takeIf { entry.kind == "image" }
                 if (hash != null) LaunchedEffect(hash) { om.wantPicture(hash) }
-                Row(entry, hash?.let(pictures::get))
+                Row(entry, hash?.let(pictures::get), onOpen = { open = entry.id })
                 HorizontalDivider()
             }
             if (state.canLoadMore) {
@@ -392,19 +423,119 @@ private fun Waiting(unsent: Unsent, onSend: () -> Unit, onDiscard: () -> Unit) {
     }
 }
 
+/** One entry by itself: all of it, what is about it, and a way to add to that. */
 @Composable
-private fun Row(entry: Entry, picture: ImageBitmap?) {
-    val transcript = entry.transcript
-    val words =
-        when {
-            entry.body != null -> entry.body
-            transcript != null -> transcript.text
-            entry.transcription == "waiting" || entry.transcription == "running" ->
-                stringResource(R.string.transcribing)
-            entry.kind == "image" -> null
-            else -> stringResource(R.string.voice_note)
+private fun Detail(
+    entry: Entry,
+    notes: List<Entry>,
+    picture: ImageBitmap?,
+    playing: String?,
+    problem: Int?,
+    om: Om,
+    modifier: Modifier,
+) {
+    var words by rememberSaveable(entry.id) { mutableStateOf("") }
+    LazyColumn(modifier = modifier.testTag("detail")) {
+        item {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(moment(entry.occurredAt), style = MaterialTheme.typography.labelMedium)
+                if (picture != null) {
+                    Image(
+                        bitmap = picture,
+                        contentDescription = entry.body ?: stringResource(R.string.picture),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().testTag("detail.picture"),
+                    )
+                }
+                said(entry)?.let { Text(it, modifier = Modifier.testTag("detail.words")) }
+                Listen(entry, playing, om)
+                entry.transcript?.let { Text(it.model, style = MaterialTheme.typography.labelSmall) }
+                problem?.let {
+                    Text(
+                        stringResource(it),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("detail.problem"),
+                    )
+                }
+            }
+            HorizontalDivider()
         }
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).testTag("timeline.entry")) {
+        item {
+            Text(
+                stringResource(R.string.notes_about),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
+            )
+        }
+        items(notes, key = { it.id }) { note ->
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("detail.note")) {
+                Text(moment(note.occurredAt), style = MaterialTheme.typography.labelMedium)
+                said(note)?.let { Text(it) }
+                Listen(note, playing, om)
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = words,
+                    onValueChange = { words = it },
+                    label = { Text(stringResource(R.string.note_about)) },
+                    modifier = Modifier.weight(1f).testTag("detail.write"),
+                )
+                TextButton(
+                    onClick = {
+                        om.addNote(words, entry.id)
+                        words = ""
+                    },
+                    enabled = words.isNotBlank(),
+                    modifier = Modifier.testTag("detail.add"),
+                ) {
+                    Text(stringResource(R.string.add))
+                }
+            }
+        }
+    }
+}
+
+/** For a recording: a way to hear it, and to stop hearing it. */
+@Composable
+private fun Listen(entry: Entry, playing: String?, om: Om) {
+    val hash = entry.blob?.hash?.takeIf { entry.kind == "voice" } ?: return
+    TextButton(
+        onClick = { if (playing == hash) om.stopPlaying() else om.play(hash) },
+        modifier = Modifier.testTag("listen"),
+    ) {
+        Text(stringResource(if (playing == hash) R.string.stop else R.string.play))
+    }
+}
+
+/** What an entry says: what was typed, or what was heard in it, or that this is still to come. */
+@Composable
+private fun said(entry: Entry): String? {
+    val transcript = entry.transcript
+    return when {
+        entry.body != null -> entry.body
+        transcript != null -> transcript.text
+        entry.transcription == "waiting" || entry.transcription == "running" -> stringResource(R.string.transcribing)
+        entry.kind == "image" -> null
+        else -> stringResource(R.string.voice_note)
+    }
+}
+
+@Composable
+private fun Row(entry: Entry, picture: ImageBitmap?, onOpen: () -> Unit) {
+    val words = said(entry)
+    Column(
+        modifier =
+            Modifier.fillMaxWidth()
+                .clickable(onClick = onOpen)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .testTag("timeline.entry"),
+    ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(moment(entry.occurredAt), style = MaterialTheme.typography.labelMedium)
             if (entry.kind == "image") {

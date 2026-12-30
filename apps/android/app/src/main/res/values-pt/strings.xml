@@ -43,4 +43,10 @@
     <string name="stop">Parar</string>
     <string name="problem_microphone">Não foi possível usar o microfone.</string>
     <string name="problem_microphone_refused">O om não tem permissão para usar o microfone. Para gravar, permita-o nas definições do telemóvel.</string>
+    <string name="back">Voltar</string>
+    <string name="play">Ouvir</string>
+    <string name="notes_about">Notas sobre isto</string>
+    <string name="note_about">Escrever uma nota sobre isto</string>
+    <string name="record_about">Gravar uma nota sobre isto</string>
+    <string name="problem_play">Não foi possível reproduzir.</string>
 </resources>

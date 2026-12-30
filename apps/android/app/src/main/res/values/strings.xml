@@ -44,4 +44,10 @@
     <string name="stop">Stop</string>
     <string name="problem_microphone">The microphone could not be used.</string>
     <string name="problem_microphone_refused">om may not use the microphone. Allow it in the phone\'s settings to record.</string>
+    <string name="back">Back</string>
+    <string name="play">Play</string>
+    <string name="notes_about">Notes about this</string>
+    <string name="note_about">Write a note about this</string>
+    <string name="record_about">Record a note about this</string>
+    <string name="problem_play">It could not be played.</string>
 </resources>

@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import co.devia.om.core.App
+import co.devia.om.core.Entry
 import co.devia.om.core.SessionStore
 import co.devia.om.core.State
 import co.devia.om.core.Watcher
@@ -40,6 +41,9 @@ import kotlinx.coroutines.launch
 class Om(context: Context, server: String, sessions: SessionStore) {
     private val shown = Shown()
     private val resolver = context.contentResolver
+    private val cache = context.cacheDir
+    private val sounding = MutableStateFlow<String?>(null)
+    private val silent = MutableStateFlow(false)
     private val app = App(server, File(context.filesDir, "unsent").path, sessions, shown)
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
@@ -48,6 +52,15 @@ class Om(context: Context, server: String, sessions: SessionStore) {
 
     /** Where a voice note's sound comes from. The tests put their own here. */
     @Volatile var microphone: Microphone = PhoneMicrophone(context.applicationContext)
+
+    /** What plays a voice note. The tests put their own here. */
+    @Volatile var player: Player = PhonePlayer()
+
+    /** The recording being played, by the hash of its file. */
+    val playing: StateFlow<String?> = sounding
+
+    /** The last recording asked for could not be played. */
+    val couldNotPlay: StateFlow<Boolean> = silent
 
     /** What the screens should show. Empty until the core has said. */
     val state: StateFlow<State?> = shown.state
@@ -83,10 +96,12 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     /**
      * Starts a voice note: the core keeps what the microphone hears and says
      * how long it has been. False if the microphone cannot be used.
+     * - `about`: the entry the note is said about, if it is about one.
      */
-    fun startRecording(): Boolean {
+    fun startRecording(about: String? = null): Boolean {
         val microphone = microphone
-        app.startRecording(microphone.sampleRate.toUInt(), null)
+        stopPlaying()
+        app.startRecording(microphone.sampleRate.toUInt(), about)
         val listening = microphone.listen { app.heard(it.asList()) }
         if (!listening) app.cancelRecording()
         return listening
@@ -107,10 +122,36 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     /** Stops listening, whatever became of the recording: the microphone is never left on. */
     fun quiet() {
         microphone.stop()
+        stopPlaying()
     }
 
-    fun addNote(words: String) {
-        work.launch { app.addNote(words, null) }
+    /** - `about`: the entry the note is written about, if it is about one. */
+    fun addNote(words: String, about: String? = null) {
+        work.launch { app.addNote(words, about) }
+    }
+
+    /** What has been written or said about an entry, oldest first. */
+    fun notesAbout(id: String): List<Entry> = app.notesAbout(id)
+
+    /** Plays a voice note, fetching it first. Call from the main thread. */
+    fun play(hash: String) {
+        stopPlaying()
+        work.launch {
+            val recording =
+                runCatching { app.file(hash)?.let { File(cache, "playing.flac").apply { writeBytes(it) } } }.getOrNull()
+            main.post {
+                val started = recording != null && player.play(recording) { sounding.value = null }
+                sounding.value = if (started) hash else null
+                silent.value = !started
+            }
+        }
+    }
+
+    /** Stops the voice note being played. Call from the main thread. */
+    fun stopPlaying() {
+        player.stop()
+        sounding.value = null
+        silent.value = false
     }
 
     /**
