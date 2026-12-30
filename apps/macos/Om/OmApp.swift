@@ -6,12 +6,15 @@ struct OmApp: App {
     /// Read once at launch. `nil` means the configuration was unusable.
     private let environment: AppEnvironment?
     @State private var model: AppModel?
+    /// Kept for as long as the app runs.
+    private let shortcut: GlobalShortcut?
+    static let windowID = "main"
 
     init() {
         let environment = try? AppEnvironment(variables: ProcessInfo.processInfo.environment)
         self.environment = environment
-        _model = State(
-            initialValue: environment.map { environment in
+        let model: AppModel? =
+            environment.map { environment in
                 // Outside the real thing (tests), nothing touches the
                 // microphone, the speakers or the recordings kept on disk.
                 let isReal = environment.audio == .microphone
@@ -36,11 +39,15 @@ struct OmApp: App {
                     now: Date.init,
                     dateTaken: dateTaken(of:)
                 )
-            })
+            }
+        _model = State(initialValue: model)
+        shortcut = model.map { model in
+            GlobalShortcut { Task { await model.toggleRecording() } }
+        }
     }
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: Self.windowID) {
             if let environment, let model {
                 ContentView(environment: environment, model: model)
             } else {
@@ -51,6 +58,14 @@ struct OmApp: App {
                 )
                 .accessibilityIdentifier("configuration.invalid")
             }
+        }
+        // Recording without opening the window.
+        MenuBarExtra {
+            if let model {
+                MenuBarMenu(model: model)
+            }
+        } label: {
+            MenuBarIcon(model: model)
         }
     }
 }

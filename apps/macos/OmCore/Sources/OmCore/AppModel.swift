@@ -283,6 +283,16 @@ public final class AppModel {
         sync()
     }
 
+    /// Starts a recording, or stops the one under way: what the key
+    /// combination that works from any app does.
+    public func toggleRecording() async {
+        if case .recording = capture {
+            stopRecording()
+        } else {
+            await startRecording()
+        }
+    }
+
     /// Ends the recording. It is not in the log yet: it waits, to be
     /// listened to, and then added or thrown away.
     public func stopRecording() {
