@@ -61,6 +61,9 @@ struct TimelineView: View {
                 PastedPictureSheet(model: model, picture: picture)
             }
         }
+        .sheet(isPresented: Binding(get: { !model.offeredPictures.isEmpty }, set: { if !$0 { model.discardOffered() } })) {
+            OfferedPicturesSheet(model: model, pictures: model.offeredPictures)
+        }
         .searchable(text: $model.searchText, prompt: "Search")
         // Searches a moment after the typing stops, not at every letter.
         .task(id: model.searchText) {

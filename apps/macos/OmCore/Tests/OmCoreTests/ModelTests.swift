@@ -85,6 +85,12 @@ private func impossibleFolder() -> URL {
 extension AppModel {
     /// Stops the recording and adds it at once, as someone who does not
     /// listen to it first does.
+    /// Offers pictures and adds them at once.
+    fileprivate func offerAndAdd(_ files: [Data]) async {
+        offer(files)
+        await addOffered()
+    }
+
     fileprivate func stopAndAdd() async {
         stopRecording()
         await addStopped()
@@ -192,7 +198,7 @@ extension AppModel {
     @Test func signingOutEndsTheSessionAndEmptiesTheWindow() async throws {
         let world = try await World.signedIn()
         world.stub.show(pages: [[pictureJSON(5, hash: "none")]])
-        await world.model.addPictures([pngPicture])
+        await world.model.offerAndAdd([pngPicture])
         let picture = try #require(world.model.entries.first)
         await world.model.loadPicture(of: picture)
         world.model.searchText = "anything"
@@ -559,7 +565,7 @@ extension AppModel {
 
     @Test func aWindowShowingAnEntrysNotesIsToldWhenOneArrives() async throws {
         let world = try await World.signedIn()
-        await world.model.addPictures([pngPicture])
+        await world.model.offerAndAdd([pngPicture])
         let picture = try #require(world.model.entries.first)
 
         // What a window does: it reads the notes, and is told when what it
@@ -579,7 +585,7 @@ extension AppModel {
 
     @Test func notesAboutAnEntryStayWithItTypedOrSaid() async throws {
         let world = try await World.signedIn()
-        await world.model.addPictures([pngPicture])
+        await world.model.offerAndAdd([pngPicture])
         let picture = try #require(world.model.selectedEntry)
         #expect(picture.isPicture)
 
@@ -631,7 +637,7 @@ extension AppModel {
         let taken = Date(timeIntervalSince1970: 1_700_000_000)
         let world = try await World.signedIn(dateTaken: { $0 == jpegPicture ? taken : nil })
 
-        await world.model.addPictures([pngPicture, jpegPicture])
+        await world.model.offerAndAdd([pngPicture, jpegPicture])
 
         #expect(world.stub.createdKinds == ["image", "image"])
         #expect(world.stub.storedTypes.sorted() == ["image/jpeg", "image/png"])
@@ -645,13 +651,13 @@ extension AppModel {
     @Test func aFileThatIsNotAPictureIsLeftOutAndSaid() async throws {
         let world = try await World.signedIn()
 
-        await world.model.addPictures([Data("GIF89a and then some more".utf8), pngPicture])
+        await world.model.offerAndAdd([Data("GIF89a and then some more".utf8), pngPicture])
 
         #expect(world.model.pictureProblem == .notAPicture)
         #expect(world.stub.createdKinds == ["image"])
 
         // The next time it goes well, nothing is said.
-        await world.model.addPictures([jpegPicture])
+        await world.model.offerAndAdd([jpegPicture])
         #expect(world.model.pictureProblem == nil)
     }
 
@@ -727,7 +733,7 @@ extension AppModel {
         let world = try World()
         await world.model.start()
 
-        await world.model.addPictures([pngPicture])
+        await world.model.offerAndAdd([pngPicture])
         world.model.pictureCouldNotBeRead()
 
         #expect(world.stub.exchanges.isEmpty)
@@ -736,7 +742,7 @@ extension AppModel {
 
     @Test func fetchesAPictureOnceToShowIt() async throws {
         let world = try await World.signedIn()
-        await world.model.addPictures([pngPicture])
+        await world.model.offerAndAdd([pngPicture])
         let picture = try #require(world.model.selectedEntry)
         let hash = try #require(picture.blob?.hash)
 
@@ -885,6 +891,43 @@ extension AppModel {
 
         #expect(world.player.played.isEmpty)
         #expect(world.stub.recordingFetches == 0)
+    }
+}
+
+@MainActor
+@Suite struct OfferedTests {
+    @Test func chosenPicturesAreShownAndNotAddedUntilSaid() async throws {
+        let world = try await World.signedIn()
+        // Nothing chosen: nothing is shown, and there is nothing to add.
+        world.model.offer([])
+        await world.model.addOffered()
+        #expect(world.model.offeredPictures.isEmpty)
+        #expect(world.stub.uploadAttempts == 0)
+
+        world.model.offer([Data("one".utf8), Data("two".utf8)])
+
+        #expect(world.model.offeredPictures.count == 2)
+        #expect(world.stub.uploadAttempts == 0)
+        #expect(world.model.entries.isEmpty && world.model.unsent.isEmpty)
+
+        // Let go of: nothing is sent.
+        world.model.discardOffered()
+        #expect(world.model.offeredPictures.isEmpty)
+        await world.model.addOffered()
+        #expect(world.stub.uploadAttempts == 0)
+    }
+
+    @Test func picturesAreNotOfferedWithoutASessionAndSigningOutLetsGoOfThem() async throws {
+        let world = try World()
+        await world.model.start()
+        world.model.offer([Data("one".utf8)])
+        #expect(world.model.offeredPictures.isEmpty)
+
+        await world.model.signIn(code: StubServer.rightCode)
+        world.model.offer([Data("one".utf8)])
+        #expect(world.model.offeredPictures.count == 1)
+        await world.model.signOut()
+        #expect(world.model.offeredPictures.isEmpty)
     }
 }
 

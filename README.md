@@ -20,14 +20,13 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
-- [x] **A voice note is listened to before it is added** (ADR 0053, issue 55), on the Mac and on Android. Stopped, it waits, with Play, Discard and Add. Only adding puts it in the log, which keeps everything.
+- [x] **Looked at, or listened to, before it is added** (ADR 0053, issue 55), on the Mac and on Android. A voice note that was stopped waits, with Play, Discard and Add; pictures are shown first. Only adding puts something in the log, which keeps everything.
 - [x] **Paste a picture, and type what it says as it is added** (Mac). The toolbar's paste button shows the picture on the clipboard, where screenshots usually are, and asks for its words before adding it.
 - [x] **The Mac app on the shared core** (ADR 0048). The session, the timeline, searching, sending and the recording itself come from the core, as on Android; the Mac keeps its windows, its microphone and its speakers.
 - [x] **A recording survives the app being closed while it is made** (ADR 0052), in the shared core: what is heard is written down as it is heard, and waits to be sent the next time the app opens.
 
 **Next, in order (the next six):**
 
-- [ ] **Pictures are shown before they are added** (Mac; issue 55), for files, Photos and drag and drop, as a pasted picture already is.
 - [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.
 - [ ] **The hand-drawn diagram**: photograph a drawing and keep it as a fact, with its description as a derivation.
 - [ ] **A vision model that reads what pictures say**, as a derivation, so that pictures are found by their words.

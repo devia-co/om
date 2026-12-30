@@ -234,6 +234,8 @@ final class OmUITests: XCTestCase {
         signIn(to: app)
 
         element("toolbar.addpictures", in: app).click()
+        XCTAssertTrue(element("offered.add", in: app).waitForExistence(timeout: 5), "the pictures are shown first")
+        element("offered.add", in: app).click()
 
         // It joins the timeline as a picture, selected and on screen.
         let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
@@ -301,6 +303,8 @@ final class OmUITests: XCTestCase {
         let app = launch()
         signIn(to: app)
         element("toolbar.addpictures", in: app).click()
+        XCTAssertTrue(element("offered.add", in: app).waitForExistence(timeout: 5), "the pictures are shown first")
+        element("offered.add", in: app).click()
         XCTAssertTrue(element("detail.picture", in: app).waitForExistence(timeout: 10))
 
         // A typed note about the picture appears under it, and the picture
@@ -371,6 +375,8 @@ final class OmUITests: XCTestCase {
         signIn(to: app)
 
         element("toolbar.addpictures", in: app).click()
+        XCTAssertTrue(element("offered.add", in: app).waitForExistence(timeout: 5), "the pictures are shown first")
+        element("offered.add", in: app).click()
 
         XCTAssertTrue(element("unsent.retry", in: app).waitForExistence(timeout: 10))
         XCTAssertTrue(text(of: element("unsent.status", in: app)).contains("Not sent"))
@@ -414,6 +420,24 @@ final class OmUITests: XCTestCase {
         stopAndAdd(in: app)
         XCTAssertTrue(eventually { server.createdKinds == ["voice"] })
         XCTAssertFalse(element("stopped.add", in: app).exists)
+    }
+
+    @MainActor
+    func testShowsAPictureBeforeAddingItAndLetsGoOfIt() {
+        let app = launch()
+        signIn(to: app)
+
+        element("toolbar.addpictures", in: app).click()
+
+        // Shown first; nothing is sent yet.
+        XCTAssertTrue(element("offered.picture", in: app).waitForExistence(timeout: 5))
+        XCTAssertEqual(server.uploadAttempts, 0)
+        element("offered.discard", in: app).click()
+
+        XCTAssertTrue(eventually { !element("offered.add", in: app).exists })
+        XCTAssertTrue(element("timeline.empty", in: app).exists)
+        XCTAssertEqual(server.uploadAttempts, 0)
+        XCTAssertEqual(server.createdEntryCount, 0)
     }
 
     @MainActor

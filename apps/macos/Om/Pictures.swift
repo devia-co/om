@@ -39,7 +39,7 @@ func addPictures(at files: [URL], to model: AppModel) async {
             unreadable = true
         }
     }
-    await model.addPictures(pictures)
+    model.offer(pictures)
     if unreadable {
         model.pictureCouldNotBeRead()
     }
@@ -58,7 +58,7 @@ struct AddPicturesButtons: View {
                 // End-to-end tests: a prepared picture, no system panel.
                 let picture = Bundle.main.url(forResource: "test-picture", withExtension: "png")
                     .flatMap { try? Data(contentsOf: $0) }
-                Task { await model.addPictures([picture ?? Data()]) }
+                model.offer([picture ?? Data()])
             } else {
                 isChoosingFiles = true
             }
@@ -88,7 +88,7 @@ struct AddPicturesButtons: View {
                         unreadable = true
                     }
                 }
-                await model.addPictures(pictures)
+                model.offer(pictures)
                 if unreadable {
                     model.pictureCouldNotBeRead()
                 }
@@ -220,5 +220,52 @@ struct EntryPicture: View {
             }
         }
         .task(id: entry.id) { await model.loadPicture(of: entry) }
+    }
+}
+
+/// Pictures chosen or dropped, shown before they are added to the log,
+/// which keeps everything.
+struct OfferedPicturesSheet: View {
+    let model: AppModel
+    let pictures: [Data]
+    @State private var isAdding = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(Array(pictures.enumerated()), id: \.offset) { _, picture in
+                        if let image = NSImage(data: picture) {
+                            Image(nsImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxWidth: 420, maxHeight: 320)
+                                .accessibilityLabel("Picture")
+                                .accessibilityIdentifier("offered.picture")
+                        } else {
+                            Image(systemName: "photo")
+                                .font(.largeTitle)
+                                .frame(width: 160, height: 160)
+                                .accessibilityIdentifier("offered.unreadable")
+                        }
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Discard", role: .cancel) { model.discardOffered() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("offered.discard")
+                Button(pictures.count == 1 ? "Add Picture" : "Add Pictures") {
+                    isAdding = true
+                    Task { await model.addOffered() }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(isAdding)
+                .accessibilityIdentifier("offered.add")
+            }
+        }
+        .padding()
+        .frame(width: 560)
     }
 }

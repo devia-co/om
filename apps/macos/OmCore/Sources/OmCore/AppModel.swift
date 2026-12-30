@@ -155,6 +155,9 @@ public final class AppModel {
     /// A picture taken from the clipboard, shown for its words to be typed
     /// before it is added. `nil` when none is waiting.
     public private(set) var pastedPicture: Data?
+    /// Pictures chosen or dropped, shown before they are added. Empty when
+    /// none are waiting.
+    public private(set) var offeredPictures: [Data] = []
     /// Pictures fetched to be shown, by the hash of their file.
     public private(set) var pictures: [String: Data] = [:]
     /// Pictures that could not be fetched, by the hash of their file.
@@ -387,14 +390,27 @@ public final class AppModel {
 
     // MARK: Pictures
 
-    /// Adds pictures to the log. A picture counts as having happened when it
-    /// was taken, if it says, and now otherwise.
-    public func addPictures(_ files: [Data]) async {
-        guard phase == .signedIn else { return }
+    /// Takes pictures that were chosen, or dropped on the window. They are
+    /// not added yet: the window shows them first (ADR 0053).
+    public func offer(_ files: [Data]) {
+        guard phase == .signedIn, !files.isEmpty else { return }
         pictureProblem = nil
+        offeredPictures = files
+    }
+
+    /// Adds the pictures being shown to the log. A picture counts as having
+    /// happened when it was taken, if it says, and now otherwise.
+    public func addOffered() async {
+        let files = offeredPictures
+        offeredPictures = []
         for file in files {
             await add(picture: file, words: nil)
         }
+    }
+
+    /// Lets go of the pictures being shown without adding them.
+    public func discardOffered() {
+        offeredPictures = []
     }
 
     /// Takes what the clipboard holds as a picture to add. It is not added
@@ -541,6 +557,7 @@ public final class AppModel {
         playbackProblem = nil
         pictureProblem = nil
         pastedPicture = nil
+        offeredPictures = []
         noteProblem = nil
         recordingAbout = nil
         pictures = [:]
