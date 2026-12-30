@@ -97,7 +97,10 @@ jobs:
       - name: Logic tests
         if: github.event_name == 'pull_request'
         working-directory: apps/macos/OmCore
-        run: ../../../scripts/ci-timed.sh "Logic tests" swift test --enable-code-coverage
+        # One test at a time. Run side by side, the counts behind the coverage
+        # figures are sometimes lost, and a line that ran is reported as not
+        # run: about one run in five here, with nothing wrong in the code.
+        run: ../../../scripts/ci-timed.sh "Logic tests" swift test --no-parallel --enable-code-coverage
       - name: Logic coverage must be 100%
         if: github.event_name == 'pull_request'
         working-directory: apps/macos/OmCore

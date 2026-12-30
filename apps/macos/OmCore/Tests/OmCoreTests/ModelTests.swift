@@ -1,0 +1,774 @@
+import Foundation
+import class OmRust.Client
+import OmStandIn
+import Testing
+
+@testable import OmCore
+
+/// The session the stand-in gives out.
+private let standInToken = "stub-session-token"
+
+/// A model and what it is connected to: the stand-in server, and a
+/// microphone, speakers and Keychain that only pretend.
+@MainActor
+private struct World {
+    let stub: StubServer
+    let sessions: FakeSessions
+    let recorder = FakeRecorder()
+    let player = FakePlayer()
+    let model: AppModel
+    /// What the model's clock says.
+    static let now = Date(timeIntervalSince1970: 1_798_538_400)
+
+    init(
+        session: String? = nil, folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil }
+    ) throws {
+        stub = try StubServer()
+        sessions = FakeSessions(session)
+        model = AppModel(
+            server: stub.url, folder: folder, sessions: sessions, recorder: recorder, player: player,
+            now: { World.now }, dateTaken: dateTaken)
+    }
+
+    /// A model that has signed in.
+    static func signedIn(
+        folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil }
+    ) async throws -> World {
+        let world = try World(folder: folder, dateTaken: dateTaken)
+        await world.model.start()
+        await world.model.signIn(code: StubServer.rightCode)
+        return world
+    }
+
+    /// Two prepared pages: a recording still waiting for its text, and an
+    /// older one that says something about coffee.
+    func showTwoPages() {
+        stub.show(pages: [
+            [StubServer.entry(3, at: "2026-12-28T18:30:00Z", seconds: 62, transcription: "waiting")],
+            [
+                StubServer.entry(
+                    1, at: "2026-12-27T21:05:00Z", seconds: 12, transcription: "done", text: "Remember to buy coffee.")
+            ],
+        ])
+    }
+}
+
+/// Waits, for a few seconds at most, for something that happens on another
+/// thread. What it waited for is asserted by the caller afterwards.
+@MainActor
+private func eventually(_ done: () -> Bool) async {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while !done(), ContinuousClock.now < deadline {
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+}
+
+/// A picture entry as the server describes it.
+private func pictureJSON(_ number: Int, hash: String) -> String {
+    #"""
+    {"id":"\#(entryID(number))","kind":"image","occurred_at":"2026-12-28T10:00:00Z",
+     "recorded_at":"2026-12-28T10:00:00Z","body":null,"parent_id":null,
+     "blob":{"hash":"\#(hash)","mime":"image/png","bytes":10,"duration_ms":null},
+     "transcript":null,"transcription":null}
+    """#
+}
+
+/// A folder that cannot be one: its path is taken by a file.
+private func impossibleFolder() -> URL {
+    let file = FileManager.default.temporaryDirectory.appending(path: "not-a-folder-\(UUID().uuidString)")
+    try! Data("x".utf8).write(to: file)
+    return file
+}
+
+@MainActor
+@Suite struct SessionTests {
+    @Test func startsSignedOutWhenNoSessionWasKept() async throws {
+        let world = try World()
+        #expect(world.model.phase == .starting)
+
+        await world.model.start()
+
+        #expect(world.model.phase == .signedOut)
+        #expect(world.stub.exchanges.isEmpty)
+    }
+
+    @Test func untilItHasStartedItIsNeitherSignedInNorOut() async throws {
+        let world = try World(session: standInToken)
+
+        // Whatever is asked of it first, the session is not decided here.
+        world.model.discard("nothing")
+        await world.model.refresh()
+
+        #expect(world.model.phase == .starting)
+        #expect(world.model.entries.isEmpty)
+        #expect(world.stub.exchanges.isEmpty)
+    }
+
+    @Test func goesStraightToTheTimelineWhenASessionWasKept() async throws {
+        let world = try World(session: standInToken)
+        world.showTwoPages()
+
+        await world.model.start()
+
+        #expect(world.model.phase == .signedIn)
+        #expect(world.model.entries.map(\.id) == [entryID(3)])
+        #expect(world.model.canLoadMore)
+    }
+
+    @Test func aKeptSessionTheServerNoLongerKnowsEndsHere() async throws {
+        let world = try World(session: "a session from long ago")
+
+        await world.model.start()
+
+        #expect(world.model.phase == .signedOut)
+        #expect(world.sessions.load() == nil)
+    }
+
+    @Test func onlyAPlausibleCodeIsSent() async throws {
+        let world = try World()
+        await world.model.start()
+
+        await world.model.signIn(code: "12345")
+        await world.model.signIn(code: "six digits")
+
+        #expect(world.stub.exchanges.isEmpty)
+        #expect(world.model.phase == .signedOut)
+        #expect(AppModel.isPlausible(code: "123 456"))
+        #expect(!AppModel.isPlausible(code: "1234567"))
+    }
+
+    @Test func aWrongCodeAndALockedSignInAreSaid() async throws {
+        let world = try World()
+        await world.model.start()
+
+        await world.model.signIn(code: "111111")
+        #expect(world.model.signInProblem == .wrongCode)
+        #expect(world.model.phase == .signedOut)
+
+        await world.model.signIn(code: StubServer.lockedCode)
+        #expect(world.model.signInProblem == .locked(minutes: 60))
+        #expect(!world.model.isBusy)
+    }
+
+    @Test func theRightCodeOpensTheTimelineAndKeepsTheSession() async throws {
+        let world = try World()
+        world.showTwoPages()
+        await world.model.start()
+        await world.model.signIn(code: "111111")
+
+        await world.model.signIn(code: " 123 456 ")
+
+        #expect(world.model.phase == .signedIn)
+        #expect(world.model.signInProblem == nil)
+        #expect(world.sessions.load() == standInToken)
+        #expect(world.model.entries.map(\.id) == [entryID(3)])
+    }
+
+    @Test func saysWhenTheServerCannotBeReached() async throws {
+        // Nothing listens there. The address ends in a stroke, which the
+        // core must not be given twice.
+        let model = AppModel(
+            server: URL(string: "http://127.0.0.1:1/")!, folder: temporaryFolder(), sessions: FakeSessions(),
+            recorder: FakeRecorder(), player: FakePlayer(), now: Date.init, dateTaken: { _ in nil })
+        await model.start()
+
+        await model.signIn(code: StubServer.rightCode)
+
+        #expect(model.signInProblem == .unreachable)
+        #expect(model.phase == .signedOut)
+    }
+
+    @Test func signingOutEndsTheSessionAndEmptiesTheWindow() async throws {
+        let world = try await World.signedIn()
+        world.stub.show(pages: [[pictureJSON(5, hash: "none")]])
+        await world.model.addPictures([pngPicture])
+        let picture = try #require(world.model.entries.first)
+        await world.model.loadPicture(of: picture)
+        world.model.searchText = "anything"
+        #expect(world.model.pictures.count == 1)
+
+        await world.model.signOut()
+
+        #expect(world.model.phase == .signedOut)
+        #expect(world.stub.signOutCount == 1)
+        #expect(world.sessions.load() == nil)
+        #expect(world.model.entries.isEmpty)
+        #expect(world.model.pictures.isEmpty)
+        #expect(world.model.searchText.isEmpty)
+        #expect(world.model.selection == nil)
+        #expect(world.recorder.cancels == 1)
+        #expect(world.player.stops == 1)
+    }
+
+    @Test func everyProblemTheCoreNamesHasItsOwnHere() {
+        #expect(AppModel.Problem(.wrongCode) == .wrongCode)
+        #expect(AppModel.Problem(.locked(minutes: 2)) == .locked(minutes: 2))
+        #expect(AppModel.Problem(.unreachable) == .unreachable)
+        #expect(AppModel.Problem(.unexpected) == .unexpected)
+        #expect(AppModel.Problem(.tooLarge(megabytes: 70)) == .tooLarge(megabytes: 70))
+        #expect(AppModel.Problem(.notAPicture) == .notAPicture)
+        #expect(AppModel.Problem(.notARecording) == .notARecording)
+        #expect(AppModel.Problem(.refused(status: 422)) == .refused(status: 422))
+        #expect(AppModel.Problem(.couldNotKeep) == .couldNotKeep)
+        #expect(AppModel.Problem(.missing) == .missing)
+    }
+}
+
+@MainActor
+@Suite struct TimelineTests {
+    @Test func showsEntriesAsTheServerDescribesThem() async throws {
+        let world = try await World.signedIn()
+        world.stub.show(pages: [
+            [
+                StubServer.entry(4, at: "2026-12-28T18:30:00.250Z", seconds: 62, transcription: "waiting"),
+                StubServer.entry(3, at: "2026-12-28T17:00:00Z", seconds: 5, transcription: "running"),
+                StubServer.entry(2, at: "2026-12-28T16:00:00Z", seconds: 5, transcription: "failed"),
+                StubServer.entry(1, at: "2026-12-27T21:05:00Z", seconds: 12, transcription: "done", text: "Coffee."),
+                StubServer.entry(0, at: "2026-12-27T20:00:00Z", seconds: 1, transcription: "paused"),
+            ]
+        ])
+
+        await world.model.refresh()
+
+        let entries = world.model.entries
+        #expect(entries.map(\.transcription) == [.waiting, .running, .failed, .done, .other("paused")])
+        #expect(entries.map(\.isBeingTranscribed) == [true, true, false, false, false])
+        #expect(entries[0].occurredAt == Date(timeIntervalSince1970: 1_798_482_600.25))
+        #expect(entries[0].recordedAt == entries[0].occurredAt)
+        #expect(entries[0].blob?.durationMilliseconds == 62_000)
+        #expect(entries[0].blob?.mime == "audio/flac")
+        #expect(entries[0].transcript == nil)
+        #expect(entries[3].transcript == Transcript(text: "Coffee.", model: "whisper.cpp ggml-medium-q5_0", language: "en"))
+        #expect(!entries[0].isText && !entries[0].isPicture)
+        #expect(world.model.isWaitingForTranscripts)
+        #expect(!world.model.canLoadMore)
+    }
+
+    @Test func olderPagesAreAddedBelowAndKeptWhenTheNewestIsReadAgain() async throws {
+        let world = try await World.signedIn()
+        world.showTwoPages()
+        await world.model.refresh()
+        #expect(world.model.canLoadMore)
+
+        await world.model.loadMore()
+
+        #expect(world.model.entries.map(\.id) == [entryID(3), entryID(1)])
+        #expect(!world.model.canLoadMore)
+
+        await world.model.refresh()
+        #expect(world.model.entries.map(\.id) == [entryID(3), entryID(1)])
+        #expect(world.model.timelineProblem == nil)
+    }
+
+    @Test func choosingAnEntryMakesItTheSelectedOne() async throws {
+        let world = try await World.signedIn()
+        world.showTwoPages()
+        await world.model.refresh()
+        #expect(world.model.selectedEntry == nil)
+
+        world.model.selection = entryID(3)
+
+        #expect(world.model.selectedEntry?.id == entryID(3))
+    }
+
+    @Test func saysAboveTheTimelineWhenTheServerGoesAway() async throws {
+        let stub = try StubServer()
+        let sessions = FakeSessions(standInToken)
+        let model = AppModel(
+            server: stub.url, folder: temporaryFolder(), sessions: sessions, recorder: FakeRecorder(),
+            player: FakePlayer(), now: Date.init, dateTaken: { _ in nil })
+        await model.start()
+        #expect(model.timelineProblem == nil)
+        stub.stop()
+
+        await model.refresh()
+
+        #expect(model.timelineProblem == .unreachable)
+        // Still signed in: the session is not the problem.
+        #expect(model.phase == .signedIn)
+        #expect(sessions.load() == standInToken)
+    }
+
+    @Test func searchingShowsWhatMatchesAndClearingShowsEverythingAgain() async throws {
+        let world = try await World.signedIn()
+        world.showTwoPages()
+        await world.model.refresh()
+        world.model.selection = entryID(3)
+
+        world.model.searchText = " coffee "
+        await world.model.applySearch()
+
+        #expect(world.model.isSearching)
+        #expect(world.model.entries.map(\.id) == [entryID(1)])
+        // What was selected is not among the results.
+        #expect(world.model.selection == nil)
+
+        world.model.searchText = ""
+        await world.model.applySearch()
+
+        #expect(!world.model.isSearching)
+        #expect(world.model.entries.map(\.id) == [entryID(3)])
+    }
+
+    @Test func aNoteAddedDuringASearchEndsTheSearchSoThatItIsSeen() async throws {
+        let world = try await World.signedIn()
+        world.showTwoPages()
+        world.model.searchText = "coffee"
+        await world.model.applySearch()
+        #expect(world.model.isSearching)
+
+        #expect(await world.model.addNote("Tea, for a change."))
+
+        #expect(!world.model.isSearching)
+        #expect(world.model.searchText.isEmpty)
+        #expect(world.model.selectedEntry?.body == "Tea, for a change.")
+    }
+}
+
+@MainActor
+@Suite struct RecordingTests {
+    @Test func recordsAVoiceNoteAndSendsIt() async throws {
+        let world = try await World.signedIn()
+
+        await world.model.startRecording()
+        #expect(world.model.capture == .recording(since: World.now))
+        #expect(world.model.inputLevel == 0.25)
+        // Asking again while recording starts nothing new.
+        await world.model.startRecording()
+        #expect(world.recorder.starts == 1)
+
+        await world.model.stopRecording()
+
+        #expect(world.model.capture == .idle)
+        #expect(world.stub.storedRecordings == [recordedAudio])
+        #expect(world.stub.createdKinds == ["voice"])
+        #expect(world.model.unsent.isEmpty)
+        let entry = try #require(world.model.selectedEntry)
+        #expect(entry.occurredAt == World.now)
+        #expect(entry.transcription == .waiting)
+        #expect(world.model.isWaitingForTranscripts)
+        #expect(world.model.recordingProblem == nil)
+    }
+
+    @Test func nothingIsRecordedWithoutASession() async throws {
+        let world = try World()
+        await world.model.start()
+
+        await world.model.startRecording()
+        await world.model.stopRecording()
+        world.model.cancelRecording()
+
+        #expect(world.recorder.starts == 0)
+        #expect(world.recorder.cancels == 0)
+        #expect(world.model.capture == .idle)
+    }
+
+    @Test func saysWhenTheMicrophoneIsRefusedOrFails() async throws {
+        let world = try await World.signedIn()
+
+        world.recorder.startError = .microphoneRefused
+        await world.model.startRecording(about: entryID(1))
+        #expect(world.model.recordingProblem == .microphoneRefused)
+        #expect(world.model.capture == .idle)
+        #expect(world.model.recordingAbout == nil)
+
+        world.recorder.startError = .failed
+        await world.model.startRecording()
+        #expect(world.model.recordingProblem == .recordingFailed)
+
+        // Trying again clears what was said.
+        world.recorder.startError = nil
+        await world.model.startRecording()
+        #expect(world.model.recordingProblem == nil)
+    }
+
+    @Test func aRecordingThatCannotBeFinishedIsNotSent() async throws {
+        let world = try await World.signedIn()
+        await world.model.startRecording()
+        world.recorder.stopError = .failed
+
+        await world.model.stopRecording()
+
+        #expect(world.model.recordingProblem == .recordingFailed)
+        #expect(world.model.capture == .idle)
+        #expect(world.stub.uploadAttempts == 0)
+    }
+
+    @Test func cancellingThrowsTheRecordingAway() async throws {
+        let world = try await World.signedIn()
+        await world.model.startRecording(about: entryID(1))
+        #expect(world.model.recordingAbout == entryID(1))
+
+        world.model.cancelRecording()
+
+        #expect(world.recorder.cancels == 1)
+        #expect(world.model.capture == .idle)
+        #expect(world.model.recordingAbout == nil)
+        #expect(world.stub.uploadAttempts == 0)
+    }
+
+    @Test func signingOutWhileTheMicrophoneStartsLeavesNothingRecording() async throws {
+        let world = try await World.signedIn()
+        let gate = Gate()
+        world.recorder.gate = gate
+        let starting = Task { await world.model.startRecording() }
+        await gate.reached()
+        #expect(world.model.capture == .starting)
+
+        await world.model.signOut()
+        gate.open()
+        await starting.value
+
+        #expect(world.model.capture == .idle)
+        // Once on signing out, once more when the microphone was ready.
+        #expect(world.recorder.cancels == 2)
+    }
+
+    @Test func aRecordingThatCannotBeKeptIsSaid() async throws {
+        let world = try await World.signedIn(folder: impossibleFolder())
+        await world.model.startRecording()
+
+        await world.model.stopRecording()
+
+        #expect(world.model.recordingProblem == .couldNotKeep)
+        #expect(world.model.unsent.isEmpty)
+        #expect(world.stub.uploadAttempts == 0)
+    }
+
+    @Test func aRecordingTheServerDidNotTakeWaitsAndIsSentOnTryingAgain() async throws {
+        let world = try await World.signedIn()
+        world.stub.refusesUploads = true
+        await world.model.startRecording()
+
+        await world.model.stopRecording()
+
+        let waiting = try #require(world.model.unsent.first)
+        #expect(waiting.kind == "voice")
+        #expect(waiting.occurredAt == World.now)
+        #expect(waiting.problem == .unexpected)
+        #expect(!waiting.isSending)
+        #expect(waiting.parentID == nil && waiting.body == nil)
+        #expect(world.model.entries.isEmpty)
+
+        await world.model.send(waiting.id)
+        #expect(world.model.unsent.map(\.id) == [waiting.id])
+        #expect(world.stub.uploadAttempts == 2)
+
+        world.stub.refusesUploads = false
+        await world.model.send(waiting.id)
+
+        #expect(world.model.unsent.isEmpty)
+        #expect(world.model.entries.map(\.id) == [waiting.id])
+        #expect(world.model.selection == waiting.id)
+        #expect(world.stub.storedRecordings == [recordedAudio])
+    }
+
+    @Test func whileItIsBeingSentItSaysSo() async throws {
+        let world = try await World.signedIn()
+        world.stub.refusesUploads = true
+        await world.model.startRecording()
+        await world.model.stopRecording()
+        let id = try #require(world.model.unsent.first?.id)
+        world.stub.refusesUploads = false
+        world.stub.holdsPath = "/blobs/"
+
+        let sending = Task { await world.model.send(id) }
+        await eventually { world.model.unsent.first?.isSending == true }
+
+        #expect(world.model.unsent.first?.isSending == true)
+        #expect(world.model.unsent.first?.problem == nil)
+        // Not thrown away while it is on its way.
+        world.model.discard(id)
+        #expect(world.model.unsent.count == 1)
+
+        world.stub.holdsPath = nil
+        await sending.value
+        #expect(world.model.unsent.isEmpty)
+        #expect(world.model.entries.count == 1)
+    }
+
+    @Test func aRecordingTooLargeForTheServerSaysSoAndCanBeDiscarded() async throws {
+        let world = try await World.signedIn()
+        world.stub.largestUpload = 8
+        await world.model.startRecording()
+        await world.model.stopRecording()
+        let waiting = try #require(world.model.unsent.first)
+        #expect(waiting.problem == .tooLarge(megabytes: 1))
+
+        world.model.discard(waiting.id)
+
+        #expect(world.model.unsent.isEmpty)
+        #expect(world.stub.createdEntryCount == 0)
+        // Gone for good: there is nothing left to send.
+        await world.model.send(waiting.id)
+        #expect(world.stub.uploadAttempts == 1)
+    }
+}
+
+@MainActor
+@Suite struct NoteTests {
+    @Test func aTypedNoteBecomesAnEntryOfItsOwn() async throws {
+        let world = try await World.signedIn()
+
+        #expect(await world.model.addNote("  Call the plumber.\n"))
+
+        #expect(world.stub.createdKinds == ["text"])
+        let note = try #require(world.model.selectedEntry)
+        #expect(note.isText)
+        #expect(note.body == "Call the plumber.")
+        #expect(note.blob == nil && note.transcription == nil)
+        #expect(world.model.noteProblem == nil)
+    }
+
+    @Test func nothingTypedOrNoSessionAddsNothing() async throws {
+        let world = try await World.signedIn()
+
+        #expect(await world.model.addNote(" \n ") == false)
+        await world.model.signOut()
+        #expect(await world.model.addNote("Too late.") == false)
+
+        #expect(world.stub.createdEntryCount == 0)
+    }
+
+    @Test func notesAboutAnEntryStayWithItTypedOrSaid() async throws {
+        let world = try await World.signedIn()
+        await world.model.addPictures([pngPicture])
+        let picture = try #require(world.model.selectedEntry)
+        #expect(picture.isPicture)
+
+        #expect(await world.model.addNote("The error shows after login.", about: picture.id))
+        await world.model.startRecording(about: picture.id)
+        #expect(world.model.recordingAbout == picture.id)
+        await world.model.stopRecording()
+
+        // The picture stays on screen: its notes appear under it.
+        #expect(world.model.selection == picture.id)
+        #expect(world.model.recordingAbout == nil)
+        let notes = world.model.annotations(of: picture)
+        #expect(notes.map(\.kind).sorted() == ["text", "voice"])
+        #expect(notes.allSatisfy { $0.parentID == picture.id })
+        #expect(world.stub.createdAnnotationCount == 2)
+    }
+
+    @Test func aNoteThatCannotBeSentWaitsWithItsWords() async throws {
+        let stub = try StubServer()
+        let model = AppModel(
+            server: stub.url, folder: temporaryFolder(), sessions: FakeSessions(standInToken),
+            recorder: FakeRecorder(), player: FakePlayer(), now: Date.init, dateTaken: { _ in nil })
+        await model.start()
+        stub.stop()
+
+        // Taken: it is kept on this Mac, so what was typed can be cleared.
+        #expect(await model.addNote("Remember this."))
+
+        let waiting = try #require(model.unsent.first)
+        #expect(waiting.kind == "text")
+        #expect(waiting.body == "Remember this.")
+        #expect(waiting.problem == .unreachable)
+        #expect(model.entries.isEmpty)
+    }
+
+    @Test func aNoteThatCannotEvenBeKeptStaysTyped() async throws {
+        let world = try await World.signedIn(folder: impossibleFolder())
+
+        #expect(await world.model.addNote("Nowhere to put this.") == false)
+
+        #expect(world.model.noteProblem == .couldNotKeep)
+        #expect(world.stub.createdEntryCount == 0)
+    }
+}
+
+@MainActor
+@Suite struct PictureTests {
+    @Test func addsPicturesDatedWhenTheyWereTaken() async throws {
+        let taken = Date(timeIntervalSince1970: 1_700_000_000)
+        let world = try await World.signedIn(dateTaken: { $0 == jpegPicture ? taken : nil })
+
+        await world.model.addPictures([pngPicture, jpegPicture])
+
+        #expect(world.stub.createdKinds == ["image", "image"])
+        #expect(world.stub.storedTypes.sorted() == ["image/jpeg", "image/png"])
+        let photograph = try #require(world.model.entries.first { $0.blob?.mime == "image/jpeg" })
+        #expect(photograph.occurredAt == taken)
+        #expect(photograph.isPicture)
+        #expect(world.model.pictureProblem == nil)
+        #expect(world.model.unsent.isEmpty)
+    }
+
+    @Test func aFileThatIsNotAPictureIsLeftOutAndSaid() async throws {
+        let world = try await World.signedIn()
+
+        await world.model.addPictures([Data("GIF89a and then some more".utf8), pngPicture])
+
+        #expect(world.model.pictureProblem == .notAPicture)
+        #expect(world.stub.createdKinds == ["image"])
+
+        // The next time it goes well, nothing is said.
+        await world.model.addPictures([jpegPicture])
+        #expect(world.model.pictureProblem == nil)
+    }
+
+    @Test func noPicturesWithoutASessionAndAnUnreadableFileIsSaid() async throws {
+        let world = try World()
+        await world.model.start()
+
+        await world.model.addPictures([pngPicture])
+        world.model.pictureCouldNotBeRead()
+
+        #expect(world.stub.exchanges.isEmpty)
+        #expect(world.model.pictureProblem == .pictureFailed)
+    }
+
+    @Test func fetchesAPictureOnceToShowIt() async throws {
+        let world = try await World.signedIn()
+        await world.model.addPictures([pngPicture])
+        let picture = try #require(world.model.selectedEntry)
+        let hash = try #require(picture.blob?.hash)
+
+        await world.model.loadPicture(of: picture)
+        await world.model.loadPicture(of: picture)
+
+        #expect(world.model.pictures[hash] == pngPicture)
+        #expect(world.stub.recordingFetches == 1)
+        #expect(world.model.missingPictures.isEmpty)
+    }
+
+    @Test func aPictureThatCannotBeFetchedIsRememberedAsMissingUntilItCan() async throws {
+        let world = try await World.signedIn()
+        let hash = try await Client(base: world.stub.url.absoluteString)
+            .store(file: jpegPicture, mime: "image/jpeg", token: standInToken)
+        world.stub.show(pages: [[pictureJSON(5, hash: hash), pictureJSON(4, hash: String(repeating: "0", count: 64))]])
+        await world.model.refresh()
+        let (there, gone) = (world.model.entries[0], world.model.entries[1])
+
+        await world.model.loadPicture(of: gone)
+        #expect(world.model.missingPictures == [String(repeating: "0", count: 64)])
+        #expect(world.model.pictures.isEmpty)
+
+        world.stub.holdsPath = "/blobs/"
+        let loading = Task { await world.model.loadPicture(of: there) }
+        await eventually { world.stub.exchanges.last?.path == "/blobs/\(hash)" }
+        // Signed out while it was on its way: nothing is kept of it.
+        await world.model.signOut()
+        world.stub.holdsPath = nil
+        await loading.value
+
+        #expect(world.model.pictures.isEmpty)
+        #expect(world.model.missingPictures.isEmpty)
+    }
+
+    @Test func onlyPicturesAreFetchedToBeShown() async throws {
+        let world = try await World.signedIn()
+        world.showTwoPages()
+        await world.model.refresh()
+        let before = world.stub.exchanges.count
+
+        await world.model.loadPicture(of: try #require(world.model.entries.first))
+
+        #expect(world.stub.exchanges.count == before)
+    }
+}
+
+@MainActor
+@Suite struct ListeningTests {
+    /// Signed in, with one recording made and sent.
+    private func withARecording() async throws -> (World, Entry) {
+        let world = try await World.signedIn()
+        await world.model.startRecording()
+        await world.model.stopRecording()
+        return (world, try #require(world.model.selectedEntry))
+    }
+
+    @Test func playsARecordingFetchedFromTheServer() async throws {
+        let (world, entry) = try await withARecording()
+        let gate = Gate()
+        world.player.gates = [gate]
+
+        let playing = Task { await world.model.play(entry) }
+        await gate.reached()
+        #expect(world.model.playing == entry.id)
+
+        gate.open()
+        await playing.value
+
+        #expect(world.player.played == [recordedAudio])
+        #expect(world.model.playing == nil)
+        #expect(world.model.playbackProblem == nil)
+    }
+
+    @Test func stoppingEndsThePlayback() async throws {
+        let (world, entry) = try await withARecording()
+        world.player.gates = [Gate()]
+        let playing = Task { await world.model.play(entry) }
+        await eventually { world.player.played.count == 1 }
+
+        world.model.stopPlaying()
+        await playing.value
+
+        #expect(world.model.playing == nil)
+        #expect(world.player.played.count == 1)
+    }
+
+    @Test func choosingAnotherRecordingStopsTheFirst() async throws {
+        let (world, first) = try await withARecording()
+        world.player.gates = [Gate(), Gate()]
+        let one = Task { await world.model.play(first) }
+        await eventually { world.player.played.count == 1 }
+
+        let two = Task { await world.model.play(first) }
+        await eventually { world.player.played.count == 2 }
+        await one.value
+
+        // The first ending does not end the second.
+        #expect(world.model.playing == first.id)
+        world.model.stopPlaying()
+        await two.value
+        #expect(world.model.playing == nil)
+    }
+
+    @Test func saysWhenTheRecordingCannotBeFetchedOrPlayed() async throws {
+        let (world, entry) = try await withARecording()
+        world.showTwoPages()
+        await world.model.refresh()
+        // A prepared entry: the stand-in has no file for it.
+        let unknown = try #require(world.model.entries.first { $0.id == entryID(3) })
+
+        await world.model.play(unknown)
+        #expect(world.model.playbackProblem == .notFetched)
+        #expect(world.model.playing == nil)
+        #expect(world.player.played.isEmpty)
+
+        world.player.isBroken = true
+        await world.model.play(entry)
+        #expect(world.model.playbackProblem == .playbackFailed)
+        #expect(world.model.playing == nil)
+    }
+
+    @Test func stoppingWhileTheRecordingIsOnItsWayPlaysNothing() async throws {
+        let (world, entry) = try await withARecording()
+        world.stub.holdsPath = "/blobs/"
+        let playing = Task { await world.model.play(entry) }
+        await eventually { world.stub.exchanges.last?.method == "GET" && world.model.playing == entry.id }
+
+        world.model.stopPlaying()
+        world.stub.holdsPath = nil
+        await playing.value
+
+        #expect(world.player.played.isEmpty)
+        #expect(world.model.playing == nil)
+        #expect(world.model.playbackProblem == nil)
+    }
+
+    @Test func nothingIsPlayedWithoutASessionOrWithoutAFile() async throws {
+        let (world, entry) = try await withARecording()
+        #expect(await world.model.addNote("Words, not sound."))
+        let note = try #require(world.model.selectedEntry)
+
+        await world.model.play(note)
+        await world.model.signOut()
+        await world.model.play(entry)
+
+        #expect(world.player.played.isEmpty)
+        #expect(world.stub.recordingFetches == 0)
+    }
+}

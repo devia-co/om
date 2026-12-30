@@ -28,7 +28,7 @@ Last updated: 2026-12-29.
 **Next, in order (the next six):**
 
 - [ ] **Android: a signing key of its own**, so that a new build installs over the old one. Needs a `terraform apply` by the owner.
-- [ ] **The Mac app moves onto the shared core**, in four steps (ADR 0048), each keeping its end-to-end tests green. Done: the app links the core and takes three stand-alone rules from it. Next: the session and the timeline.
+- [ ] **The Mac app moves onto the shared core**, in four steps (ADR 0048), each keeping its end-to-end tests green. Done: the app links the core, and the session, the timeline, searching and everything that is added or waits to be sent come from it; the Swift client of the server and the Swift outbox are gone. Next: recording through the core's recorder.
 - [ ] **Paste a picture, and type its text as it is added** (Mac). Screenshots usually sit on the clipboard.
 - [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.
 - [ ] **Mutation testing in CI, on the lines a pull request changes**, for the backend and the core.
@@ -80,7 +80,7 @@ Mac app logic. The app is built on the shared core, so build that first, and aga
 ```sh
 apps/macos/build-core.sh
 cd apps/macos/OmCore
-swift test --enable-code-coverage
+swift test --no-parallel --enable-code-coverage
 jq '[.data[0].files[] | select(.filename | contains("/Sources/OmCore/")) | .summary.lines]' "$(swift test --show-codecov-path)"
 ```
 

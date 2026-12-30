@@ -514,6 +514,66 @@
         }
       }
     },
+    "Note not sent yet.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nota ainda não enviada."
+          }
+        }
+      }
+    },
+    "Discard this note?": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar esta nota?"
+          }
+        }
+      }
+    },
+    "Discard Note": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descartar nota"
+          }
+        }
+      }
+    },
+    "The recording could not be fetched. Try again.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível ir buscar a gravação. Tenta outra vez."
+          }
+        }
+      }
+    },
+    "It could not be kept on this Mac, so it was not added.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível guardá-la neste Mac, por isso não foi acrescentada."
+          }
+        }
+      }
+    },
+    "Its file is no longer on this Mac, so it cannot be sent.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O ficheiro já não está neste Mac, por isso não pode ser enviado."
+          }
+        }
+      }
+    },
     "Voice notes you record and pictures you add will appear here.": {
       "localizations": {
         "pt-PT": {

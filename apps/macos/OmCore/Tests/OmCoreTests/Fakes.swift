@@ -3,42 +3,6 @@ import Synchronization
 
 @testable import OmCore
 
-/// Answers requests from a prepared list, in order, and remembers what was
-/// asked.
-final class FakeTransport: Transport {
-    enum Answer {
-        case reply(status: Int, body: String)
-        /// Answers only once the gate is opened.
-        case held(Gate, status: Int, body: String)
-        case noAnswer
-    }
-
-    private let answers: Mutex<[Answer]>
-    private let asked = Mutex<[URLRequest]>([])
-
-    init(_ answers: Answer...) {
-        self.answers = Mutex(answers)
-    }
-
-    var requests: [URLRequest] { asked.withLock { $0 } }
-
-    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        asked.withLock { $0.append(request) }
-        let answer = answers.withLock { $0.isEmpty ? Answer.noAnswer : $0.removeFirst() }
-        switch answer {
-        case .held(let gate, let status, let body):
-            await gate.arrive()
-            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
-            return (Data(body.utf8), response)
-        case .reply(let status, let body):
-            let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
-            return (Data(body.utf8), response)
-        case .noAnswer:
-            throw URLError(.cannotConnectToHost)
-        }
-    }
-}
-
 /// Keeps the token in memory.
 final class FakeSessions: SessionStore {
     private let kept: Mutex<String?>
@@ -52,27 +16,19 @@ final class FakeSessions: SessionStore {
     func clear() { kept.withLock { $0 = nil } }
 }
 
-let serverURL = URL(string: "http://server.test")!
-
-/// The JSON the server sends for an entry.
-func entryJSON(_ number: Int, transcription: String? = "done", text: String? = "Hello") -> String {
-    let transcript = text.map { #"{"text":"\#($0)","model":"whisper.cpp test","detail":{"language":"en"}}"# } ?? "null"
-    let state = transcription.map { "\"\($0)\"" } ?? "null"
-    return #"""
-        {"id":"\#(entryID(number))","kind":"voice","occurred_at":"2026-12-28T10:00:00Z",
-         "recorded_at":"2026-12-28T10:00:01.123456Z",
-         "blob":{"hash":"abc","mime":"audio/flac","bytes":10,"duration_ms":4030},
-         "transcript":\#(transcript),"transcription":\#(state)}
-        """#
+/// The id the stand-in gives its prepared entry of this number.
+func entryID(_ number: Int) -> String {
+    "019b0000-0000-7000-8000-\(String(format: "%012d", number))"
 }
 
-func entryID(_ number: Int) -> UUID {
-    UUID(uuidString: "019b0000-0000-7000-8000-\(String(format: "%012d", number))")!
+/// A new, empty folder for what waits to be sent.
+func temporaryFolder() -> URL {
+    FileManager.default.temporaryDirectory.appending(path: "waiting-\(UUID().uuidString)")
 }
 
-func pageJSON(_ entries: [String], next: String? = nil) -> String {
-    #"{"entries":[\#(entries.joined(separator: ","))],"next":\#(next.map { "\"\($0)\"" } ?? "null")}"#
-}
+/// A little PNG and a little JPEG, as far as their first bytes say.
+let pngPicture = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) + Data("a screenshot".utf8)
+let jpegPicture = Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data("a photograph".utf8)
 
 /// Holds something back until a test lets it go, so that a test can act
 /// while a request or a playback is under way.
@@ -163,13 +119,4 @@ final class FakePlayer: Player {
         stops += 1
         current?.open()
     }
-}
-
-/// A new, empty place for recordings awaiting upload.
-func temporaryOutbox() -> Outbox {
-    Outbox(directory: temporaryOutboxDirectory())
-}
-
-func temporaryOutboxDirectory() -> URL {
-    FileManager.default.temporaryDirectory.appending(path: "outbox-\(UUID().uuidString)")
 }

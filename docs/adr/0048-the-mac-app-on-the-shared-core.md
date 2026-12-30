@@ -21,6 +21,13 @@ ADR 0039 put the rules of the app in a Rust core shared by every client, and lef
 
 Each step keeps the app's end-to-end tests green, against the same stand-in server.
 
+**Notes from carrying it out**
+
+- Steps 2 and 3 went in together: the core's `App` owns the session and what waits to be sent as one thing, so half of it could not be handed over.
+- What waits to be sent is kept in a new folder, `Waiting`. The folder the Swift outbox used, `Unsent`, is left alone and no longer read; it was empty on the owner's Mac.
+- The logic tests run the model against the stand-in server over the network of this machine, since the client is now the core's. The stand-in keeps a list of what it was asked and what it answered, and the test that holds it to the API's description reads that list.
+- A typed note that could not be sent now waits like a recording or a picture, with Try Again and Discard, as on Android. Before, it stayed in the field where it was typed.
+
 ## Consequences
 - Building the Mac app now needs Rust, on the owner's Mac and in CI, and the first build takes a few minutes longer.
 - The Mac workflow also runs when the core changes, and once on main to keep the core's compiled libraries.

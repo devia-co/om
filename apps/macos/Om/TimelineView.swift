@@ -165,7 +165,7 @@ private struct RecordingBar: View {
     }
 }
 
-/// A recording that has not reached the server: being sent, or waiting to be
+/// Something that has not reached the server: being sent, or waiting to be
 /// tried again.
 private struct UnsentRow: View {
     let model: AppModel
@@ -177,6 +177,11 @@ private struct UnsentRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(recording.occurredAt, format: .dateTime.day().month().year().hour().minute())
                     .font(.headline)
+                if let words = recording.body {
+                    Text(words)
+                        .lineLimit(2)
+                        .accessibilityIdentifier("unsent.words")
+                }
                 Group {
                     if recording.isSending {
                         Text("Sending…")
@@ -184,6 +189,8 @@ private struct UnsentRow: View {
                         Text("Not sent. \(Text(problem.message))")
                     } else if recording.kind == "image" {
                         Text("Picture not sent yet.")
+                    } else if recording.kind == "text" {
+                        Text("Note not sent yet.")
                     } else {
                         Text("Not sent yet.")
                     }
@@ -205,11 +212,8 @@ private struct UnsentRow: View {
             }
         }
         .padding(8)
-        .confirmationDialog(
-            recording.kind == "image" ? "Discard this picture?" : "Discard this recording?",
-            isPresented: $isAskingToDiscard
-        ) {
-            Button(recording.kind == "image" ? "Discard Picture" : "Discard Recording", role: .destructive) {
+        .confirmationDialog(discardQuestion, isPresented: $isAskingToDiscard) {
+            Button(discardAnswer, role: .destructive) {
                 model.discard(recording.id)
             }
             .accessibilityIdentifier("unsent.discard.confirm")
@@ -368,5 +372,23 @@ extension Entry {
     fileprivate var lengthText: String? {
         guard let milliseconds = blob?.durationMilliseconds else { return nil }
         return Duration.milliseconds(milliseconds).formatted(.time(pattern: .minuteSecond))
+    }
+}
+
+extension UnsentRow {
+    fileprivate var discardQuestion: LocalizedStringKey {
+        switch recording.kind {
+        case "image": "Discard this picture?"
+        case "text": "Discard this note?"
+        default: "Discard this recording?"
+        }
+    }
+
+    fileprivate var discardAnswer: LocalizedStringKey {
+        switch recording.kind {
+        case "image": "Discard Picture"
+        case "text": "Discard Note"
+        default: "Discard Recording"
+        }
     }
 }
