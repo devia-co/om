@@ -1,0 +1,6 @@
+# Settings for mutation testing (ADR 0049).
+
+# What other languages implement and hand to the core. No Rust test can make
+# a Swift or Kotlin answer happen, so nothing here can be caught; the apps'
+# own end-to-end tests cover it.
+exclude_globs = ["src/foreign.rs"]
