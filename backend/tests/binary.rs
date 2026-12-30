@@ -5,8 +5,9 @@ mod common;
 
 use std::{
     io::{BufRead, BufReader, Read, Write},
-    net::TcpStream,
+    net::{TcpListener, TcpStream},
     process::{Child, Command, ExitStatus, Output, Stdio},
+    sync::{Arc, Mutex},
 };
 
 use common::*;
@@ -88,6 +89,11 @@ fn server_command() -> Command {
         .env("OM_BLOB_KEY_ID", Storage::KEY_ID)
         .env("OM_BLOB_KEY", Storage::KEY)
         .env_remove("OM_WHISPER_MODEL")
+        .env_remove("ANTHROPIC_API_KEY")
+        .env_remove("ANTHROPIC_AUTH_TOKEN")
+        .env_remove("ANTHROPIC_PROFILE")
+        .env_remove("ANTHROPIC_BASE_URL")
+        .env_remove("OM_READER_MODEL")
         .env_remove("OM_DATABASE_URL");
     command
 }
@@ -95,6 +101,8 @@ fn server_command() -> Command {
 struct Program {
     process: Child,
     address: String,
+    /// What it said about reading pictures when it started.
+    reading: String,
 }
 
 impl Program {
@@ -105,7 +113,8 @@ impl Program {
     }
 
     /// Starts `command` and waits until it says where it listens. Also
-    /// returns the line it prints next, about transcription.
+    /// returns the line it prints next, about transcription; the one after,
+    /// about reading pictures, is kept in `reading`.
     fn start_command(mut command: Command) -> (Program, String) {
         // What the program says is wrong goes to a file, so that a start
         // that fails can be explained. A pipe nobody reads would fill up.
@@ -133,7 +142,15 @@ impl Program {
         let mut second_line = String::new();
         output.read_line(&mut second_line).unwrap();
 
-        (Program { process, address }, second_line.trim().to_string())
+        let mut third_line = String::new();
+        output.read_line(&mut third_line).unwrap();
+
+        let program = Program {
+            process,
+            address,
+            reading: third_line.trim().to_string(),
+        };
+        (program, second_line.trim().to_string())
     }
 
     /// Sends one HTTP request and returns the whole reply, as bytes.
@@ -351,6 +368,218 @@ async fn says_that_transcription_is_off_when_no_model_is_given() {
     let (server, said) = Program::start_command(prepared.server_command());
 
     assert_eq!(said, "transcription is off: OM_WHISPER_MODEL is not set");
+    assert_eq!(
+        server.reading,
+        "reading pictures is off: ANTHROPIC_API_KEY is not set"
+    );
+    assert!(server.stop_with("-TERM").success());
+    // A key that is empty is no key.
+    let mut command = prepared.server_command();
+    command.env("ANTHROPIC_API_KEY", "");
+    let (server, _) = Program::start_command(command);
+    assert_eq!(
+        server.reading,
+        "reading pictures is off: ANTHROPIC_API_KEY is not set"
+    );
+    assert!(server.stop_with("-TERM").success());
+}
+
+/// Something that answers on this machine as the Claude API would, always
+/// with `seen`, and keeps what it was asked. Returns its address.
+fn stand_in_for_claude(seen: serde_json::Value) -> (String, Arc<Mutex<Vec<String>>>) {
+    // The reply arrives as a stream of events: the message opens empty,
+    // its text follows, and the reason it stopped comes last.
+    let mut message =
+        serde_json::to_value(anthropic::types::beta::messages::BetaMessage::mock("")).unwrap();
+    message["content"] = serde_json::json!([]);
+    let events = [
+        serde_json::json!({ "type": "message_start", "message": message }),
+        serde_json::json!({ "type": "content_block_start", "index": 0,
+                            "content_block": { "type": "text", "text": "" } }),
+        serde_json::json!({ "type": "content_block_delta", "index": 0,
+                            "delta": { "type": "text_delta", "text": seen.to_string() } }),
+        serde_json::json!({ "type": "content_block_stop", "index": 0 }),
+        serde_json::json!({ "type": "message_delta",
+                            "delta": { "stop_reason": "end_turn", "stop_sequence": null },
+                            "usage": { "output_tokens": 1 } }),
+        serde_json::json!({ "type": "message_stop" }),
+    ];
+    let reply: String = events
+        .iter()
+        .map(|event| {
+            format!(
+                "event: {}\ndata: {event}\n\n",
+                event["type"].as_str().unwrap()
+            )
+        })
+        .collect();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let heard = asked.clone();
+    std::thread::spawn(move || {
+        for connection in listener.incoming() {
+            let mut connection = connection.unwrap();
+            // The headers, then as many bytes of body as they announce.
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                connection.read_exact(&mut byte).unwrap();
+                request.push(byte[0]);
+            }
+            let headers = String::from_utf8_lossy(&request).to_lowercase();
+            let length: usize = headers
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length: "))
+                .expect("a request with a body")
+                .trim()
+                .parse()
+                .unwrap();
+            let mut body = vec![0u8; length];
+            connection.read_exact(&mut body).unwrap();
+            heard
+                .lock()
+                .unwrap()
+                .push(String::from_utf8_lossy(&body).into_owned());
+            write!(
+                connection,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{reply}",
+                reply.len()
+            )
+            .unwrap();
+        }
+    });
+    (address, asked)
+}
+
+#[tokio::test]
+async fn a_picture_sent_to_the_server_is_read_in_the_background() {
+    let prepared = Prepared::start().await;
+    let enrolled = run("enrol", &prepared.server.owner_url());
+    let shown = String::from_utf8(enrolled.stdout).unwrap();
+    let address = shown
+        .lines()
+        .find_map(|line| line.strip_prefix("The same, as an address: "))
+        .expect("the address is printed");
+    let phone = Totp::from_url(address).unwrap();
+    let (claude, asked) = stand_in_for_claude(serde_json::json!({
+        "description": "A whiteboard with one box.",
+        "is_diagram": true,
+        "shapes": [{ "id": "a", "left": 4, "top": 4, "right": 40, "bottom": 30, "outline": "rectangle",
+                     "lines": ["Platypus"], "group": false, "dashed": false, "fill": "", "stroke": "" }],
+        "links": [], "texts": [], "doubts": [],
+    }));
+
+    let mut command = prepared.server_command();
+    command
+        .env("ANTHROPIC_API_KEY", "not-a-real-key")
+        .env("ANTHROPIC_BASE_URL", &claude)
+        .env("OM_READER_MODEL", "claude-test-reader");
+    let (server, _) = Program::start_command(command);
+    assert_eq!(server.reading, "reading pictures with claude-test-reader");
+
+    let code = phone.generate(OffsetDateTime::now_utc().unix_timestamp() as u64);
+    let signed_in = server.request(
+        "POST",
+        "/session",
+        "Content-Type: application/json\r\n",
+        &format!(r#"{{"code":"{code}"}}"#),
+    );
+    let token = signed_in
+        .rsplit_once(r#"{"token":""#)
+        .expect("a token is returned")
+        .1
+        .trim_end_matches(r#""}"#);
+    let authorization = format!("Authorization: Bearer {token}\r\n");
+
+    let mut picture = Vec::new();
+    image::DynamicImage::new_rgb8(64, 48)
+        .write_to(
+            &mut std::io::Cursor::new(&mut picture),
+            image::ImageFormat::Png,
+        )
+        .unwrap();
+    let hash: String = <sha2::Sha256 as sha2::Digest>::digest(&picture)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let uploaded = server.request_bytes(
+        "PUT",
+        &format!("/blobs/{hash}"),
+        &format!("{authorization}Content-Type: image/png\r\n"),
+        &picture,
+    );
+    assert!(
+        uploaded.starts_with(b"HTTP/1.1 201"),
+        "{}",
+        String::from_utf8_lossy(&uploaded)
+    );
+    let created = server.request(
+        "POST",
+        "/entries",
+        &format!("{authorization}Content-Type: application/json\r\n"),
+        &format!(
+            r#"{{"id":"019b0000-0000-7000-8000-000000000003","kind":"image","occurred_at":"2026-12-30T10:00:00Z","blob_hash":"{hash}"}}"#
+        ),
+    );
+    assert!(created.starts_with("HTTP/1.1 201"), "{created}");
+
+    // The worker looks for work every two seconds.
+    let mut timeline = String::new();
+    for _ in 0..120 {
+        timeline = server.request("GET", "/entries", &authorization, "");
+        if timeline.contains(r#""reading":"done""#) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    assert!(
+        timeline.contains(r#""text":"A whiteboard with one box.""#),
+        "{timeline}"
+    );
+    assert!(
+        timeline.contains(r#""model":"claude-test-reader""#),
+        "{timeline}"
+    );
+    assert!(timeline.contains(r#""lines":["Platypus"]"#), "{timeline}");
+    assert!(timeline.contains(r#""size":[64.0,48.0]"#), "{timeline}");
+    // The word on the box finds the picture.
+    let found = server.request("GET", "/entries?q=platypus", &authorization, "");
+    assert!(
+        found.contains("019b0000-0000-7000-8000-000000000003"),
+        "{found}"
+    );
+    // One question was asked, of the model that was named.
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 1);
+    assert!(
+        asked[0].contains(r#""model":"claude-test-reader""#),
+        "{}",
+        &asked[0][..200]
+    );
+    drop(asked);
+
+    assert!(server.stop_with("-TERM").success());
+
+    // Asked to read everything again, the picture waits once more.
+    let again = Command::new(env!("CARGO_BIN_EXE_om-backend"))
+        .arg("read-again")
+        .env("OM_DATABASE_URL", prepared.app_url())
+        .output()
+        .unwrap();
+    assert!(again.status.success(), "{}", stderr(&again));
+    assert_eq!(
+        String::from_utf8_lossy(&again.stdout),
+        "1 pictures will be read again\n"
+    );
+    let (server, _) = Program::start_command(prepared.server_command());
+    let timeline = server.request("GET", "/entries", &authorization, "");
+    assert!(timeline.contains(r#""reading":"waiting""#), "{timeline}");
+    // What was read before is still shown until the new reading is done.
+    assert!(
+        timeline.contains(r#""text":"A whiteboard with one box.""#),
+        "{timeline}"
+    );
     assert!(server.stop_with("-TERM").success());
 }
 

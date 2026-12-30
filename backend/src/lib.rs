@@ -3,6 +3,7 @@
 pub mod audio;
 pub mod auth;
 pub mod blobs;
+pub mod claude;
 pub mod db;
 pub mod entries;
 pub mod flac;

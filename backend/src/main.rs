@@ -21,6 +21,14 @@
 //! With it, waiting recordings are transcribed in the background; without
 //! it the server says so when it starts and recordings stay waiting.
 //!
+//! Serving also takes `ANTHROPIC_API_KEY`, a key for the Claude API. With
+//! it, waiting pictures are read in the background by the model named in
+//! `OM_READER_MODEL` (`claude-opus-5-6` if unset); without it the server
+//! says so when it starts and pictures stay waiting.
+//!
+//! - `om-backend read-again` asks for every picture to be read again, by
+//!   whichever reader the server has when it gets to them.
+//!
 //! `migrate`, `enrol` and `app-password` need `OM_DATABASE_URL` connecting as
 //! the database owner; the application role is not allowed to do any of them.
 
@@ -29,7 +37,8 @@ use std::{error::Error, sync::Arc, time::Duration};
 use om_backend::{
     auth,
     blobs::{BlobStore, S3BlobStore, S3Settings},
-    db, transcription,
+    claude::Claude,
+    db, reading, transcription,
     whisper::Whisper,
 };
 use tokio::{
@@ -44,6 +53,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Some("migrate") => migrate().await,
         Some("enrol") => enrol().await,
         Some("app-password") => app_password().await,
+        Some("read-again") => read_again().await,
         Some("openapi") => {
             print!("{}", om_backend::openapi());
             Ok(())
@@ -87,7 +97,10 @@ fn blob_store() -> Result<S3BlobStore, Box<dyn Error>> {
 /// How many processor threads a transcription may use: all of the server's.
 const WHISPER_THREADS: i32 = 2;
 
-/// How often the worker looks for recordings to transcribe when idle.
+/// The model that reads pictures unless `OM_READER_MODEL` names another.
+const READER_MODEL: &str = "claude-opus-5-6";
+
+/// How often a worker looks for something to do when idle.
 const LOOK_FOR_WORK_EVERY: Duration = Duration::from_secs(2);
 
 async fn serve() -> Result<(), Box<dyn Error>> {
@@ -112,8 +125,9 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     // learns the real port when the configured one was 0 ("any free port").
     println!("listening on {}", listener.local_addr()?);
 
-    // The worker that transcribes waiting recordings, beside the server.
-    let worker = match whisper {
+    // The workers, beside the server: each is a way to stop it and the task.
+    let mut workers = Vec::new();
+    match whisper {
         Some(whisper) => {
             println!(
                 "transcribing with {}",
@@ -130,13 +144,30 @@ async fn serve() -> Result<(), Box<dyn Error>> {
                     let _ = stopped.await;
                 },
             ));
-            Some((stop, task))
+            workers.push((stop, task));
         }
-        None => {
-            println!("transcription is off: OM_WHISPER_MODEL is not set");
-            None
+        None => println!("transcription is off: OM_WHISPER_MODEL is not set"),
+    }
+    // An empty key is no key: a settings file can hold the name alone.
+    match std::env::var("ANTHROPIC_API_KEY").map(|key| !key.is_empty()) {
+        Ok(true) => {
+            let model = std::env::var("OM_READER_MODEL").unwrap_or(READER_MODEL.to_string());
+            println!("reading pictures with {model}");
+            let reader = Claude::new(anthropic::Client::from_env()?, model);
+            let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+            let task = tokio::spawn(reading::run(
+                db.clone(),
+                blobs.clone(),
+                Arc::new(reader),
+                LOOK_FOR_WORK_EVERY,
+                async move {
+                    let _ = stopped.await;
+                },
+            ));
+            workers.push((stop, task));
         }
-    };
+        _ => println!("reading pictures is off: ANTHROPIC_API_KEY is not set"),
+    }
 
     // Registered before serving, so a signal that arrives early is not lost.
     let mut terminate = signal(SignalKind::terminate())?;
@@ -150,9 +181,9 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     })
     .await?;
 
-    // A transcription in progress is abandoned; the next start picks its
-    // job up again (ADR 0025).
-    if let Some((stop, task)) = worker {
+    // Work in progress is abandoned; the next start picks its job up again
+    // (ADR 0025).
+    for (stop, task) in workers {
         drop(stop);
         task.await?;
     }
@@ -175,6 +206,12 @@ async fn app_password() -> Result<(), Box<dyn Error>> {
         return Err(error.to_string().into());
     }
     println!("the application role can sign in");
+    Ok(())
+}
+
+async fn read_again() -> Result<(), Box<dyn Error>> {
+    let asked = reading::read_all_again(&database().await?).await?;
+    println!("{asked} pictures will be read again");
     Ok(())
 }
 

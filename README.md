@@ -27,7 +27,7 @@ Last updated: 2026-12-29.
 
 **Next, in order (the next six):**
 
-- [ ] **A reader for pictures**: a vision model behind an API (Claude), given the picture and asked for the prose and the diagram. Needs a key from the owner and a line in Terraform.
+- [ ] **Turn the reader on**: a key for the Claude API, from the owner, in the Keychain and through Terraform to the server. The reader itself is written and tested against a stand-in (ADR 0058).
 - [ ] **The description on screen** (Mac and Android): what the picture shows, under it, and what the reader was unsure of.
 - [ ] **The diagram drawn again** (Mac and Android), from the data, in the arrangement it was drawn in. No diagram language is kept; one can be written from the data later.
 - [ ] **Read every picture again**, on request, when a better reader arrives.
