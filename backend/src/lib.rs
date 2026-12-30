@@ -105,6 +105,7 @@ fn routes() -> OpenApiRouter<App> {
         .routes(routes!(create_session, check_session, delete_session))
         .routes(routes!(put_blob, get_blob).layer(DefaultBodyLimit::max(MAX_BLOB_BYTES)))
         .routes(routes!(create_entry, list_entries))
+        .routes(routes!(describe_entry))
 }
 
 /// Builds the HTTP routes. Kept separate from `serve` so tests can call the
@@ -504,6 +505,60 @@ async fn create_entry(
             }
         },
     )
+}
+
+/// What a reader saw in a picture, and which reader it was.
+#[derive(Deserialize, ToSchema)]
+struct SentReading {
+    /// What read the picture, such as the name of a model.
+    model: String,
+    /// Everything the picture shows, in prose.
+    description: String,
+    /// The picture as a diagram, when it is one.
+    #[serde(default)]
+    diagram: Option<reading::Diagram>,
+    /// What the reader could not make out, or was unsure of.
+    #[serde(default)]
+    doubts: Vec<String>,
+}
+
+/// Say what a picture shows
+///
+/// For an app that had the picture read itself. The description is kept
+/// with the picture, found by search, and the picture stops waiting to be
+/// read. Sent again, the newest is the one shown.
+#[utoipa::path(
+    put,
+    path = "/entries/{id}/description",
+    tag = "entries",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "The picture's entry")),
+    request_body = SentReading,
+    responses(
+        (status = 204, description = "Kept"),
+        (status = 401, description = "`not_signed_in`", body = Refusal),
+        (status = 404, description = "`not_found`: the owner has no such picture", body = Refusal),
+        (status = 400, description = "The body is not JSON, or the id is not one"),
+        (status = 415, description = "The Content-Type is not `application/json`"),
+        (status = 422, description = "The body is not a reading"),
+    )
+)]
+async fn describe_entry(
+    State(app): State<App>,
+    session: SignedIn,
+    Path(id): Path<Uuid>,
+    Json(sent): Json<SentReading>,
+) -> Result<Response, Failure> {
+    let reading = reading::Reading {
+        description: sent.description,
+        diagram: sent.diagram,
+        doubts: sent.doubts,
+    };
+    if reading::keep(&app.db, session.owner_id, id, &sent.model, &reading).await? {
+        Ok(StatusCode::NO_CONTENT.into_response())
+    } else {
+        Ok(refusal(StatusCode::NOT_FOUND, "not_found"))
+    }
 }
 
 #[derive(Deserialize, IntoParams)]

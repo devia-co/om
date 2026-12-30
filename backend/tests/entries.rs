@@ -932,6 +932,137 @@ async fn a_picture_that_was_read_comes_back_with_what_it_shows() {
 }
 
 #[tokio::test]
+async fn an_app_that_had_a_picture_read_says_what_it_shows() {
+    let client = Client::signed_in().await;
+    let picture = a_picture(&client, 1).await;
+    let voice = client.record(2, "2026-12-29T10:00:00Z").await;
+    let path = format!("/entries/{picture}/description");
+    let diagram = json!({
+        "size": [400.0, 240.0],
+        "shapes": [
+            { "id": "kettle", "at": [40.0, 90.0, 160.0, 160.0], "outline": "rectangle",
+              "lines": ["Numbat kettle"], "group": false, "dashed": false, "fill": null, "stroke": null },
+        ],
+        "links": [],
+        "texts": [],
+    });
+    let sent = json!({
+        "model": "reader on the Mac",
+        "description": "A sketch of making tea.",
+        "diagram": diagram,
+        "doubts": ["a smudge"],
+    });
+    let put = |path: String, body: Value| {
+        let client = &client;
+        async move {
+            client
+                .send(
+                    "PUT",
+                    &path,
+                    Some("application/json"),
+                    body.to_string().into_bytes(),
+                )
+                .await
+        }
+    };
+    let jobs = || async {
+        sqlx::query_as::<_, (String, String)>("SELECT kind, status FROM jobs ORDER BY kind")
+            .fetch_all(&client.database.app)
+            .await
+            .unwrap()
+    };
+    assert_eq!(
+        jobs().await,
+        [
+            ("read".to_string(), "waiting".to_string()),
+            ("transcribe".to_string(), "waiting".to_string())
+        ]
+    );
+
+    let kept = put(path.clone(), sent.clone()).await;
+
+    assert_eq!(kept.status, StatusCode::NO_CONTENT);
+    assert!(kept.bytes.is_empty());
+    let entry = client.get("/entries").await.json()["entries"][0].clone();
+    assert_eq!(entry["id"], picture.as_str());
+    assert_eq!(entry["reading"], "done");
+    assert_eq!(
+        entry["description"],
+        json!({ "text": "A sketch of making tea.", "model": "reader on the Mac", "diagram": diagram, "doubts": ["a smudge"] })
+    );
+    // The picture no longer waits; the recording's own job is untouched.
+    assert_eq!(
+        jobs().await,
+        [
+            ("read".to_string(), "done".to_string()),
+            ("transcribe".to_string(), "waiting".to_string())
+        ]
+    );
+    // Found by a word on a box, as when the server reads.
+    let found = [picture.clone()];
+    assert_eq!(client.page("?q=numbat").await.0, found);
+
+    // Sent again, by a better reader and with the least a reading can
+    // have: the newest is shown.
+    sqlx::query("UPDATE derivations SET created_at = now() - interval '1 minute'")
+        .execute(&client.database.owner)
+        .await
+        .unwrap();
+    let again = put(
+        path.clone(),
+        json!({ "model": "reader-2", "description": "A kettle." }),
+    )
+    .await;
+    assert_eq!(again.status, StatusCode::NO_CONTENT);
+    let entry = client.get("/entries").await.json()["entries"][0].clone();
+    assert_eq!(
+        entry["description"],
+        json!({ "text": "A kettle.", "model": "reader-2", "diagram": null, "doubts": [] })
+    );
+    assert_eq!(count(&client.database.app, "derivations").await, 2);
+
+    // Not a picture, no such entry, not an id, not a reading: nothing kept.
+    for (path, status) in [
+        (
+            format!("/entries/{voice}/description"),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "/entries/019b0000-0000-7000-8000-00000000ffff/description".to_string(),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "/entries/the-first/description".to_string(),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        assert_eq!(put(path, sent.clone()).await.status, status);
+    }
+    assert_eq!(
+        put(path.clone(), json!({ "model": "reader-3" }))
+            .await
+            .status,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(count(&client.database.app, "derivations").await, 2);
+
+    // And nobody signed in.
+    let stranger = Client {
+        bearer: None,
+        ..client
+    };
+    let refused = stranger
+        .send(
+            "PUT",
+            &path,
+            Some("application/json"),
+            sent.to_string().into_bytes(),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
 async fn a_description_stored_in_another_shape_still_comes_back() {
     // Derivations can be rewritten by a later version: one whose detail has
     // no prose, a diagram that no longer fits, or doubts that are not a

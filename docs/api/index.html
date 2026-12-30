@@ -419,6 +419,77 @@
         ]
       }
     },
+    "/entries/{id}/description": {
+      "put": {
+        "tags": [
+          "entries"
+        ],
+        "summary": "Say what a picture shows",
+        "description": "For an app that had the picture read itself. The description is kept\nwith the picture, found by search, and the picture stops waiting to be\nread. Sent again, the newest is the one shown.",
+        "operationId": "describe_entry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The picture's entry",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SentReading"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Kept"
+          },
+          "400": {
+            "description": "The body is not JSON, or the id is not one"
+          },
+          "401": {
+            "description": "`not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: the owner has no such picture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The Content-Type is not `application/json`"
+          },
+          "422": {
+            "description": "The body is not a reading"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -950,6 +1021,42 @@
           "error": {
             "type": "string",
             "description": "A short, stable reason, such as `wrong_code` or `not_signed_in`."
+          }
+        }
+      },
+      "SentReading": {
+        "type": "object",
+        "description": "What a reader saw in a picture, and which reader it was.",
+        "required": [
+          "model",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Everything the picture shows, in prose."
+          },
+          "diagram": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Diagram",
+                "description": "The picture as a diagram, when it is one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "doubts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the reader could not make out, or was unsure of."
+          },
+          "model": {
+            "type": "string",
+            "description": "What read the picture, such as the name of a model."
           }
         }
       },
