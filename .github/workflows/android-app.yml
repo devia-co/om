@@ -3,14 +3,33 @@ name: Android app
 # Runs when the Android app changes, or the shared core it is built on. A
 # change to the server alone is checked against the core by the Core
 # workflow; running an emulator for it too would spend minutes for little.
-# One job, so that the core is compiled once (ADR 0015).
+# The core's own tests are not part of the app, so a change to them alone
+# does not run this. One job, so that the core is compiled once (ADR 0015).
 # Linux runners: nothing here spends macOS minutes.
 on:
   pull_request:
-    paths: ["apps/android/**", "core/**", ".github/workflows/android-app.yml"]
+    paths:
+      - "apps/android/**"
+      - "core/src/**"
+      - "core/examples/**"
+      - "core/bindgen/**"
+      - "core/Cargo.toml"
+      - "core/Cargo.lock"
+      - "core/uniffi.toml"
+      - "core/rust-toolchain.toml"
+      - ".github/workflows/android-app.yml"
   push:
     branches: [main]
-    paths: ["apps/android/**", "core/**", ".github/workflows/android-app.yml"]
+    paths:
+      - "apps/android/**"
+      - "core/src/**"
+      - "core/examples/**"
+      - "core/bindgen/**"
+      - "core/Cargo.toml"
+      - "core/Cargo.lock"
+      - "core/uniffi.toml"
+      - "core/rust-toolchain.toml"
+      - ".github/workflows/android-app.yml"
 
 permissions:
   contents: read
@@ -42,11 +61,15 @@ jobs:
             core
             core/bindgen
           key: end-to-end
+          # Only main keeps what it compiled: a pull request uses main's, and
+          # its own copies would fill the 10 GB the repository is allowed.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           # A run whose tests fail is the one that is run again soonest.
           cache-on-failure: true
       # What Gradle downloads (itself, the Android plugin, the libraries) is
       # kept for as long as the files that name the versions stay the same.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: gradle
         with:
           path: |
             ~/.gradle/wrapper
@@ -116,6 +139,14 @@ jobs:
           name: end-to-end-report
           path: apps/android/app/build/reports/androidTests
           retention-days: 14
+      - name: Keep what Gradle downloaded
+        if: github.ref == 'refs/heads/main' && steps.gradle.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: gradle-${{ hashFiles('apps/android/gradle/wrapper/gradle-wrapper.properties', 'apps/android/gradle/libs.versions.toml', 'apps/android/**/*.gradle.kts') }}
     outputs:
       video: ${{ steps.video.outputs.artifact-url }}
 
