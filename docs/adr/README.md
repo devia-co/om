@@ -59,3 +59,4 @@ One file per decision, numbered, never renumbered.
 | 0050 | The Android app people install is a release build, and the end-to-end tests run against it | accepted |
 | 0051 | On Android, a voice note goes on with om off the screen, kept alive by a foreground service | accepted |
 | 0052 | A recording is written down as it is heard, and found again if the app was closed meanwhile | accepted |
+| 0053 | What is captured is looked at, or listened to, before it is added to the log | accepted |

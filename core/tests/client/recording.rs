@@ -4,7 +4,7 @@
 use std::{fs, path::Path};
 
 use om_core::{
-    app::{Phase, Recording},
+    app::{Phase, Recording, Review},
     recording::Recorder,
     take::{self, Begun, Journal},
 };
@@ -426,4 +426,124 @@ async fn a_recording_goes_on_when_it_cannot_be_written_down() {
     );
     app.cancel_recording();
     assert_eq!(app.state().recording, None);
+}
+
+#[tokio::test]
+async fn a_stopped_recording_waits_to_be_listened_to_and_is_added_or_thrown_away() {
+    let server = Running::start().await;
+    let folder = folder();
+    let (app, _, seen) = app_in(&server.address, None, &folder);
+    app.start().await;
+    app.sign_in(server.code()).await;
+    app.add_note("Sobre isto".to_string(), None).await;
+    let about = app.state().entries[0].id.clone();
+
+    // Nothing is waiting: there is nothing to play, add or throw away.
+    let told = seen.count();
+    app.finish_recording();
+    app.keep_reviewed().await;
+    app.discard_reviewed();
+    assert_eq!((app.reviewed(), seen.count()), (None, told));
+
+    // Stopped, it is not in the log: it waits, and says how long it is.
+    let before = now();
+    app.start_recording(RATE, Some(about.clone()));
+    let heard = sound(RATE as usize * 3 + 100);
+    app.heard(heard.clone());
+    let after = now();
+    app.finish_recording();
+    let state = app.state();
+    let waiting = Review {
+        seconds: 3,
+        about: Some(about.clone()),
+    };
+    assert_eq!(
+        (state.recording.clone(), state.review.clone()),
+        (None, Some(waiting))
+    );
+    assert_eq!((state.entries.len(), state.unsent.len()), (1, 0));
+    // It can be listened to: it is what was heard.
+    assert_eq!(played(&app.reviewed().unwrap()).4, heard);
+    // Still written down: closing the app now would not lose it.
+    assert!(written_down(&folder));
+
+    // Nothing else is recorded until it is settled.
+    app.start_recording(RATE, None);
+    assert_eq!(app.state().recording, None);
+
+    // Added: it is in the log as any recording, dated when it began.
+    app.keep_reviewed().await;
+    let state = app.state();
+    assert_eq!((state.review.clone(), state.unsent.len()), (None, 0));
+    assert_eq!(app.reviewed(), None);
+    let note = state.entries[0].clone();
+    assert_eq!(
+        (note.kind.as_str(), note.parent_id.clone()),
+        ("voice", Some(about))
+    );
+    assert!((before..=after).contains(&note.occurred_at));
+    let file = app.file(note.blob.unwrap().hash).await.unwrap();
+    assert_eq!(played(&file).4, heard);
+    assert!(!written_down(&folder));
+
+    // Thrown away: nothing is added, and nothing is left written down.
+    app.start_recording(RATE, None);
+    app.heard(sound(4800));
+    app.finish_recording();
+    assert_eq!(
+        app.state()
+            .review
+            .map(|review| (review.seconds, review.about)),
+        Some((0, None))
+    );
+    app.discard_reviewed();
+    assert_eq!((app.state().review, app.reviewed()), (None, None));
+    assert_eq!(app.state().entries.len(), 2);
+    assert!(!written_down(&folder));
+
+    // One can be recorded again, and one with nothing heard does not wait.
+    app.start_recording(RATE, None);
+    assert!(app.state().recording.is_some());
+    app.finish_recording();
+    assert_eq!((app.state().recording, app.state().review), (None, None));
+    assert!(!written_down(&folder));
+}
+
+#[tokio::test]
+async fn a_recording_waiting_to_be_added_ends_with_the_session_or_is_found_after_closing() {
+    let server = Running::start().await;
+    let folder = folder();
+    let (app, session, _) = app_in(&server.address, None, &folder);
+    app.start().await;
+    app.sign_in(server.code()).await;
+
+    // The app is closed while a recording waits: opened again, it is among
+    // what is waiting to be sent.
+    app.start_recording(RATE, None);
+    let heard = sound(RATE as usize);
+    app.heard(heard.clone());
+    app.finish_recording();
+    let session = session.token();
+    drop(app);
+    let (again, _, _) = app_in(&server.address, session.as_deref(), &folder);
+    again.start().await;
+    assert_eq!(again.state().review, None);
+    let found: Vec<String> = again
+        .state()
+        .unsent
+        .iter()
+        .map(|unsent| unsent.kind.clone())
+        .collect();
+    assert_eq!(found, ["voice"]);
+
+    // Signing out throws away one that waits.
+    again.start_recording(RATE, None);
+    again.heard(heard);
+    again.finish_recording();
+    assert!(again.state().review.is_some());
+    again.sign_out().await;
+    assert_eq!((again.state().review, again.reviewed()), (None, None));
+    assert!(!written_down(&folder));
+    again.keep_reviewed().await;
+    assert_eq!(again.state().phase, Phase::SignedOut);
 }
