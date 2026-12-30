@@ -107,16 +107,29 @@ impl Program {
     /// Starts `command` and waits until it says where it listens. Also
     /// returns the line it prints next, about transcription.
     fn start_command(mut command: Command) -> (Program, String) {
-        let mut process = command.stdout(Stdio::piped()).spawn().unwrap();
+        // What the program says is wrong goes to a file, so that a start
+        // that fails can be explained. A pipe nobody reads would fill up.
+        static STARTED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let number = STARTED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let complaints =
+            std::env::temp_dir().join(format!("om-backend-{}-{number}.err", std::process::id()));
+        let mut process = command
+            .stdout(Stdio::piped())
+            .stderr(std::fs::File::create(&complaints).unwrap())
+            .spawn()
+            .unwrap();
 
         let mut output = BufReader::new(process.stdout.take().unwrap());
         let mut first_line = String::new();
         output.read_line(&mut first_line).unwrap();
-        let address = first_line
-            .trim()
-            .strip_prefix("listening on ")
-            .expect("the program announces its address first")
-            .to_string();
+        let Some(address) = first_line.trim().strip_prefix("listening on ") else {
+            let ended = process.wait().unwrap();
+            let said = std::fs::read_to_string(&complaints).unwrap_or_default();
+            panic!(
+                "the program did not announce its address: it printed {first_line:?}, ended with {ended}, and complained:\n{said}"
+            );
+        };
+        let address = address.to_string();
         let mut second_line = String::new();
         output.read_line(&mut second_line).unwrap();
 
