@@ -1,9 +1,12 @@
 //! A voice recording: what the microphone hears becomes a FLAC file as it
 //! is heard, and is added to the log like anything else.
 
+use std::{fs, path::Path};
+
 use om_core::{
     app::{Phase, Recording},
     recording::Recorder,
+    take::{self, Begun, Journal},
 };
 
 use crate::{
@@ -223,5 +226,204 @@ async fn a_recording_is_cancelled_dropped_when_silent_and_ended_by_signing_out()
     assert_eq!(app.state().recording, None);
     app.heard(sound(4800));
     app.stop_recording().await;
+    assert_eq!(app.state().recording, None);
+}
+
+/// Whether anything of a recording under way is written down in `folder`.
+fn written_down(folder: &str) -> bool {
+    let folder = Path::new(folder);
+    folder.join("take.begun").exists() || folder.join("take.heard").exists()
+}
+
+#[tokio::test]
+async fn a_recording_the_app_was_closed_during_is_found_when_it_opens_again() {
+    let server = Running::start().await;
+    let folder = folder();
+    let (first, session, _) = app_in(&server.address, None, &folder);
+    first.start().await;
+    first.sign_in(server.code()).await;
+    first.add_note("Sobre isto".to_string(), None).await;
+    let about = first.state().entries[0].id.clone();
+
+    // Recording a note about that entry when the app is closed: neither
+    // stopped nor cancelled.
+    let before = now();
+    first.start_recording(RATE, Some(about.clone()));
+    let heard = sound(RATE as usize + 777);
+    let (one, other) = heard.split_at(30_000);
+    first.heard(one.to_vec());
+    first.heard(other.to_vec());
+    let after = now();
+    assert!(written_down(&folder));
+    drop(first);
+
+    // Opened again, with the session it had: the recording is waiting to
+    // be sent, dated when it was started and about the same entry.
+    let session = session.token();
+    let (again, _, _) = app_in(&server.address, session.as_deref(), &folder);
+    again.start().await;
+    let state = again.state();
+    assert_eq!(state.unsent.len(), 1);
+    let waiting = state.unsent[0].clone();
+    assert_eq!(waiting.kind, "voice");
+    assert_eq!(waiting.parent_id, Some(about.clone()));
+    assert!((before..=after).contains(&waiting.occurred_at));
+    // Found once: it is a recording like any other now.
+    assert!(!written_down(&folder));
+
+    // Sent, it holds what was heard, sample for sample.
+    again.send(waiting.id).await;
+    let state = again.state();
+    assert_eq!(state.unsent, []);
+    let note = state.entries[0].clone();
+    assert_eq!((note.kind.as_str(), note.parent_id), ("voice", Some(about)));
+    let file = again.file(note.blob.unwrap().hash).await.unwrap();
+    let (rate, channels, bits, samples, sound) = played(&file);
+    assert_eq!((rate, channels, bits), (RATE, 1, 16));
+    assert_eq!(samples, Some(heard.len() as u64));
+    assert_eq!(sound, heard);
+
+    // And it is not found a second time.
+    let (third, _, _) = app_in(&server.address, session.as_deref(), &folder);
+    third.start().await;
+    assert_eq!(third.state().unsent, []);
+}
+
+#[tokio::test]
+async fn a_recording_that_ended_leaves_nothing_written_down() {
+    let server = Running::start().await;
+    let folder = folder();
+    let (app, session, _) = app_in(&server.address, None, &folder);
+    app.start().await;
+    app.sign_in(server.code()).await;
+
+    // Stopped: it is in the log, and only there.
+    app.start_recording(RATE, None);
+    app.heard(sound(4800));
+    assert!(written_down(&folder));
+    app.stop_recording().await;
+    assert!(!written_down(&folder));
+    assert_eq!(app.state().entries.len(), 1);
+
+    // Stopped with nothing heard.
+    app.start_recording(RATE, None);
+    assert!(written_down(&folder));
+    app.stop_recording().await;
+    assert!(!written_down(&folder));
+
+    // Cancelled.
+    app.start_recording(RATE, None);
+    app.heard(sound(4800));
+    app.cancel_recording();
+    assert!(!written_down(&folder));
+
+    // Opened again, nothing is found.
+    let session = session.token();
+    let (again, _, _) = app_in(&server.address, session.as_deref(), &folder);
+    again.start().await;
+    assert_eq!(again.state().unsent, []);
+    assert_eq!(again.state().entries.len(), 1);
+
+    // Ended by signing out: thrown away, so that whoever signs in next
+    // does not find it.
+    again.start_recording(RATE, None);
+    again.heard(sound(4800));
+    assert!(written_down(&folder));
+    again.sign_out().await;
+    assert_eq!(again.state().phase, Phase::SignedOut);
+    assert!(!written_down(&folder));
+}
+
+#[tokio::test]
+async fn what_was_written_down_and_cannot_be_a_recording_is_dropped() {
+    let server = Running::start().await;
+    let folder = folder();
+    let place = Path::new(&folder);
+    let begun = |sample_rate: u32| Begun {
+        sample_rate,
+        started_at: 1_800_000_000_000,
+        about: None,
+    };
+    let opened = |folder: &str| {
+        let (app, _, _) = app_in(&server.address, Some("a session"), folder);
+        app
+    };
+
+    // Closed before the microphone gave anything.
+    Journal::begin(place, &begun(RATE));
+    let app = opened(&folder);
+    app.start().await;
+    assert_eq!(app.state().unsent, []);
+    assert!(!written_down(&folder));
+
+    // A rate no recording can have.
+    Journal::begin(place, &begun(1)).write(&sound(100));
+    let app = opened(&folder);
+    app.start().await;
+    assert_eq!(app.state().unsent, []);
+    assert!(!written_down(&folder));
+
+    // Something else where the description should be.
+    Journal::begin(place, &begun(RATE)).write(&sound(100));
+    fs::write(place.join("take.begun"), "not a description").unwrap();
+    let app = opened(&folder);
+    app.start().await;
+    assert_eq!(app.state().unsent, []);
+    assert!(!written_down(&folder));
+}
+
+#[test]
+fn what_is_written_down_is_read_back_whole_samples_only() {
+    let folder = folder();
+    let place = Path::new(&folder);
+    assert_eq!(take::found(place), None);
+
+    let begun = Begun {
+        sample_rate: RATE,
+        started_at: 1_800_000_000_000,
+        about: Some("an entry".to_string()),
+    };
+    let mut journal = Journal::begin(place, &begun);
+    journal.write(&[1, -2, 300]);
+    journal.write(&[]);
+    journal.write(&[i16::MIN, i16::MAX]);
+    drop(journal);
+    // The app was closed in the middle of writing a sample.
+    let mut all = fs::read(place.join("take.heard")).unwrap();
+    all.push(7);
+    fs::write(place.join("take.heard"), all).unwrap();
+
+    let expected = vec![1, -2, 300, i16::MIN, i16::MAX];
+    assert_eq!(take::found(place), Some((begun.clone(), expected)));
+    assert_eq!(take::found(place), None);
+
+    // A new one takes the place of one left there.
+    Journal::begin(place, &begun).write(&[5; 10]);
+    Journal::begin(place, &begun).write(&[9]);
+    assert_eq!(take::found(place), Some((begun.clone(), vec![9])));
+
+    // The samples gone and the description left: a recording of nothing.
+    Journal::begin(place, &begun);
+    fs::remove_file(place.join("take.heard")).unwrap();
+    assert_eq!(take::found(place), Some((begun, Vec::new())));
+}
+
+#[tokio::test]
+async fn a_recording_goes_on_when_it_cannot_be_written_down() {
+    let server = Running::start().await;
+    // The folder cannot be made: something else has its name.
+    let folder = folder();
+    fs::write(&folder, "in the way").unwrap();
+    let (app, _, _) = app_in(&server.address, None, &folder);
+    app.start().await;
+    app.sign_in(server.code()).await;
+
+    app.start_recording(RATE, None);
+    app.heard(sound(RATE as usize));
+    assert_eq!(
+        app.state().recording.map(|recording| recording.seconds),
+        Some(1)
+    );
+    app.cancel_recording();
     assert_eq!(app.state().recording, None);
 }
