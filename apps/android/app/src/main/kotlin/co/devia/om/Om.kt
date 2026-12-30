@@ -41,6 +41,9 @@ import kotlinx.coroutines.launch
 class Om(context: Context, server: String, sessions: SessionStore) {
     private val shown = Shown()
     private val resolver = context.contentResolver
+    private val phone = context.applicationContext
+    private val hearing = MutableStateFlow(false)
+    private val looking = MutableStateFlow<Offered?>(null)
     private val cache = context.cacheDir
     private val sounding = MutableStateFlow<String?>(null)
     private val silent = MutableStateFlow<NotPlayed?>(null)
@@ -55,6 +58,12 @@ class Om(context: Context, server: String, sessions: SessionStore) {
 
     /** What plays a voice note. The tests put their own here. */
     @Volatile var player: Player = PhonePlayer()
+
+    /** Whether a voice note is being recorded. While it is, a service keeps om listening off the screen. */
+    val listening: StateFlow<Boolean> = hearing
+
+    /** Pictures chosen or taken and not added yet: shown first, to be added or let go of. */
+    val offered: StateFlow<Offered?> = looking
 
     /** The recording being played, by the hash of its file. */
     val playing: StateFlow<String?> = sounding
@@ -103,25 +112,33 @@ class Om(context: Context, server: String, sessions: SessionStore) {
         stopPlaying()
         app.startRecording(microphone.sampleRate.toUInt(), about)
         val listening = microphone.listen { app.heard(it.asList()) }
-        if (!listening) app.cancelRecording()
+        if (listening) {
+            hearing.value = true
+            RecordingService.start(phone)
+        } else {
+            app.cancelRecording()
+        }
         return listening
     }
 
     /** Ends the voice note and adds it to the log. */
     fun stopRecording() {
         microphone.stop()
+        hearing.value = false
         work.launch { app.stopRecording() }
     }
 
     /** Ends the voice note and throws it away. */
     fun cancelRecording() {
         microphone.stop()
+        hearing.value = false
         app.cancelRecording()
     }
 
     /** Stops listening, whatever became of the recording: the microphone is never left on. */
     fun quiet() {
         microphone.stop()
+        hearing.value = false
         stopPlaying()
     }
 
@@ -163,6 +180,38 @@ class Om(context: Context, server: String, sessions: SessionStore) {
      * Adds pictures the person chose, or the photograph just taken. One that
      * cannot be read is given to the core empty, which says it is no picture.
      */
+    /**
+     * Shows pictures before they are added: nothing goes into the log, which
+     * keeps everything, until the person has looked and said so.
+     * - `taken`: whether om's camera button took them just now. Let go of,
+     *   such a photograph is removed from the gallery too.
+     */
+    fun offer(pictures: List<Uri>, taken: Boolean) {
+        if (pictures.isEmpty()) return
+        looking.value = Offered(pictures, taken, emptyMap())
+        work.launch {
+            for (picture in pictures) {
+                val file = runCatching { resolver.openInputStream(picture)?.use { it.readBytes() } }.getOrNull()
+                val look = file?.let(::small) ?: continue
+                main.post { looking.value = looking.value?.takeIf { picture in it.pictures }?.with(picture, look) ?: looking.value }
+            }
+        }
+    }
+
+    /** Adds the pictures that were shown. */
+    fun addOffered() {
+        val offered = looking.value ?: return
+        looking.value = null
+        addPictures(offered.pictures)
+    }
+
+    /** Lets go of the pictures that were shown: none is added. */
+    fun dropOffered() {
+        val offered = looking.value ?: return
+        looking.value = null
+        if (offered.taken) offered.pictures.forEach(::forgetPhotograph)
+    }
+
     fun addPictures(chosen: List<Uri>) {
         work.launch {
             for (picture in chosen) {
@@ -243,6 +292,14 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     private companion object {
         const val LONGEST_SIDE = 1024
     }
+}
+
+/**
+ * Pictures shown before they are added.
+ * - `looks`: each one small enough to show, once it has been read.
+ */
+data class Offered(val pictures: List<Uri>, val taken: Boolean, val looks: Map<Uri, ImageBitmap>) {
+    fun with(picture: Uri, look: ImageBitmap) = copy(looks = looks + (picture to look))
 }
 
 /** Why a recording was not played. */
