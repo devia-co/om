@@ -24,7 +24,6 @@ Last updated: 2026-12-29.
 - [x] **Looked at, or listened to, before it is added** (ADR 0053, issue 55), on the Mac and on Android. A voice note that was stopped waits, with Play, Discard and Add; pictures are shown first. Only adding puts something in the log, which keeps everything.
 - [x] **Android: updates without downloading by hand** (ADR 0054). Each build of `main` is published as a GitHub release with a rising build number, and the phone follows them with Obtainium.
 - [x] **Paste a picture, and type what it says as it is added** (Mac). The toolbar's paste button shows the picture on the clipboard, where screenshots usually are, and asks for its words before adding it.
-- [x] **The Mac app on the shared core** (ADR 0048). The session, the timeline, searching, sending and the recording itself come from the core, as on Android; the Mac keeps its windows, its microphone and its speakers.
 
 **Next, in order (the next six):**
 
