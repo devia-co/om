@@ -27,6 +27,8 @@ Each step keeps the app's end-to-end tests green, against the same stand-in serv
 - What waits to be sent is kept in a new folder, `Waiting`. The folder the Swift outbox used, `Unsent`, is left alone and no longer read; it was empty on the owner's Mac.
 - The logic tests run the model against the stand-in server over the network of this machine, since the client is now the core's. The stand-in keeps a list of what it was asked and what it answered, and the test that holds it to the API's description reads that list.
 - A typed note that could not be sent now waits like a recording or a picture, with Try Again and Discard, as on Android. Before, it stayed in the field where it was typed.
+- Step 4: the Mac listens with `AVAudioEngine` and hands the core 16-bit samples, one channel, 48 000 a second; the core makes the FLAC file, as on Android. Apple's own FLAC encoder is no longer used. The meter still reads in decibels: the core says how loud as a share of the loudest, and the Mac turns that into the scale it showed before. A recording is dated by the core, when it began.
+- The part that touches the real microphone cannot run in automated tests (ADR 0029). The end-to-end tests feed the core the prepared recording through the same path, and the owner checks the microphone by use.
 
 ## Consequences
 - Building the Mac app now needs Rust, on the owner's Mac and in CI, and the first build takes a few minutes longer.
