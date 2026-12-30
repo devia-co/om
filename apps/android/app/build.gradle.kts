@@ -43,12 +43,26 @@ android {
                 keyPassword = providers.environmentVariable("OM_KEYSTORE_PASSWORD").get()
             }
         }
-        buildTypes {
-            getByName("debug") {
-                signingConfig = signingConfigs.getByName("om")
-            }
+    }
+    val signing = signingConfigs.getByName(if (keystore != null) "om" else "debug")
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signing
+        }
+        // The build people install (ADR 0050): what the app does not use is
+        // left out, and it cannot be inspected with a debugger.
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            testProguardFiles("proguard-test-rules.pro")
+            signingConfig = signing
         }
     }
+    // The end-to-end tests run against that same build, so that what is
+    // left out of it is shown not to be needed.
+    testBuildType = "release"
 
     buildFeatures {
         compose = true
