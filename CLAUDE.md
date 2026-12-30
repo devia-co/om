@@ -86,7 +86,7 @@ This repo is `devia-co/om`. It belongs to the `devia-co` organisation and is dri
 - Run `gh` for this repo as `GH_TOKEN="$(gh auth token --user zesantos)" gh ...`.
 - Do not run `gh auth switch` and do not change global git or `gh` configuration.
 - Git identity and the push credential are set locally in this repo's `.git/config`.
-- The organisation is on the free plan and nobody pays for extra Actions minutes. macOS jobs are the scarce resource: keep them path-filtered and short. See ADR 0015.
+- The repository is public (ADR 0046): anyone can read the code, the pull requests and the CI logs, so nothing secret, and neither the server's address nor the database's identifiers, goes in any of them. CI time is free; keep jobs path-filtered so that pull requests stay quick.
 
 ## Operations
 
