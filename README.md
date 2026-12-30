@@ -21,9 +21,9 @@ Last updated: 2026-12-29.
 **Done, newest first (the last four):**
 
 - [x] **Android: record with om off the screen** (ADR 0051). A voice note goes on while another app is used or the screen is off; the phone shows that om is listening, with a way to stop.
+- [x] **A recording survives the app being closed while it is made** (ADR 0052), in the shared core: what is heard is written down as it is heard, and waits to be sent the next time the app opens.
 - [x] **Android: a release build** (ADR 0050), a third of the size and not open to a debugger. The end-to-end tests run against it, and it is what CI keeps to install.
 - [x] **Android: a signing key of its own**, so that a new build installs over the old one (ADR 0047).
-- [x] **Android: listen to a voice note, and notes about an entry**, typed or said (ADR 0045).
 
 **Next, in order (the next six):**
 
