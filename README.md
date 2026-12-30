@@ -22,17 +22,17 @@ Last updated: 2026-12-29.
 
 - [x] **Paste a picture, and type what it says as it is added** (Mac). The toolbar's paste button shows the picture on the clipboard, where screenshots usually are, and asks for its words before adding it.
 - [x] **The Mac app on the shared core** (ADR 0048). The session, the timeline, searching, sending and the recording itself come from the core, as on Android; the Mac keeps its windows, its microphone and its speakers.
-- [x] **Android: a signing key of its own**, so that a new build installs over the old one (ADR 0047).
-- [x] **Android: listen to a voice note, and notes about an entry**, typed or said (ADR 0045).
+- [x] **A recording survives the app being closed while it is made** (ADR 0052), in the shared core: what is heard is written down as it is heard, and waits to be sent the next time the app opens.
+- [x] **Android: a release build** (ADR 0050), a third of the size and not open to a debugger. The end-to-end tests run against it, and it is what CI keeps to install.
 
 **Next, in order (the next six):**
 
 - [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.
 - [ ] **Mutation testing in CI, on the lines a pull request changes**, for the backend and the core.
 - [ ] **Android: record with om off the screen**, and keep a recording if the app is closed meanwhile.
-- [ ] **Android: a release build**, smaller and not debuggable, for everyday use.
 - [ ] **The hand-drawn diagram**: photograph a drawing and keep it as a fact, with its description as a derivation.
 - [ ] **A vision model that reads what pictures say**, as a derivation, so that pictures are found by their words.
+- [ ] **Android: record with om off the screen.**
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: a vision model that reads what pictures say.
 
@@ -104,10 +104,10 @@ Android app (ADR 0040). Needs a Java development kit (21), the Android SDK with 
 
 ```sh
 cd apps/android
-./gradlew lintDebug assembleDebug
+./gradlew lintRelease assembleRelease
 ```
 
-The result is `apps/android/app/build/outputs/apk/debug/app-debug.apk`. CI builds the same file on every pull request that touches the app or the core, and keeps it as the artifact `om-android` of the run "Android app": download it on the phone and open it to install. Until the app is signed with a key of its own, each build is signed differently, so a new one installs only after the old one is removed.
+The result is `apps/android/app/build/outputs/apk/release/app-release.apk`, the build for everyday use (ADR 0050): shrunk, and not open to a debugger. CI builds the same file on every pull request that touches the app or the core, and keeps it as the artifact `om-android` of the run "Android app": download it on the phone and open it to install. Until the app is signed with a key of its own, each build is signed differently, so a new one installs only after the old one is removed.
 
 Android app end to end (ADR 0041). These run in CI, on an emulator, against the real server program started by `cargo run --example test-server` in `core/`; `apps/android/end-to-end.sh` is what CI runs. Do not run an emulator on the owner's Mac while he works.
 

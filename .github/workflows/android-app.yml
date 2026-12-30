@@ -49,7 +49,7 @@ jobs:
       - name: Use the Java version the build is written for
         run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - name: Install what the server's speech library needs to compile
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake libclang-dev
+        uses: ./.github/actions/speech-packages
       - name: Install the Rust version pinned for the core, with the Android targets
         working-directory: core
         run: |
@@ -99,17 +99,17 @@ jobs:
           echo "OM_KEYSTORE_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Lint and build the app
         working-directory: apps/android
-        run: ./gradlew --no-daemon lintDebug assembleDebug
+        run: ./gradlew --no-daemon lintRelease assembleRelease
       - name: Say which key signed the app
         run: |
           apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)"
-          "$apksigner" verify --print-certs apps/android/app/build/outputs/apk/debug/app-debug.apk \
+          "$apksigner" verify --print-certs apps/android/app/build/outputs/apk/release/app-release.apk \
             | grep -E "certificate (DN|SHA-256 digest)" >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the app, to install on a phone
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: om-android
-          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          path: apps/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
       # The emulator wants several gigabytes for its own disk, and the Rust
       # builds leave little. These come with the runner and are not used here.

@@ -56,3 +56,6 @@ One file per decision, numbered, never renumbered.
 | 0046 | The repository is public | accepted |
 | 0047 | The Android app is signed with a key of its own, made by Terraform | accepted |
 | 0048 | How the Mac app is built on the shared core, and the order it moves in | accepted |
+| 0050 | The Android app people install is a release build, and the end-to-end tests run against it | accepted |
+| 0052 | A recording is written down as it is heard, and found again if the app was closed meanwhile | accepted |
+| 0053 | What is captured is looked at, or listened to, before it is added to the log | accepted |

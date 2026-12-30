@@ -9,6 +9,7 @@
 //! second tap must not spend a second code.
 
 use std::{
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -22,6 +23,7 @@ use crate::{
     outbox::{Kept, Outbox},
     picture::picture_type,
     recording::Recorder,
+    take::{self, Begun, Journal},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
@@ -91,6 +93,16 @@ pub struct Recording {
     pub about: Option<String>,
 }
 
+/// A voice recording that was stopped and is not in the log yet: it can be
+/// listened to, and then added or thrown away.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Review {
+    /// How long it is, in whole seconds.
+    pub seconds: u32,
+    /// The entry it is said about, for an annotation.
+    pub about: Option<String>,
+}
+
 /// Everything the screens show.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct State {
@@ -113,6 +125,8 @@ pub struct State {
     pub adding_problem: Option<Problem>,
     /// The voice recording being made, if one is.
     pub recording: Option<Recording>,
+    /// The voice recording waiting to be added or thrown away, if one is.
+    pub review: Option<Review>,
 }
 
 /// Six digits, ignoring spaces: worth sending to the server.
@@ -180,6 +194,15 @@ fn problem(error: Error) -> Problem {
 /// A recording under way, and what will be said of it when it is added.
 struct Take {
     recorder: Recorder,
+    /// The same samples on disk, in case the app is closed meanwhile.
+    journal: Journal,
+    started_at: i64,
+    about: Option<String>,
+}
+
+/// A recording that was stopped, whole, until it is added or thrown away.
+struct Stopped {
+    file: Vec<u8>,
     started_at: i64,
     about: Option<String>,
 }
@@ -187,6 +210,7 @@ struct Take {
 struct Inner {
     state: State,
     take: Option<Take>,
+    stopped: Option<Stopped>,
     token: Option<String>,
     /// Where the next, older page starts.
     next: Option<String>,
@@ -209,8 +233,10 @@ impl Inner {
                 unsent: Vec::new(),
                 adding_problem: None,
                 recording: None,
+                review: None,
             },
             take: None,
+            stopped: None,
             token: None,
             next: None,
             wanted: String::new(),
@@ -224,6 +250,8 @@ pub struct App {
     sessions: Arc<dyn SessionStore>,
     watcher: Arc<dyn Watcher>,
     outbox: Outbox,
+    /// Where the recording under way is written down as it is heard.
+    folder: PathBuf,
     inner: Mutex<Inner>,
     /// Held while something is on its way to the server.
     turn: tokio::sync::Mutex<()>,
@@ -247,7 +275,8 @@ impl App {
             client: Client::new(server),
             sessions,
             watcher,
-            outbox: Outbox::new(folder),
+            outbox: Outbox::new(folder.clone()),
+            folder: PathBuf::from(folder),
             inner: Mutex::new(inner),
             turn: tokio::sync::Mutex::new(()),
         }
@@ -431,7 +460,9 @@ impl App {
     /// - `sample_rate`: samples a second, as the microphone gives them.
     /// - `about`: the entry it is said about, for an annotation.
     pub fn start_recording(&self, sample_rate: u32, about: Option<String>) {
-        let idle = |inner: &Inner| inner.state.phase == Phase::SignedIn && inner.take.is_none();
+        let idle = |inner: &Inner| {
+            inner.state.phase == Phase::SignedIn && inner.take.is_none() && inner.stopped.is_none()
+        };
         if !idle(&self.inner()) {
             return;
         }
@@ -439,6 +470,12 @@ impl App {
             return;
         };
         let started_at = now();
+        let begun = Begun {
+            sample_rate,
+            started_at,
+            about: about.clone(),
+        };
+        let journal = Journal::begin(&self.folder, &begun);
         self.change(|inner| {
             inner.state.recording = Some(Recording {
                 seconds: 0,
@@ -447,6 +484,7 @@ impl App {
             });
             inner.take = Some(Take {
                 recorder,
+                journal,
                 started_at,
                 about,
             });
@@ -463,6 +501,7 @@ impl App {
                 return;
             };
             take.recorder.hear(&samples);
+            take.journal.write(&samples);
             let shown = Recording {
                 seconds: take.recorder.seconds(),
                 level: take.recorder.level(),
@@ -480,15 +519,68 @@ impl App {
         let Some(take) = self.end_recording() else {
             return;
         };
-        let Some(file) = take.recorder.finish() else {
+        if let Some(file) = take.recorder.finish() {
+            self.add_recording(file, take.started_at, take.about).await;
+        }
+        // Kept as a recording now, or with nothing in it to keep.
+        take::forget(&self.folder);
+    }
+
+    /// Ends the recording without adding it to the log yet: it waits, to
+    /// be listened to, and then added with [`App::keep_reviewed`] or thrown
+    /// away with [`App::discard_reviewed`]. Nothing else can be recorded
+    /// meanwhile. One in which nothing was heard is dropped.
+    pub fn finish_recording(&self) {
+        let Some(take) = self.end_recording() else {
             return;
         };
-        self.add_recording(file, take.started_at, take.about).await;
+        let seconds = take.recorder.seconds();
+        let Some(file) = take.recorder.finish() else {
+            take::forget(&self.folder);
+            return;
+        };
+        // What was written down stays until the recording is added or
+        // thrown away: closed before that, the app finds it again.
+        self.change(|inner| {
+            inner.state.review = Some(Review {
+                seconds,
+                about: take.about.clone(),
+            });
+            inner.stopped = Some(Stopped {
+                file,
+                started_at: take.started_at,
+                about: take.about,
+            });
+        });
+    }
+
+    /// The recording that is waiting, as a file to be played. Nothing when
+    /// none is.
+    pub fn reviewed(&self) -> Option<Vec<u8>> {
+        let inner = self.inner();
+        inner.stopped.as_ref().map(|stopped| stopped.file.clone())
+    }
+
+    /// Adds the recording that is waiting to the log.
+    pub async fn keep_reviewed(&self) {
+        let Some(stopped) = self.end_review() else {
+            return;
+        };
+        self.add_recording(stopped.file, stopped.started_at, stopped.about)
+            .await;
+        take::forget(&self.folder);
+    }
+
+    /// Throws away the recording that is waiting.
+    pub fn discard_reviewed(&self) {
+        self.end_review();
+        take::forget(&self.folder);
     }
 
     /// Ends the recording and throws it away.
     pub fn cancel_recording(&self) {
         self.end_recording();
+        take::forget(&self.folder);
     }
 
     /// Adds a typed note to the log. Only spaces is no note.
@@ -609,8 +701,44 @@ impl App {
         ended
     }
 
+    /// Takes the recording that is waiting out of the state, if there is one.
+    fn end_review(&self) -> Option<Stopped> {
+        self.inner().stopped.as_ref()?;
+        let mut ended = None;
+        self.change(|inner| {
+            ended = inner.stopped.take();
+            inner.state.review = None;
+        });
+        ended
+    }
+
+    /// A recording that was never stopped, because the app was closed
+    /// while it was being made, joins what is waiting to be sent.
+    fn recover(&self) {
+        let Some((begun, heard)) = take::found(&self.folder) else {
+            return;
+        };
+        let Some(mut recorder) = Recorder::new(begun.sample_rate) else {
+            return;
+        };
+        recorder.hear(&heard);
+        let Some(file) = recorder.finish() else {
+            return;
+        };
+        let kept = Kept {
+            occurred_at: begun.started_at,
+            kind: "voice".to_string(),
+            mime: Some("audio/flac".to_string()),
+            parent_id: begun.about,
+            body: None,
+        };
+        let id = Uuid::now_v7().to_string();
+        let _ = self.outbox.keep(&id, &kept, Some(&file));
+    }
+
     /// What is waiting on disk.
     fn kept(&self) -> Vec<Unsent> {
+        self.recover();
         let all = self.outbox.all().into_iter();
         all.map(|(id, kept)| waiting(id, kept)).collect()
     }
@@ -729,6 +857,8 @@ impl App {
 
     fn forget_session(&self) {
         self.sessions.clear();
+        // A recording under way ends with the session, and is not kept.
+        take::forget(&self.folder);
         self.change(|inner| *inner = Inner::signed_out());
     }
 }
