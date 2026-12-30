@@ -10,3 +10,8 @@ DerivedData/
 xcuserdata/
 *.xcresult
 .swiftpm/
+
+# The shared core as built for the Mac, and the Swift written from it
+# (apps/macos/build-core.sh).
+apps/macos/OmCore/Rust/
+apps/macos/OmCore/Sources/OmRust/

@@ -20,20 +20,19 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
+- [x] **Looked at, or listened to, before it is added** (ADR 0053, issue 55), on the Mac and on Android. A voice note that was stopped waits, with Play, Discard and Add; pictures are shown first. Only adding puts something in the log, which keeps everything.
 - [x] **Android: updates without downloading by hand** (ADR 0054). Each build of `main` is published as a GitHub release with a rising build number, and the phone follows them with Obtainium.
-- [x] **A recording survives the app being closed while it is made** (ADR 0052), in the shared core: what is heard is written down as it is heard, and waits to be sent the next time the app opens.
-- [x] **Android: record with om off the screen** (ADR 0051). A voice note goes on while another app is used or the screen is off; the phone shows that om is listening, with a way to stop.
-- [x] **Mutation testing on the lines a pull request changes** (ADR 0049), for the backend and the core: a change to those lines that no test notices fails the check.
+- [x] **Paste a picture, and type what it says as it is added** (Mac). The toolbar's paste button shows the picture on the clipboard, where screenshots usually are, and asks for its words before adding it.
+- [x] **The Mac app on the shared core** (ADR 0048). The session, the timeline, searching, sending and the recording itself come from the core, as on Android; the Mac keeps its windows, its microphone and its speakers.
 
 **Next, in order (the next six):**
 
-- [ ] **The Mac app moves onto the shared core**, in steps, each keeping its end-to-end tests green.
-- [ ] **Paste a picture, and type its text as it is added** (Mac). Screenshots usually sit on the clipboard.
 - [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.
 - [ ] **The hand-drawn diagram**: photograph a drawing and keep it as a fact, with its description as a derivation.
 - [ ] **A vision model that reads what pictures say**, as a derivation, so that pictures are found by their words.
 - [ ] **Semantic search**, once keyword search is what limits finding things.
 
+The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.
 
 ## Running the checks locally
@@ -75,9 +74,10 @@ backend/scripts/mutation-test.sh --file src/auth.rs   # one file
 backend/scripts/mutation-test.sh                      # everything, some hours
 ```
 
-Mac app logic:
+Mac app logic. The app is built on the shared core, so build that first, and again whenever the core changes (ADR 0048):
 
 ```sh
+apps/macos/build-core.sh
 cd apps/macos/OmCore
 swift test --no-parallel --enable-code-coverage
 jq '[.data[0].files[] | select(.filename | contains("/Sources/OmCore/")) | .summary.lines]' "$(swift test --show-codecov-path)"
@@ -94,6 +94,7 @@ It is signed for this Mac only, so after each install macOS asks again for the m
 Mac app end to end. The app talks to a stand-in server started by the tests, never to the real one, and "records" a prepared file instead of the microphone (ADR 0029). This opens the app on screen for about half a minute, takes over the mouse and keyboard meanwhile, and records the **whole screen** into the result bundle, so close anything private first and do not share a local result bundle. CI runs these on every pull request that touches the app:
 
 ```sh
+apps/macos/build-core.sh
 cd apps/macos
 xcodebuild test -project Om.xcodeproj -scheme Om -destination "platform=macOS,arch=arm64"
 ```

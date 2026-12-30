@@ -3,19 +3,9 @@ import OmCore
 import Security
 import Synchronization
 
-// The app's ends of what OmCore leaves open: the network and the place the
-// session is kept. They hold no decisions, so they are exercised by the
-// end-to-end tests and by use, not by unit tests.
-
-extension URLSession: @retroactive Transport {
-    public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (body, response) = try await data(for: request)
-        guard let response = response as? HTTPURLResponse else {
-            throw URLError(.badServerResponse)
-        }
-        return (body, response)
-    }
-}
+// The app's end of what OmCore leaves open: the place the session is kept.
+// The network is the shared core's. This holds no decisions, so it is
+// exercised by the end-to-end tests and by use, not by unit tests.
 
 /// Keeps the session token in the person's Keychain, so that the app stays
 /// signed in between launches.

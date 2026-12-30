@@ -43,6 +43,19 @@ pub struct Blob {
 pub struct Transcript {
     pub text: String,
     pub model: String,
+    /// The language the model heard, as a short code such as `pt`. Nothing
+    /// when the model did not say.
+    #[serde(default, rename = "detail", deserialize_with = "language")]
+    pub language: Option<String>,
+}
+
+/// What the model reported besides the text differs from model to model.
+/// Only the language is read, and a detail of another shape is no reason to
+/// refuse the entry.
+fn language<'de, D: serde::Deserializer<'de>>(detail: D) -> Result<Option<String>, D::Error> {
+    let detail = serde_json::Value::deserialize(detail)?;
+    let heard = detail.get("language").and_then(serde_json::Value::as_str);
+    Ok(heard.map(str::to_string))
 }
 
 /// One page of the timeline, newest first.

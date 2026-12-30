@@ -1,12 +1,33 @@
 name: Mac app
 
-# Runs only when the Mac app (or this file) changes: macOS minutes are scarce.
-# Pull requests only: nothing here is kept between runs, so running again on
-# main after the merge would spend macOS minutes to learn nothing new
-# (ADR 0015).
+# Runs when the Mac app, the shared core it is built on, or this file
+# changes. The tests run on pull requests. On main only the core is built,
+# to keep its compiled libraries for the pull requests that follow: a pull
+# request can use what main kept, not what another pull request did.
 on:
   pull_request:
-    paths: ["apps/macos/**", "docs/api/openapi.json", "scripts/ci-timed.sh", ".github/workflows/macos-app.yml"]
+    paths:
+      - "apps/macos/**"
+      - "core/src/**"
+      - "core/bindgen/**"
+      - "core/Cargo.toml"
+      - "core/Cargo.lock"
+      - "core/uniffi.toml"
+      - "core/rust-toolchain.toml"
+      - "docs/api/openapi.json"
+      - "scripts/ci-timed.sh"
+      - ".github/workflows/macos-app.yml"
+  push:
+    branches: [main]
+    paths:
+      - "core/src/**"
+      - "core/bindgen/**"
+      - "core/Cargo.toml"
+      - "core/Cargo.lock"
+      - "core/uniffi.toml"
+      - "core/rust-toolchain.toml"
+      - "apps/macos/build-core.sh"
+      - ".github/workflows/macos-app.yml"
 
 permissions:
   contents: read
@@ -35,12 +56,13 @@ jobs:
       # one of which holds the stand-in server to that description. The app
       # is not built and there is no video, because the app did not change.
       - name: See whether the app itself changed
+        if: github.event_name == 'pull_request'
         id: changed
         env:
           GH_TOKEN: ${{ github.token }}
           FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files
         run: |
-          app='^(apps/macos/|scripts/ci-timed\.sh$|\.github/workflows/macos-app\.yml$)'
+          app='^(apps/macos/|core/|scripts/ci-timed\.sh$|\.github/workflows/macos-app\.yml$)'
           files="$(gh api "$FILES" --paginate --jq '.[].filename')"
           if grep -q -E "$app" <<<"$files"; then
             echo "app=true" >>"$GITHUB_OUTPUT"
@@ -59,12 +81,28 @@ jobs:
             echo "| Step | Time |"
             echo "|---|---|"
           } >>"$GITHUB_STEP_SUMMARY"
+      # The shared core, in Rust, which the app is built on (ADR 0048).
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        working-directory: core
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            core -> target
+            core/bindgen -> target
+          key: mac-core
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Build the shared core for the Mac
+        run: scripts/ci-timed.sh "Shared core" apps/macos/build-core.sh
       - name: Logic tests
+        if: github.event_name == 'pull_request'
         working-directory: apps/macos/OmCore
-        # One test at a time: run side by side, the count of which lines ran
-        # is sometimes lost, and a line that did run is reported as not run.
+        # One test at a time. Run side by side, the counts behind the coverage
+        # figures are sometimes lost, and a line that ran is reported as not
+        # run: about one run in five here, with nothing wrong in the code.
         run: ../../../scripts/ci-timed.sh "Logic tests" swift test --no-parallel --enable-code-coverage
       - name: Logic coverage must be 100%
+        if: github.event_name == 'pull_request'
         working-directory: apps/macos/OmCore
         run: |
           report="$(swift test --show-codecov-path)"
@@ -107,7 +145,7 @@ jobs:
           retention-days: 1
           if-no-files-found: warn
       - name: Keep Xcode's full test results when something failed
-        if: failure()
+        if: failure() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: end-to-end-results
@@ -123,7 +161,7 @@ jobs:
   report:
     name: End-to-end video
     needs: test
-    if: always() && needs.test.result != 'skipped' && needs.test.result != 'cancelled' && needs.test.outputs.app != 'false'
+    if: always() && github.event_name == 'pull_request' && needs.test.result != 'skipped' && needs.test.result != 'cancelled' && needs.test.outputs.app != 'false'
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:

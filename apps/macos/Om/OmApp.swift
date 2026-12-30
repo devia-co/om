@@ -15,22 +15,25 @@ struct OmApp: App {
                 // Outside the real thing (tests), nothing touches the
                 // microphone, the speakers or the recordings kept on disk.
                 let isReal = environment.audio == .microphone
-                let recorder: any Recorder =
+                let microphone: any Microphone =
                     switch environment.audio {
-                    case .microphone: MicrophoneRecorder()
-                    case .fixture: FixtureRecorder()
-                    case .refused: RefusedRecorder()
+                    case .microphone: EngineMicrophone()
+                    case .fixture: FixtureMicrophone()
+                    case .refused: RefusedMicrophone()
                     }
-                let unsent =
+                // A folder of its own: the one named "Unsent" holds what
+                // earlier versions kept, in a shape of their own (ADR 0048).
+                let waiting =
                     isReal
-                    ? URL.applicationSupportDirectory.appending(path: "Unsent")
-                    : FileManager.default.temporaryDirectory.appending(path: "unsent-\(UUID().uuidString)")
+                    ? URL.applicationSupportDirectory.appending(path: "Waiting")
+                    : FileManager.default.temporaryDirectory.appending(path: "waiting-\(UUID().uuidString)")
                 return AppModel(
-                    server: Server(baseURL: environment.serverURL, transport: URLSession(configuration: .ephemeral)),
+                    server: environment.serverURL,
+                    folder: waiting,
                     sessions: environment.keepsSessionInMemory ? MemorySessions() : KeychainSessions(),
-                    recorder: recorder,
+                    microphone: microphone,
                     player: isReal ? SpeakerPlayer() : SilentPlayer(),
-                    outbox: Outbox(directory: unsent),
+                    now: Date.init,
                     dateTaken: dateTaken(of:)
                 )
             })

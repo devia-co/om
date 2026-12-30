@@ -23,6 +23,8 @@ build="$(mktemp -d)"
 trap 'rm -rf "$build"' EXIT
 
 echo "building…"
+# The shared core first: the app is built on it.
+./build-core.sh
 xcodebuild build -quiet \
     -project Om.xcodeproj -scheme Om -configuration Release \
     -destination 'platform=macOS' -derivedDataPath "$build"
