@@ -53,3 +53,4 @@ One file per decision, numbered, never renumbered.
 | 0043 | Three wrong codes cost a minute, not an hour | accepted |
 | 0044 | The core makes the recording; voice notes on Android | accepted |
 | 0045 | Android: an entry by itself, to hear it and to add notes about it | accepted |
+| 0046 | The repository is public | accepted |
