@@ -74,6 +74,7 @@ import Testing
                 id: id(9), kind: "image", occurredAt: moment, blobHash: pictureHash, body: nil, parentId: nil),
             token: token)
         #expect(picture.kind == "image")
+        #expect(picture.reading == "waiting" && picture.description == nil)
         #expect(picture.blob?.mime == "image/png")
         #expect(try await server.blob(hash: pictureHash, token: token) == pngPicture)
         await #expect(throws: OmRust.Error.self) {
@@ -108,6 +109,17 @@ import Testing
         stub.finishTranscriptions(with: "This is a test recording.")
         let transcribed = try await server.entries(token: token, before: nil, search: nil).entries
         #expect(transcribed.map(\.transcript?.text) == [nil, nil, "This is a test recording."])
+
+        // The picture is read: what it shows, with its diagram.
+        stub.finishReadings()
+        let read = try await server.entries(token: token, before: nil, search: nil).entries
+        #expect(read.map(\.reading) == [nil, "done", nil])
+        let shown = try #require(read[1].description)
+        #expect(shown.text == StubServer.seen && shown.doubts == [StubServer.doubt])
+        #expect(shown.diagram?.shapes.map(\.id) == ["kitchen", "kettle", "teapot"])
+        #expect(shown.diagram?.shapes[1].fill == 0xFFF3C4)
+        #expect(shown.diagram?.links.first?.text == "fills")
+        #expect(shown.diagram?.texts.first?.colour == 0xCC0000)
         #expect(transcribed.last?.transcript?.language == "en")
 
         // Prepared entries, in pages, and a search.
@@ -145,7 +157,7 @@ import Testing
                 "POST /session", "DELETE /session", "GET /entries", "POST /entries",
                 "PUT /blobs/{hash}", "GET /blobs/{hash}",
             ])
-        #expect(exchanges.count == 29)
+        #expect(exchanges.count == 30)
     }
 
     // The check above is worth something only if it can fail. These give it

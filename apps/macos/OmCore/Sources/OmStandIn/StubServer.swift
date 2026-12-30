@@ -34,6 +34,8 @@ public final class StubServer: Sendable {
         let mime: String
         /// What the transcript says, once there is one.
         var text: String?
+        /// Whether a reader has seen it, for a picture.
+        var read = false
         var body: String?
         var parentID: String?
     }
@@ -151,6 +153,32 @@ public final class StubServer: Sendable {
             }
         }
     }
+
+    /// Has every picture the app sent read, as the server does once the
+    /// background job has run. The reader here sees the same small sketch
+    /// in every picture.
+    public func finishReadings() {
+        uploads.withLock { state in
+            for index in state.entries.indices where state.entries[index].kind == "image" {
+                state.entries[index].read = true
+            }
+        }
+    }
+
+    /// What the stand-in's reader sees in a picture.
+    public static let seen = "A sketch of making tea: the kettle fills the teapot."
+    public static let doubt = "a word under the teapot"
+
+    private static let description = #"""
+        {"text":"\#(seen)","model":"stand-in reader","doubts":["\#(doubt)"],
+         "diagram":{"size":[400.0,240.0],
+          "shapes":[
+           {"id":"kitchen","at":[10.0,10.0,390.0,230.0],"outline":"rounded","lines":["Kitchen"],"group":true,"dashed":true,"fill":null,"stroke":null},
+           {"id":"kettle","at":[40.0,90.0,160.0,160.0],"outline":"rectangle","lines":["Kettle"],"group":false,"dashed":false,"fill":"#fff3c4","stroke":null},
+           {"id":"teapot","at":[250.0,90.0,360.0,160.0],"outline":"ellipse","lines":["Teapot"],"group":false,"dashed":false,"fill":"#fff3c4","stroke":null}],
+          "links":[{"from":"kettle","to":"teapot","route":[[160.0,125.0],[250.0,125.0]],"arrow":"end","dashed":false,"text":"fills","stroke":null}],
+          "texts":[{"at":[200.0,205.0],"text":"5 minutes","colour":"#cc0000"}]}}
+        """#
 
     // MARK: Reading a request
 
@@ -373,12 +401,13 @@ public final class StubServer: Sendable {
              "recorded_at":"\#(entry.occurredAt)","body":\#(quoted(entry.body)),"parent_id":\#(quoted(entry.parentID)),
             """#
         if entry.kind == "text" {
-            return start + #""blob":null,"transcript":null,"transcription":null}"#
+            return start + #""blob":null,"transcript":null,"transcription":null,"description":null,"reading":null}"#
         }
         if entry.kind == "image" {
             return start + #"""
                 "blob":{"hash":"\#(entry.hash)","mime":"\#(entry.mime)","bytes":1000,"duration_ms":null},
-                "transcript":null,"transcription":null}
+                "transcript":null,"transcription":null,
+                "description":\#(entry.read ? description : "null"),"reading":"\#(entry.read ? "done" : "waiting")"}
                 """#
         }
         let transcript =
@@ -386,7 +415,8 @@ public final class StubServer: Sendable {
             ?? "null"
         return start + #"""
             "blob":{"hash":"\#(entry.hash)","mime":"audio/flac","bytes":1000,"duration_ms":1542},
-            "transcript":\#(transcript),"transcription":"\#(entry.text == nil ? "waiting" : "done")"}
+            "transcript":\#(transcript),"transcription":"\#(entry.text == nil ? "waiting" : "done")",
+            "description":null,"reading":null}
             """#
     }
 

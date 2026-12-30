@@ -583,6 +583,50 @@ extension AppModel {
         #expect(world.model.annotations(of: picture).map(\.body) == ["The error shows after login."])
     }
 
+    @Test func whatAPictureShowsArrivesOnceTheServerHasReadIt() async throws {
+        let world = try await World.signedIn()
+        await world.model.offerAndAdd([pngPicture])
+        let waiting = try #require(world.model.selectedEntry)
+        #expect(waiting.reading == .waiting && waiting.description == nil)
+        // The app asks again while it waits, as it does for a transcript.
+        #expect(world.model.isWaitingForTranscripts)
+
+        world.stub.finishReadings()
+        await world.model.refresh()
+
+        let read = try #require(world.model.selectedEntry)
+        #expect(read.reading == .done)
+        #expect(!world.model.isWaitingForTranscripts)
+        let shown = try #require(read.description)
+        #expect(shown.text == StubServer.seen)
+        #expect(shown.model == "stand-in reader")
+        #expect(shown.doubts == [StubServer.doubt])
+        // The diagram in the screens' own types, every part where it was.
+        let diagram = try #require(shown.diagram)
+        #expect(diagram.size == CGSize(width: 400, height: 240))
+        #expect(
+            diagram.shapes
+                == [
+                    Diagram.Shape(
+                        frame: CGRect(x: 10, y: 10, width: 380, height: 220), outline: "rounded", lines: ["Kitchen"],
+                        isGroup: true, isDashed: true, fill: nil, stroke: nil),
+                    Diagram.Shape(
+                        frame: CGRect(x: 40, y: 90, width: 120, height: 70), outline: "rectangle", lines: ["Kettle"],
+                        isGroup: false, isDashed: false, fill: 0xFFF3C4, stroke: nil),
+                    Diagram.Shape(
+                        frame: CGRect(x: 250, y: 90, width: 110, height: 70), outline: "ellipse", lines: ["Teapot"],
+                        isGroup: false, isDashed: false, fill: 0xFFF3C4, stroke: nil),
+                ])
+        #expect(
+            diagram.links
+                == [
+                    Diagram.Link(
+                        route: [CGPoint(x: 160, y: 125), CGPoint(x: 250, y: 125)], arrow: "end", isDashed: false,
+                        text: "fills", stroke: nil)
+                ])
+        #expect(diagram.labels == [Diagram.Label(at: CGPoint(x: 200, y: 205), text: "5 minutes", colour: 0xCC0000)])
+    }
+
     @Test func notesAboutAnEntryStayWithItTypedOrSaid() async throws {
         let world = try await World.signedIn()
         await world.model.offerAndAdd([pngPicture])

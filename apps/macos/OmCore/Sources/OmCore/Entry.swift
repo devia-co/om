@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import OmRust
 
@@ -21,6 +22,11 @@ public struct Entry: Identifiable, Equatable, Sendable {
     /// Where the transcription job stands. `nil` for entries that are not
     /// transcribed.
     public let transcription: Transcription?
+    /// What a picture shows, once a reader has seen it.
+    public let description: Description?
+    /// Where the reading of a picture stands. `nil` for entries that are
+    /// not read.
+    public let reading: Transcription?
 
     init(_ entry: OmRust.Entry) {
         id = entry.id
@@ -34,6 +40,10 @@ public struct Entry: Identifiable, Equatable, Sendable {
         }
         transcript = entry.transcript.map { Transcript(text: $0.text, model: $0.model, language: $0.language) }
         transcription = entry.transcription.map(Transcription.init)
+        description = entry.description.map {
+            Description(text: $0.text, model: $0.model, diagram: $0.diagram.map(Diagram.init), doubts: $0.doubts)
+        }
+        reading = entry.reading.map(Transcription.init)
     }
 
     /// Typed text and nothing else.
@@ -65,7 +75,75 @@ public struct Transcript: Equatable, Sendable {
     public let language: String?
 }
 
-/// Where a transcription job stands.
+/// What a picture shows, in a reader's words.
+public struct Description: Equatable, Sendable {
+    public let text: String
+    /// Which model read the picture.
+    public let model: String
+    /// The picture as a diagram, when it is one.
+    public let diagram: Diagram?
+    /// What the reader could not make out, or was unsure of.
+    public let doubts: [String]
+}
+
+/// A diagram as data: what was drawn and where, enough to draw it again in
+/// the same arrangement. Positions are in its own units, from the top left.
+public struct Diagram: Equatable, Sendable {
+    public let size: CGSize
+    /// In the order to draw them: what lies behind comes first.
+    public let shapes: [Shape]
+    public let links: [Link]
+    /// Words that stand on their own, placed by their middle.
+    public let labels: [Label]
+
+    public struct Shape: Equatable, Sendable {
+        public let frame: CGRect
+        /// `rectangle`, `rounded`, `ellipse`, `diamond` or `cylinder`.
+        public let outline: String
+        public let lines: [String]
+        /// It holds other shapes: its words then sit at its top left.
+        public let isGroup: Bool
+        public let isDashed: Bool
+        /// Colours are `0xRRGGBB`; `nil` means the usual.
+        public let fill: UInt32?
+        public let stroke: UInt32?
+    }
+
+    public struct Link: Equatable, Sendable {
+        /// The points it passes through, start to end.
+        public let route: [CGPoint]
+        /// Where it has arrowheads: `none`, `end`, `start` or `both`.
+        public let arrow: String
+        public let isDashed: Bool
+        public let text: String?
+        public let stroke: UInt32?
+    }
+
+    public struct Label: Equatable, Sendable {
+        public let at: CGPoint
+        public let text: String
+        public let colour: UInt32?
+    }
+
+    init(_ diagram: OmRust.Diagram) {
+        let point = { (point: OmRust.Point) in CGPoint(x: Double(point.x), y: Double(point.y)) }
+        size = CGSize(width: Double(diagram.width), height: Double(diagram.height))
+        shapes = diagram.shapes.map {
+            Shape(
+                frame: CGRect(
+                    x: Double($0.left), y: Double($0.top), width: Double($0.right - $0.left),
+                    height: Double($0.bottom - $0.top)),
+                outline: $0.outline, lines: $0.lines, isGroup: $0.group, isDashed: $0.dashed, fill: $0.fill,
+                stroke: $0.stroke)
+        }
+        links = diagram.links.map {
+            Link(route: $0.route.map(point), arrow: $0.arrow, isDashed: $0.dashed, text: $0.text, stroke: $0.stroke)
+        }
+        labels = diagram.texts.map { Label(at: point($0.at), text: $0.text, colour: $0.colour) }
+    }
+}
+
+/// Where a transcription job, or the reading of a picture, stands.
 public enum Transcription: Equatable, Sendable {
     case waiting, running, done, failed
     /// A state this version of the app does not know. Kept, not refused, so
