@@ -45,7 +45,7 @@ jobs:
         with:
           tool: cargo-mutants@27.1.0
       - name: Install what compiling Whisper needs
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake libclang-dev
+        uses: ./.github/actions/speech-packages
       - name: Fetch the small speech model the tests use
         run: ./scripts/fetch-test-model.sh
       - name: Change the code and run the tests against each change
