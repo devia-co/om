@@ -242,6 +242,7 @@ private fun Timeline(state: State, om: Om) {
         },
         bottomBar = {
             val recording = state.recording
+            val review = state.review
             if (recording != null) {
                 BottomAppBar {
                     Row(
@@ -262,6 +263,39 @@ private fun Timeline(state: State, om: Om) {
                         }
                     }
                 }
+            } else if (review != null) {
+                // Stopped, a voice note waits: it can be listened to, and is
+                // then added to the log, or thrown away.
+                BottomAppBar {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (couldNotPlay != null) {
+                            Text(
+                                stringResource(R.string.problem_play),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f).testTag("review.problem"),
+                            )
+                        } else {
+                            Text(length(review.seconds.toInt()), modifier = Modifier.testTag("review.length"))
+                        }
+                        TextButton(
+                            onClick = { if (playing == Om.REVIEWED) om.stopPlaying() else om.playReviewed() },
+                            modifier = Modifier.weight(1f).testTag("review.play"),
+                        ) {
+                            Text(stringResource(if (playing == Om.REVIEWED) R.string.stop else R.string.play))
+                        }
+                        TextButton(onClick = om::discardReviewed, modifier = Modifier.testTag("review.discard")) {
+                            Text(stringResource(R.string.discard))
+                        }
+                        Button(onClick = om::keepReviewed, modifier = Modifier.testTag("review.add")) {
+                            Text(stringResource(R.string.add))
+                        }
+                    }
+                }
             } else if (opened != null) {
                 // About the entry that is open there is one thing to add by
                 // a button; its typed notes have a field of their own.
@@ -277,7 +311,7 @@ private fun Timeline(state: State, om: Om) {
         // On the timeline, one button: touched, it offers what can be added,
         // one under the other.
         floatingActionButton = {
-            if (opened == null && state.recording == null) {
+            if (opened == null && state.recording == null && state.review == null) {
                 Box {
                     FloatingActionButton(
                         onClick = { adding = true },
