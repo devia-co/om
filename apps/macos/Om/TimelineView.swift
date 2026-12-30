@@ -25,7 +25,7 @@ struct TimelineView: View {
                 Button("Record", systemImage: "record.circle") {
                     Task { await model.startRecording() }
                 }
-                .disabled(model.capture != .idle)
+                .disabled(model.capture != .idle || model.stopped != nil)
                 .accessibilityIdentifier("toolbar.record")
             }
             ToolbarItem {
@@ -96,6 +96,9 @@ struct TimelineView: View {
             if case .recording(let since) = model.capture {
                 RecordingBar(model: model, since: since)
             }
+            if let stopped = model.stopped {
+                StoppedBar(model: model, stopped: stopped)
+            }
             if let problem = model.recordingProblem {
                 Text(problem.message)
                     .font(.callout)
@@ -144,6 +147,41 @@ struct TimelineView: View {
 }
 
 /// Shown while a voice note is being recorded.
+/// A voice note that was stopped: it is listened to, and then added to the
+/// log, which keeps everything, or thrown away.
+private struct StoppedBar: View {
+    let model: AppModel
+    let stopped: AppModel.Stopped
+
+    var body: some View {
+        HStack {
+            Image(systemName: "waveform")
+            Text(Duration.seconds(stopped.seconds).formatted(.time(pattern: .minuteSecond)))
+                .font(.body.monospacedDigit())
+                .accessibilityIdentifier("stopped.length")
+            Button(model.isPlayingStopped ? "Stop" : "Play") {
+                if model.isPlayingStopped {
+                    model.stopPlaying()
+                } else {
+                    Task { await model.playStopped() }
+                }
+            }
+            .accessibilityIdentifier("stopped.play")
+            Spacer()
+            Button("Discard", role: .destructive) {
+                model.discardStopped()
+            }
+            .accessibilityIdentifier("stopped.discard")
+            Button("Add") {
+                Task { await model.addStopped() }
+            }
+            .keyboardShortcut(.defaultAction)
+            .accessibilityIdentifier("stopped.add")
+        }
+        .padding(8)
+    }
+}
+
 private struct RecordingBar: View {
     let model: AppModel
     let since: Date
@@ -160,7 +198,7 @@ private struct RecordingBar: View {
                 ProgressView(value: model.inputLevel)
                     .accessibilityIdentifier("recording.level")
                 Button("Stop") {
-                    Task { await model.stopRecording() }
+                    model.stopRecording()
                 }
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("recording.stop")

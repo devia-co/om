@@ -80,6 +80,15 @@ public final class AppModel {
         case recording(since: Date)
     }
 
+    /// A voice note that was stopped and is not in the log yet: it can be
+    /// listened to, and is then added or thrown away (ADR 0053).
+    public struct Stopped: Equatable, Sendable {
+        /// How long it is, in whole seconds.
+        public let seconds: Int
+        /// The entry it is said about, for an annotation.
+        public let about: Entry.ID?
+    }
+
     /// Something that has not reached the server yet.
     public struct Unsent: Identifiable, Equatable, Sendable {
         public let id: String
@@ -130,6 +139,10 @@ public final class AppModel {
     public private(set) var inputLevel = 0.0
     /// Shown next to the Record button.
     public private(set) var recordingProblem: Problem?
+    /// The voice note waiting to be added or thrown away, if one is.
+    public private(set) var stopped: Stopped?
+    /// Whether the voice note that is waiting is being listened to.
+    public private(set) var isPlayingStopped = false
     /// The entry being listened to.
     public private(set) var playing: Entry.ID?
     public private(set) var playbackProblem: Problem?
@@ -245,7 +258,7 @@ public final class AppModel {
     /// - Parameter parentID: the entry the recording is about, to make it an
     ///   annotation of that entry.
     public func startRecording(about parentID: Entry.ID? = nil) async {
-        guard phase == .signedIn, capture == .idle else { return }
+        guard phase == .signedIn, capture == .idle, stopped == nil else { return }
         recordingAbout = parentID
         capture = .starting
         recordingProblem = nil
@@ -267,22 +280,57 @@ public final class AppModel {
         sync()
     }
 
-    /// Ends the recording and adds it to the log.
-    public func stopRecording() async {
+    /// Ends the recording. It is not in the log yet: it waits, to be
+    /// listened to, and then added or thrown away.
+    public func stopRecording() {
         guard case .recording = capture else { return }
         capture = .idle
         recordingAbout = nil
         microphone.stop()
-        let known = things(in: core.state())
-        await core.stopRecording()
+        core.finishRecording()
         sync()
-        let state = core.state()
-        if state.addingProblem != nil {
-            recordingProblem = .couldNotKeep
-        } else if things(in: state).isSubset(of: known) {
+        if stopped == nil {
             // Nothing was heard, so there is nothing to add.
             recordingProblem = .recordingFailed
         }
+    }
+
+    /// Plays the voice note that is waiting.
+    public func playStopped() async {
+        guard stopped != nil, let audio = core.reviewed() else { return }
+        stopPlaying()
+        playbackTurn += 1
+        let turn = playbackTurn
+        isPlayingStopped = true
+        playbackProblem = nil
+        do {
+            try await player.play(audio)
+        } catch {
+            playbackProblem = .playbackFailed
+        }
+        if turn == playbackTurn {
+            isPlayingStopped = false
+        }
+    }
+
+    /// Adds the voice note that is waiting to the log.
+    public func addStopped() async {
+        guard stopped != nil else { return }
+        stopPlaying()
+        await core.keepReviewed()
+        sync()
+        if core.state().addingProblem != nil {
+            recordingProblem = .couldNotKeep
+        }
+    }
+
+    /// Throws away the voice note that is waiting. Nothing has become a
+    /// fact yet.
+    public func discardStopped() {
+        guard stopped != nil else { return }
+        stopPlaying()
+        core.discardReviewed()
+        sync()
     }
 
     /// Throws the recording away. Nothing has become a fact yet.
@@ -293,11 +341,6 @@ public final class AppModel {
         capture = .idle
         recordingAbout = nil
         sync()
-    }
-
-    /// What is in the log or waiting to be.
-    private func things(in state: OmRust.State) -> Set<String> {
-        Set(state.entries.map(\.id) + state.unsent.map(\.id))
     }
 
     /// Tries again to send something that is waiting.
@@ -408,7 +451,7 @@ public final class AppModel {
 
     public func play(_ entry: Entry) async {
         guard phase == .signedIn, let hash = entry.blob?.hash else { return }
-        player.stop()
+        stopPlaying()
         playbackTurn += 1
         let turn = playbackTurn
         playing = entry.id
@@ -436,7 +479,9 @@ public final class AppModel {
 
     public func stopPlaying() {
         player.stop()
+        playbackTurn += 1
         playing = nil
+        isPlayingStopped = false
     }
 
     // MARK: What the core says
@@ -457,6 +502,7 @@ public final class AppModel {
         canLoadMore = state.canLoadMore
         isWaitingForTranscripts = state.waitingForTranscripts
         inputLevel = Self.meter(state.recording?.level ?? 0)
+        stopped = state.review.map { Stopped(seconds: Int($0.seconds), about: $0.about) }
 
         // The core leaves a search when something new arrives, so that it
         // is not lost from view. The field follows.
@@ -488,9 +534,9 @@ public final class AppModel {
     private func leave() {
         microphone.stop()
         core.cancelRecording()
-        player.stop()
+        stopPlaying()
         capture = .idle
-        playing = nil
+        stopped = nil
         recordingProblem = nil
         playbackProblem = nil
         pictureProblem = nil

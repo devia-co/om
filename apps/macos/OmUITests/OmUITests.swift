@@ -193,7 +193,7 @@ final class OmUITests: XCTestCase {
         XCTAssertFalse(element("toolbar.record", in: app).isEnabled)
 
         // Stop: the note is sent and appears at once, awaiting its text.
-        element("recording.stop", in: app).click()
+        stopAndAdd(in: app)
         let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
         XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))
         XCTAssertEqual(rows.count, 1)
@@ -253,7 +253,7 @@ final class OmUITests: XCTestCase {
         // picture shows it again.
         element("toolbar.record", in: app).click()
         XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5))
-        element("recording.stop", in: app).click()
+        stopAndAdd(in: app)
         XCTAssertTrue(element("detail.status", in: app).waitForExistence(timeout: 10))
         XCTAssertEqual(rows.count, 2)
         XCTAssertEqual(server.createdKinds, ["voice", "image"])
@@ -321,7 +321,7 @@ final class OmUITests: XCTestCase {
         XCTAssertTrue(element("detail.recordabout", in: app).isEnabled)
         element("detail.recordabout", in: app).click()
         XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5), "the recording starts")
-        element("recording.stop", in: app).click()
+        stopAndAdd(in: app)
         XCTAssertTrue(annotations.element(boundBy: 1).waitForExistence(timeout: 10))
         XCTAssertTrue(element("detail.picture", in: app).exists)
         XCTAssertEqual(server.createdKinds, ["voice", "text", "image"])
@@ -385,6 +385,38 @@ final class OmUITests: XCTestCase {
     }
 
     @MainActor
+    func testListensToAVoiceNoteAndThrowsItAwayBeforeAddingAnother() {
+        let app = launch()
+        signIn(to: app)
+
+        element("toolbar.record", in: app).click()
+        XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5))
+        element("recording.stop", in: app).click()
+
+        // Stopped, it is not in the log: it waits, to be listened to.
+        XCTAssertTrue(element("stopped.add", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("stopped.length", in: app).exists)
+        XCTAssertFalse(element("toolbar.record", in: app).isEnabled, "nothing else is recorded meanwhile")
+        XCTAssertEqual(server.uploadAttempts, 0)
+        element("stopped.play", in: app).click()
+
+        // Thrown away: nothing was sent, and nothing is in the timeline.
+        element("stopped.discard", in: app).click()
+        XCTAssertTrue(eventually { !element("stopped.add", in: app).exists })
+        XCTAssertTrue(element("timeline.empty", in: app).exists)
+        XCTAssertEqual(server.uploadAttempts, 0)
+        XCTAssertEqual(server.createdEntryCount, 0)
+
+        // Recorded again, and added this time.
+        XCTAssertTrue(eventually { element("toolbar.record", in: app).isEnabled })
+        element("toolbar.record", in: app).click()
+        XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5))
+        stopAndAdd(in: app)
+        XCTAssertTrue(eventually { server.createdKinds == ["voice"] })
+        XCTAssertFalse(element("stopped.add", in: app).exists)
+    }
+
+    @MainActor
     func testCancellingARecordingSendsNothing() {
         let app = launch()
         signIn(to: app)
@@ -410,7 +442,7 @@ final class OmUITests: XCTestCase {
 
         element("toolbar.record", in: app).click()
         XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5))
-        element("recording.stop", in: app).click()
+        stopAndAdd(in: app)
 
         // Not in the timeline, but not lost: it waits, and says why.
         XCTAssertTrue(element("unsent.retry", in: app).waitForExistence(timeout: 10))
@@ -443,7 +475,7 @@ final class OmUITests: XCTestCase {
 
         element("toolbar.record", in: app).click()
         XCTAssertTrue(element("recording.stop", in: app).waitForExistence(timeout: 5))
-        element("recording.stop", in: app).click()
+        stopAndAdd(in: app)
 
         // It waits, and says why trying again is no use.
         XCTAssertTrue(element("unsent.discard", in: app).waitForExistence(timeout: 10))
@@ -484,6 +516,15 @@ final class OmUITests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    @MainActor
+    /// Stops the recording under way and adds it to the log without
+    /// listening to it first.
+    private func stopAndAdd(in app: XCUIApplication) {
+        element("recording.stop", in: app).click()
+        XCTAssertTrue(element("stopped.add", in: app).waitForExistence(timeout: 5), "the stopped recording waits")
+        element("stopped.add", in: app).click()
+    }
 
     @MainActor
     private func signIn(to app: XCUIApplication) {

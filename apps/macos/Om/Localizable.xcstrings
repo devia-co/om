@@ -524,6 +524,16 @@
         }
       }
     },
+    "Add": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar"
+          }
+        }
+      }
+    },
     "Add Picture": {
       "localizations": {
         "pt-PT": {

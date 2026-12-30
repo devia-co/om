@@ -79,7 +79,7 @@ struct AnnotationsSection: View {
                 Button("Record a Note About This", systemImage: "record.circle") {
                     Task { await model.startRecording(about: entry.id) }
                 }
-                .disabled(model.capture != .idle)
+                .disabled(model.capture != .idle || model.stopped != nil)
                 .accessibilityIdentifier("detail.recordabout")
             }
             NoteComposer(model: model, parentID: entry.id, prompt: "Write a note about this")

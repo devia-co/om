@@ -82,6 +82,15 @@ private func impossibleFolder() -> URL {
     return file
 }
 
+extension AppModel {
+    /// Stops the recording and adds it at once, as someone who does not
+    /// listen to it first does.
+    fileprivate func stopAndAdd() async {
+        stopRecording()
+        await addStopped()
+    }
+}
+
 @MainActor
 @Suite struct SessionTests {
     @Test func startsSignedOutWhenNoSessionWasKept() async throws {
@@ -341,7 +350,7 @@ private func impossibleFolder() -> URL {
         await world.model.startRecording()
         #expect(world.microphone.starts == 1)
 
-        await world.model.stopRecording()
+        await world.model.stopAndAdd()
 
         #expect(world.model.capture == .idle)
         #expect(world.model.inputLevel == 0)
@@ -365,7 +374,7 @@ private func impossibleFolder() -> URL {
         await world.model.start()
 
         await world.model.startRecording()
-        await world.model.stopRecording()
+        await world.model.stopAndAdd()
         world.model.cancelRecording()
 
         #expect(world.microphone.starts == 0)
@@ -397,7 +406,7 @@ private func impossibleFolder() -> URL {
         world.microphone.hears = []
         await world.model.startRecording()
 
-        await world.model.stopRecording()
+        await world.model.stopAndAdd()
 
         #expect(world.model.recordingProblem == .recordingFailed)
         #expect(world.model.capture == .idle)
@@ -416,7 +425,7 @@ private func impossibleFolder() -> URL {
         #expect(world.model.recordingAbout == nil)
         #expect(world.model.inputLevel == 0)
         // Nothing is left to stop, and nothing was sent.
-        await world.model.stopRecording()
+        await world.model.stopAndAdd()
         #expect(world.stub.uploadAttempts == 0)
         #expect(world.model.recordingProblem == nil)
     }
@@ -438,7 +447,7 @@ private func impossibleFolder() -> URL {
         #expect(world.microphone.stops == 2)
         // And what it then heard went nowhere.
         await world.model.signIn(code: StubServer.rightCode)
-        await world.model.stopRecording()
+        await world.model.stopAndAdd()
         #expect(world.stub.uploadAttempts == 0)
     }
 
@@ -446,7 +455,7 @@ private func impossibleFolder() -> URL {
         let world = try await World.signedIn(folder: impossibleFolder())
         await world.model.startRecording()
 
-        await world.model.stopRecording()
+        await world.model.stopAndAdd()
 
         #expect(world.model.recordingProblem == .couldNotKeep)
         #expect(world.model.unsent.isEmpty)
@@ -458,7 +467,7 @@ private func impossibleFolder() -> URL {
         world.stub.refusesUploads = true
         await world.model.startRecording()
 
-        await world.model.stopRecording()
+        await world.model.stopAndAdd()
 
         let waiting = try #require(world.model.unsent.first)
         #expect(waiting.kind == "voice")
@@ -485,7 +494,7 @@ private func impossibleFolder() -> URL {
         let world = try await World.signedIn()
         world.stub.refusesUploads = true
         await world.model.startRecording()
-        await world.model.stopRecording()
+        await world.model.stopAndAdd()
         let id = try #require(world.model.unsent.first?.id)
         world.stub.refusesUploads = false
         world.stub.holdsPath = "/blobs/"
@@ -509,7 +518,7 @@ private func impossibleFolder() -> URL {
         let world = try await World.signedIn()
         world.stub.largestUpload = 8
         await world.model.startRecording()
-        await world.model.stopRecording()
+        await world.model.stopAndAdd()
         let waiting = try #require(world.model.unsent.first)
         #expect(waiting.problem == .tooLarge(megabytes: 1))
 
@@ -577,7 +586,7 @@ private func impossibleFolder() -> URL {
         #expect(await world.model.addNote("The error shows after login.", about: picture.id))
         await world.model.startRecording(about: picture.id)
         #expect(world.model.recordingAbout == picture.id)
-        await world.model.stopRecording()
+        await world.model.stopAndAdd()
 
         // The picture stays on screen: its notes appear under it.
         #expect(world.model.selection == picture.id)
@@ -781,7 +790,7 @@ private func impossibleFolder() -> URL {
     private func withARecording() async throws -> (World, Entry) {
         let world = try await World.signedIn()
         await world.model.startRecording()
-        await world.model.stopRecording()
+        await world.model.stopAndAdd()
         return (world, try #require(world.model.selectedEntry))
     }
 
@@ -876,5 +885,114 @@ private func impossibleFolder() -> URL {
 
         #expect(world.player.played.isEmpty)
         #expect(world.stub.recordingFetches == 0)
+    }
+}
+
+@MainActor
+@Suite struct StoppedTests {
+    @Test func aStoppedRecordingWaitsAndIsNotInTheLogUntilItIsAdded() async throws {
+        let world = try await World.signedIn()
+        // Nothing waits: there is nothing to play, add or throw away.
+        await world.model.playStopped()
+        await world.model.addStopped()
+        world.model.discardStopped()
+        #expect(world.player.played.isEmpty)
+
+        await world.model.startRecording(about: entryID(1))
+        world.model.stopRecording()
+
+        // A second of sound, said about an entry, waiting.
+        #expect(world.model.stopped == AppModel.Stopped(seconds: 1, about: entryID(1)))
+        #expect(world.model.capture == .idle)
+        #expect(world.microphone.stops == 1)
+        #expect(world.stub.uploadAttempts == 0)
+        #expect(world.model.entries.isEmpty && world.model.unsent.isEmpty)
+        // Nothing else is recorded meanwhile.
+        await world.model.startRecording()
+        #expect(world.microphone.starts == 1)
+
+        await world.model.addStopped()
+
+        // Its file reached the server, and nothing waits any more.
+        #expect(world.model.stopped == nil)
+        #expect(world.stub.storedRecordings.count == 1)
+        #expect(world.model.recordingProblem == nil)
+        // And one can be recorded again.
+        await world.model.startRecording()
+        #expect(world.microphone.starts == 2)
+    }
+
+    @Test func aStoppedRecordingIsListenedToBeforeItIsAdded() async throws {
+        let world = try await World.signedIn()
+        await world.model.startRecording()
+        world.model.stopRecording()
+        let gate = Gate()
+        world.player.gates = [gate]
+
+        let playing = Task { await world.model.playStopped() }
+        await gate.reached()
+        #expect(world.model.isPlayingStopped)
+
+        gate.open()
+        await playing.value
+
+        // What is played is the recording itself, which nothing was sent of.
+        let heard = try #require(world.player.played.first)
+        #expect(heard.starts(with: Data("fLaC".utf8)))
+        #expect(!world.model.isPlayingStopped)
+        #expect(world.model.playbackProblem == nil)
+        #expect(world.stub.uploadAttempts == 0)
+
+        // Added, it is the same file that reaches the server.
+        await world.model.addStopped()
+        #expect(world.stub.storedRecordings == [heard])
+    }
+
+    @Test func aStoppedRecordingThatIsThrownAwayGoesNowhere() async throws {
+        let world = try await World.signedIn()
+        await world.model.startRecording()
+        world.model.stopRecording()
+        let gate = Gate()
+        world.player.gates = [gate]
+        let playing = Task { await world.model.playStopped() }
+        await gate.reached()
+
+        // Thrown away while it plays: the playing stops with it.
+        world.model.discardStopped()
+        await playing.value
+
+        #expect(world.model.stopped == nil)
+        #expect(!world.model.isPlayingStopped)
+        #expect(world.stub.uploadAttempts == 0)
+        #expect(world.model.entries.isEmpty && world.model.unsent.isEmpty)
+        #expect(world.model.recordingProblem == nil)
+    }
+
+    @Test func aStoppedRecordingThatCannotBePlayedSaysSoAndCanStillBeAdded() async throws {
+        let world = try await World.signedIn()
+        await world.model.startRecording()
+        world.model.stopRecording()
+        world.player.isBroken = true
+
+        await world.model.playStopped()
+
+        #expect(world.model.playbackProblem == .playbackFailed)
+        #expect(!world.model.isPlayingStopped)
+        await world.model.addStopped()
+        #expect(world.stub.createdKinds == ["voice"])
+    }
+
+    @Test func signingOutThrowsAwayARecordingThatWaits() async throws {
+        let world = try await World.signedIn()
+        await world.model.startRecording()
+        world.model.stopRecording()
+        #expect(world.model.stopped != nil)
+
+        await world.model.signOut()
+
+        #expect(world.model.stopped == nil)
+        await world.model.signIn(code: StubServer.rightCode)
+        await world.model.addStopped()
+        #expect(world.stub.uploadAttempts == 0)
     }
 }
