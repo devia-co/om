@@ -64,13 +64,17 @@ jobs:
         if: steps.changed.outputs.any == 'true' || github.event_name == 'push'
         with:
           workspaces: ${{ matrix.package }}
-          key: mutation-${{ matrix.package }}
+          key: mutation-${{ matrix.package }}-portable
           # Only main keeps what it compiled: a pull request uses main's, and
           # its own copies would fill the 10 GB the repository is allowed.
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install what compiling Whisper needs
         if: steps.changed.outputs.any == 'true' || github.event_name == 'push'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake libclang-dev
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake libclang-dev
+          # For any recent x86 processor, not this runner's own (see the
+          # speech-packages action).
+          printf '%s\n' GGML_NATIVE=OFF GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON >> "$GITHUB_ENV"
       - name: Compile the tests, for the pull requests to start from
         if: github.event_name == 'push'
         run: cargo test --locked --no-run
