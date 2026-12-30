@@ -45,6 +45,12 @@ impl Whisper {
 /// there to be left out. The figure whisper.cpp itself uses.
 const NO_SPEECH: f32 = 0.6;
 
+/// Whether the model takes a stretch for silence, from how likely it says
+/// it is that nobody is speaking there.
+pub fn taken_for_silence(no_speech: f32) -> bool {
+    no_speech > NO_SPEECH
+}
+
 /// Whisper counts time in hundredths of a second; transcripts keep
 /// thousandths.
 fn milliseconds(hundredths: i64) -> i64 {
@@ -88,7 +94,7 @@ fn hear(context: &WhisperContext, threads: i32, recording: &[u8]) -> Result<Tran
     for segment in state.as_iter() {
         // A stretch the model itself takes for silence has no words in it,
         // whatever it wrote there.
-        if segment.no_speech_probability() > NO_SPEECH {
+        if taken_for_silence(segment.no_speech_probability()) {
             continue;
         }
         segments.push(Segment {

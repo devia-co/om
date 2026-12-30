@@ -85,6 +85,15 @@ fn a_model_file_that_is_not_there_cannot_be_loaded() {
     assert!(Whisper::load("/nowhere/ggml-missing.bin", 2).is_err());
 }
 
+#[test]
+fn a_stretch_is_silence_only_when_the_model_is_surer_than_the_threshold() {
+    use om_backend::whisper::taken_for_silence;
+    assert!(!taken_for_silence(0.0));
+    assert!(!taken_for_silence(0.6));
+    assert!(taken_for_silence(0.61));
+    assert!(taken_for_silence(1.0));
+}
+
 #[tokio::test]
 async fn a_recording_in_which_nobody_speaks_has_no_words() {
     // Asked for words where there are none, the model writes some anyway
