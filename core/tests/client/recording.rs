@@ -172,9 +172,19 @@ async fn a_person_records_a_voice_note() {
     let about = app.state().entries[0].clone();
     assert_eq!(
         (about.kind.as_str(), about.parent_id),
-        ("voice", Some(note.id))
+        ("voice", Some(note.id.clone()))
     );
     assert_eq!(app.state().entries.len(), 2);
+
+    // What is about an entry is found by it, oldest first, typed or said.
+    app.add_note("E mais isto".to_string(), Some(note.id.clone()))
+        .await;
+    app.add_note("Outra coisa".to_string(), None).await;
+    let notes = app.notes_about(note.id.clone());
+    let kinds: Vec<&str> = notes.iter().map(|note| note.kind.as_str()).collect();
+    assert_eq!(kinds, ["voice", "text"]);
+    assert_eq!(notes[1].body.as_deref(), Some("E mais isto"));
+    assert_eq!(app.notes_about(notes[1].id.clone()), []);
 }
 
 #[tokio::test]
