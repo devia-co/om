@@ -177,10 +177,22 @@ class EndToEndTest {
 
         // The voice note by itself. Hearing it: the app fetches the recording
         // and hands it to what plays it, which in this test makes no sound.
-        val player = Silent()
-        (instrumentation.targetContext.applicationContext as OmApplication).om.player = player
         screen.onAllNodesWithTag("timeline.entry").onFirst().performClick()
         waitFor("detail")
+        // First with the phone's own player: it has to accept the file the
+        // core made. Either it starts, or the screen says it could not.
+        screen.onNodeWithTag("listen").performClick()
+        screen.waitUntil(LONGEST_WAIT) {
+            screen.onAllNodesWithText("Stop").fetchSemanticsNodes().isNotEmpty() ||
+                screen.onAllNodesWithTag("detail.problem").fetchSemanticsNodes().isNotEmpty()
+        }
+        screen.onNodeWithTag("detail.problem").assertDoesNotExist()
+        look()
+        screen.onNodeWithTag("listen").performClick()
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("Play").fetchSemanticsNodes().size == 1 }
+        // Then with one that makes no sound and says what it was handed.
+        val player = Silent()
+        (instrumentation.targetContext.applicationContext as OmApplication).om.player = player
         screen.onNodeWithTag("listen").performClick()
         screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("Stop").fetchSemanticsNodes().size == 1 }
         assertEquals("fLaC", player.heard)
