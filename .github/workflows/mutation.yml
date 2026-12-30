@@ -37,6 +37,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: backend
+          key: mutation
+          # Only main keeps what it compiled: a pull request uses main's, and
+          # its own copies would fill the 10 GB the repository is allowed.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
         with:
           tool: cargo-mutants@27.1.0
