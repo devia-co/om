@@ -33,6 +33,7 @@ Last updated: 2026-12-29.
 - [ ] **Semantic search**, once keyword search is what limits finding things.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
+The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.
 
 ## Running the checks locally
 

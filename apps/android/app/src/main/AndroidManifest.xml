@@ -4,6 +4,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- For voice notes. Asked for the first time one is recorded. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- To go on recording with om off the screen: Android asks for a
+         service that shows it is listening, and these allow one. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- To show, while recording, that om is listening and a way to stop. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- The phone's own camera app takes the photographs. -->
     <queries>
@@ -30,6 +36,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
     </application>
 
 </manifest>
