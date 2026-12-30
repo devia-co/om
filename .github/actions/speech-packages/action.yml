@@ -1,0 +1,42 @@
+name: Install what compiling Whisper needs
+description: >
+  cmake and libclang, which the speech library needs to compile. Their
+  package files are kept between runs, because fetching them from Ubuntu's
+  servers usually takes ten seconds and now and then takes ten minutes.
+
+runs:
+  using: composite
+  steps:
+    - name: Bring back the package files kept from an earlier run
+      id: kept
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/om-speech-packages
+        # A new name when the runner's Ubuntu changes, or the list below.
+        key: speech-packages-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-v1
+    - name: Install them
+      shell: bash
+      run: |
+        kept="$HOME/.cache/om-speech-packages"
+        # The kept files fit the runner they were fetched on. If the runner
+        # has moved on and they no longer install, fetch them afresh.
+        if ls "$kept"/*.deb >/dev/null 2>&1 && sudo dpkg -i "$kept"/*.deb >/dev/null; then
+          echo "Installed from the kept package files."
+          echo "fetched=false" >> "$GITHUB_ENV"
+          exit 0
+        fi
+        sudo apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=30
+        sudo rm -f /var/cache/apt/archives/*.deb
+        sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
+          cmake libclang-dev
+        rm -rf "$kept" && mkdir -p "$kept"
+        cp /var/cache/apt/archives/*.deb "$kept"/
+        echo "fetched=true" >> "$GITHUB_ENV"
+    # Only main keeps them: a pull request uses main's (as with the compiled
+    # libraries), so that copies do not fill the repository's allowance.
+    - name: Keep the package files for the next runs
+      if: env.fetched == 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/om-speech-packages
+        key: speech-packages-${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-v1
