@@ -18,5 +18,6 @@ pub mod foreign;
 pub mod outbox;
 pub mod picture;
 pub mod recording;
+pub mod take;
 
 uniffi::setup_scaffolding!();

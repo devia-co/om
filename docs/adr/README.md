@@ -58,3 +58,4 @@ One file per decision, numbered, never renumbered.
 | 0049 | Mutation testing runs on the lines each pull request changes, for the backend and the core | accepted |
 | 0050 | The Android app people install is a release build, and the end-to-end tests run against it | accepted |
 | 0051 | On Android, a voice note goes on with om off the screen, kept alive by a foreground service | accepted |
+| 0052 | A recording is written down as it is heard, and found again if the app was closed meanwhile | accepted |
