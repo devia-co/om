@@ -79,7 +79,7 @@ Mac app logic:
 
 ```sh
 cd apps/macos/OmCore
-swift test --enable-code-coverage
+swift test --no-parallel --enable-code-coverage
 jq '[.data[0].files[] | select(.filename | contains("/Sources/OmCore/")) | .summary.lines]' "$(swift test --show-codecov-path)"
 ```
 
