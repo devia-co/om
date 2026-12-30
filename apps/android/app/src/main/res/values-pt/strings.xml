@@ -48,5 +48,6 @@
     <string name="notes_about">Notas sobre isto</string>
     <string name="note_about">Escrever uma nota sobre isto</string>
     <string name="record_about">Gravar uma nota sobre isto</string>
-    <string name="problem_play">Não foi possível reproduzir.</string>
+    <string name="problem_play">Este telemóvel não conseguiu reproduzir a gravação.</string>
+    <string name="problem_fetch">Não foi possível ir buscar a gravação. Tenta de novo.</string>
 </resources>

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -184,6 +185,8 @@ private fun Timeline(state: State, om: Om) {
         }
 
     Scaffold(
+        // Above the keyboard when it is up, so that what is being typed shows.
+        modifier = Modifier.imePadding(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
@@ -273,7 +276,12 @@ private fun Timeline(state: State, om: Om) {
                 notes = notes,
                 picture = hash?.let(pictures::get),
                 playing = playing,
-                problem = microphoneProblem ?: R.string.problem_play.takeIf { couldNotPlay },
+                problem =
+                    microphoneProblem ?: when (couldNotPlay) {
+                        NotPlayed.NOT_FETCHED -> R.string.problem_fetch
+                        NotPlayed.NOT_ACCEPTED -> R.string.problem_play
+                        null -> null
+                    },
                 om = om,
                 modifier = Modifier.fillMaxSize().padding(inside),
             )
