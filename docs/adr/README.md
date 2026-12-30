@@ -54,4 +54,5 @@ One file per decision, numbered, never renumbered.
 | 0044 | The core makes the recording; voice notes on Android | accepted |
 | 0045 | Android: an entry by itself, to hear it and to add notes about it | accepted |
 | 0046 | The repository is public | accepted |
+| 0047 | The Android app is signed with a key of its own, made by Terraform | accepted |
 | 0048 | How the Mac app is built on the shared core, and the order it moves in | accepted |
