@@ -29,6 +29,27 @@ android {
         }
     }
 
+    // The key that signs the builds people install is made by Terraform and
+    // handed to CI (ADR 0047). Without it, as on a developer's machine, the
+    // build is signed with that machine's own debug key, as Android does.
+    val keystore = providers.environmentVariable("OM_KEYSTORE").orNull
+    if (keystore != null) {
+        signingConfigs {
+            create("om") {
+                storeFile = file(keystore)
+                storeType = "pkcs12"
+                storePassword = providers.environmentVariable("OM_KEYSTORE_PASSWORD").get()
+                keyAlias = "om"
+                keyPassword = providers.environmentVariable("OM_KEYSTORE_PASSWORD").get()
+            }
+        }
+        buildTypes {
+            getByName("debug") {
+                signingConfig = signingConfigs.getByName("om")
+            }
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true
