@@ -63,7 +63,9 @@ jobs:
           workspaces: |
             core
             core/bindgen
-          key: end-to-end
+          # "portable": Whisper compiled for any recent x86 processor, not the
+          # builder's own. Libraries kept before that are not reused.
+          key: end-to-end-portable
           # Only main keeps what it compiled: a pull request uses main's, and
           # its own copies would fill the 10 GB the repository is allowed.
           save-if: ${{ github.ref == 'refs/heads/main' }}

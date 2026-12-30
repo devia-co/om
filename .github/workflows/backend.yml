@@ -37,7 +37,9 @@ jobs:
         with:
           workspaces: backend
           # A name of its own: the Core workflow has a job called the same.
-          key: backend
+          # "portable": Whisper compiled for any recent x86 processor, not the
+          # builder's own. Libraries kept before that are not reused.
+          key: backend-portable
           # Only main keeps what it compiled: a pull request uses main's, and
           # its own copies would fill the 10 GB the repository is allowed.
           save-if: ${{ github.ref == 'refs/heads/main' }}

@@ -7,6 +7,20 @@ description: >
 runs:
   using: composite
   steps:
+    # Whisper is otherwise compiled for the very processor of the machine
+    # that builds it, and the compiled library is kept and reused on runners
+    # with other processors, where the program dies of an illegal
+    # instruction. These are the settings the production image is built with.
+    - name: Compile Whisper for any recent x86 processor
+      shell: bash
+      run: |
+        {
+          echo "GGML_NATIVE=OFF"
+          echo "GGML_AVX=ON"
+          echo "GGML_AVX2=ON"
+          echo "GGML_FMA=ON"
+          echo "GGML_F16C=ON"
+        } >> "$GITHUB_ENV"
     - name: Bring back the package files kept from an earlier run
       id: kept
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
