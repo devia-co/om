@@ -3,7 +3,8 @@
 //! rule is written and tested once.
 //!
 //! So far: the client of the server's API, the state behind the sign-in
-//! screen and the timeline, and keeping and sending what a person adds.
+//! screen and the timeline, keeping and sending what a person adds, and
+//! making a voice recording out of what a microphone hears.
 //!
 //! Swift and Kotlin call it through code that UniFFI generates from the
 //! `uniffi` marks on the types and functions here. That is why what crosses
@@ -16,5 +17,6 @@ pub mod entry;
 pub mod foreign;
 pub mod outbox;
 pub mod picture;
+pub mod recording;
 
 uniffi::setup_scaffolding!();

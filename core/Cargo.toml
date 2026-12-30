@@ -11,6 +11,7 @@ publish = false
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [dependencies]
+flacenc = { version = "0.5.1", default-features = false }
 reqwest = { version = "0.13.6", default-features = false, features = ["rustls-no-provider", "json", "query"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -25,6 +26,7 @@ webpki-roots = "1.0.12"
 [dev-dependencies]
 async-trait = "0.1.95"
 bytes = "1.12.2"
+claxon = "0.4.3"
 om-backend = { path = "../backend" }
 sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio"] }
 tempfile = "3.27.0"

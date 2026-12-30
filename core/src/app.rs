@@ -21,6 +21,7 @@ use crate::{
     entry::{Entry, NewEntry, Page},
     outbox::{Kept, Outbox},
     picture::picture_type,
+    recording::Recorder,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
@@ -79,6 +80,17 @@ pub struct Unsent {
     pub problem: Option<Problem>,
 }
 
+/// A voice recording under way.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Recording {
+    /// Whole seconds recorded so far.
+    pub seconds: u32,
+    /// How loud the microphone is right now, from 0 to 1.
+    pub level: f32,
+    /// The entry it is said about, for an annotation.
+    pub about: Option<String>,
+}
+
 /// Everything the screens show.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct State {
@@ -99,6 +111,8 @@ pub struct State {
     pub unsent: Vec<Unsent>,
     /// Why the last thing added was not even kept.
     pub adding_problem: Option<Problem>,
+    /// The voice recording being made, if one is.
+    pub recording: Option<Recording>,
 }
 
 /// Six digits, ignoring spaces: worth sending to the server.
@@ -163,8 +177,16 @@ fn problem(error: Error) -> Problem {
     }
 }
 
+/// A recording under way, and what will be said of it when it is added.
+struct Take {
+    recorder: Recorder,
+    started_at: i64,
+    about: Option<String>,
+}
+
 struct Inner {
     state: State,
+    take: Option<Take>,
     token: Option<String>,
     /// Where the next, older page starts.
     next: Option<String>,
@@ -186,7 +208,9 @@ impl Inner {
                 waiting_for_transcripts: false,
                 unsent: Vec::new(),
                 adding_problem: None,
+                recording: None,
             },
+            take: None,
             token: None,
             next: None,
             wanted: String::new(),
@@ -400,6 +424,73 @@ impl App {
         self.add(kept, Some(file)).await;
     }
 
+    /// Starts a voice recording. The device then hands over what its
+    /// microphone hears, with [`App::heard`], until the recording is stopped
+    /// or cancelled. Ignored while signed out, while one is under way, and
+    /// for a sample rate no recording can have.
+    /// - `sample_rate`: samples a second, as the microphone gives them.
+    /// - `about`: the entry it is said about, for an annotation.
+    pub fn start_recording(&self, sample_rate: u32, about: Option<String>) {
+        let idle = |inner: &Inner| inner.state.phase == Phase::SignedIn && inner.take.is_none();
+        if !idle(&self.inner()) {
+            return;
+        }
+        let Some(recorder) = Recorder::new(sample_rate) else {
+            return;
+        };
+        let started_at = now();
+        self.change(|inner| {
+            inner.state.recording = Some(Recording {
+                seconds: 0,
+                level: 0.0,
+                about: about.clone(),
+            });
+            inner.take = Some(Take {
+                recorder,
+                started_at,
+                about,
+            });
+        });
+    }
+
+    /// What the microphone heard next: one channel, sixteen bits a sample.
+    /// The watcher is told once for each call, so how often the device calls
+    /// is how often the screen can move.
+    pub fn heard(&self, samples: Vec<i16>) {
+        let state = {
+            let mut inner = self.inner();
+            let Some(take) = inner.take.as_mut() else {
+                return;
+            };
+            take.recorder.hear(&samples);
+            let shown = Recording {
+                seconds: take.recorder.seconds(),
+                level: take.recorder.level(),
+                about: take.about.clone(),
+            };
+            inner.state.recording = Some(shown);
+            inner.state.clone()
+        };
+        self.watcher.changed(state);
+    }
+
+    /// Ends the recording and adds it to the log. One in which nothing was
+    /// heard is dropped.
+    pub async fn stop_recording(&self) {
+        let Some(take) = self.end_recording() else {
+            return;
+        };
+        let Some(file) = take.recorder.finish() else {
+            return;
+        };
+        self.add_recording(file, take.started_at, take.about).await;
+    }
+
+    /// Ends the recording and throws it away.
+    pub fn cancel_recording(&self) {
+        self.end_recording();
+    }
+
     /// Adds a typed note to the log. Only spaces is no note.
     /// - `about`: the entry it is written about, for an annotation.
     pub async fn add_note(&self, words: String, about: Option<String>) {
@@ -495,6 +586,17 @@ impl App {
             inner.state.clone()
         };
         self.watcher.changed(state);
+    }
+
+    /// Takes the recording under way out of the state, if there is one.
+    fn end_recording(&self) -> Option<Take> {
+        self.inner().take.as_ref()?;
+        let mut ended = None;
+        self.change(|inner| {
+            ended = inner.take.take();
+            inner.state.recording = None;
+        });
+        ended
     }
 
     /// What is waiting on disk.

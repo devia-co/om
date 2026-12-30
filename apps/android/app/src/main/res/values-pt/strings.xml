@@ -39,4 +39,8 @@
     <string name="problem_refused">O servidor recusou (%1$d). Tentar de novo não vai ajudar.</string>
     <string name="problem_could_not_keep">Não foi possível guardar neste telemóvel. Verifique o espaço livre.</string>
     <string name="problem_missing">O ficheiro desapareceu deste telemóvel.</string>
+    <string name="record">Gravar</string>
+    <string name="stop">Parar</string>
+    <string name="problem_microphone">Não foi possível usar o microfone.</string>
+    <string name="problem_microphone_refused">O om não tem permissão para usar o microfone. Para gravar, permita-o nas definições do telemóvel.</string>
 </resources>
