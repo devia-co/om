@@ -139,6 +139,9 @@ public final class AppModel {
     public private(set) var noteProblem: Problem?
     /// Shown above the timeline when adding pictures did not work.
     public private(set) var pictureProblem: Problem?
+    /// A picture taken from the clipboard, shown for its words to be typed
+    /// before it is added. `nil` when none is waiting.
+    public private(set) var pastedPicture: Data?
     /// Pictures fetched to be shown, by the hash of their file.
     public private(set) var pictures: [String: Data] = [:]
     /// Pictures that could not be fetched, by the hash of their file.
@@ -344,12 +347,37 @@ public final class AppModel {
         guard phase == .signedIn else { return }
         pictureProblem = nil
         for file in files {
-            await core.addPicture(file: file, takenAt: dateTaken(file)?.milliseconds, words: nil)
-            sync()
-            // Kept past the next picture, which may go well.
-            if let problem = core.state().addingProblem {
-                pictureProblem = Problem(problem)
-            }
+            await add(picture: file, words: nil)
+        }
+    }
+
+    /// Takes what the clipboard holds as a picture to add. It is not added
+    /// yet: the window shows it and asks for its words first.
+    /// - `picture`: `nil` when the clipboard held none that could be read.
+    public func paste(_ picture: Data?) {
+        guard phase == .signedIn else { return }
+        pictureProblem = picture == nil ? .pictureFailed : nil
+        pastedPicture = picture
+    }
+
+    /// Adds the pasted picture to the log, with the words typed about it.
+    public func addPastedPicture(words: String) async {
+        guard let picture = pastedPicture else { return }
+        pastedPicture = nil
+        await add(picture: picture, words: words)
+    }
+
+    /// Lets go of the pasted picture without adding it.
+    public func cancelPaste() {
+        pastedPicture = nil
+    }
+
+    private func add(picture: Data, words: String?) async {
+        await core.addPicture(file: picture, takenAt: dateTaken(picture)?.milliseconds, words: words)
+        sync()
+        // Kept past the next picture, which may go well.
+        if let problem = core.state().addingProblem {
+            pictureProblem = Problem(problem)
         }
     }
 
@@ -463,6 +491,7 @@ public final class AppModel {
         recordingProblem = nil
         playbackProblem = nil
         pictureProblem = nil
+        pastedPicture = nil
         noteProblem = nil
         recordingAbout = nil
         pictures = [:]

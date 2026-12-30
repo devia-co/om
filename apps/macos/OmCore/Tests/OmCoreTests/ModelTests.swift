@@ -624,6 +624,74 @@ private func impossibleFolder() -> URL {
         #expect(world.model.pictureProblem == nil)
     }
 
+    @Test func aPastedPictureWaitsForItsWordsAndIsAddedWithThem() async throws {
+        let world = try await World.signedIn()
+
+        world.model.paste(pngPicture)
+
+        // Shown, not added yet.
+        #expect(world.model.pastedPicture == pngPicture)
+        #expect(world.stub.createdKinds.isEmpty)
+
+        await world.model.addPastedPicture(words: "  Invoice 2041, due in March  ")
+
+        #expect(world.model.pastedPicture == nil)
+        #expect(world.stub.createdKinds == ["image"])
+        #expect(world.stub.createdBodies == ["Invoice 2041, due in March"])
+        #expect(world.model.entries.first?.body == "Invoice 2041, due in March")
+        #expect(world.model.entries.first?.isPicture == true)
+        #expect(world.model.pictureProblem == nil)
+
+        // Nothing is waiting any more, so nothing more is added.
+        await world.model.addPastedPicture(words: "again")
+        #expect(world.stub.createdKinds == ["image"])
+    }
+
+    @Test func aPastedPictureWithNoWordsIsJustAPictureAndOneLetGoIsNotAdded() async throws {
+        let world = try await World.signedIn()
+
+        world.model.paste(pngPicture)
+        await world.model.addPastedPicture(words: "   ")
+        #expect(world.stub.createdBodies == [nil])
+
+        world.model.paste(jpegPicture)
+        world.model.cancelPaste()
+        #expect(world.model.pastedPicture == nil)
+        await world.model.addPastedPicture(words: "never sent")
+        #expect(world.stub.createdKinds == ["image"])
+    }
+
+    @Test func aClipboardWithNoPictureIsSaidAndWhatIsNotAPictureIsLeftOut() async throws {
+        let world = try await World.signedIn()
+
+        world.model.paste(nil)
+        #expect(world.model.pastedPicture == nil)
+        #expect(world.model.pictureProblem == .pictureFailed)
+
+        // A picture pasted next clears what was said.
+        world.model.paste(pngPicture)
+        #expect(world.model.pictureProblem == nil)
+        world.model.cancelPaste()
+
+        world.model.paste(Data("some text that was copied".utf8))
+        await world.model.addPastedPicture(words: "words")
+        #expect(world.model.pictureProblem == .notAPicture)
+        #expect(world.stub.createdKinds.isEmpty)
+    }
+
+    @Test func nothingIsPastedWithoutASessionAndSigningOutLetsGoOfWhatWasPasted() async throws {
+        let signedOut = try World()
+        await signedOut.model.start()
+        signedOut.model.paste(pngPicture)
+        #expect(signedOut.model.pastedPicture == nil)
+        #expect(signedOut.model.pictureProblem == nil)
+
+        let world = try await World.signedIn()
+        world.model.paste(pngPicture)
+        await world.model.signOut()
+        #expect(world.model.pastedPicture == nil)
+    }
+
     @Test func noPicturesWithoutASessionAndAnUnreadableFileIsSaid() async throws {
         let world = try World()
         await world.model.start()

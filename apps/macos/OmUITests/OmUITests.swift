@@ -262,6 +262,41 @@ final class OmUITests: XCTestCase {
     }
 
     @MainActor
+    func testPastesAPictureAndTypesWhatItSays() {
+        let app = launch()
+        signIn(to: app)
+
+        // Pasted, the picture is shown and not yet added.
+        element("toolbar.paste", in: app).click()
+        XCTAssertTrue(element("paste.picture", in: app).waitForExistence(timeout: 5))
+        XCTAssertEqual(server.createdEntryCount, 0)
+
+        // Let go of, nothing is added.
+        element("paste.cancel", in: app).click()
+        XCTAssertTrue(eventually { !self.element("paste.picture", in: app).exists })
+        XCTAssertEqual(server.createdEntryCount, 0)
+
+        // Pasted again, with what it says typed: it joins the timeline as a
+        // picture with those words, selected and on screen.
+        element("toolbar.paste", in: app).click()
+        let words = element("paste.words", in: app)
+        XCTAssertTrue(words.waitForExistence(timeout: 5))
+        words.click()
+        words.typeText("Invoice 2041, due in March")
+        element("paste.add", in: app).click()
+
+        let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
+        XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))
+        XCTAssertTrue(text(of: rows.element(boundBy: 0)).contains("Invoice 2041, due in March"))
+        XCTAssertTrue(element("detail.picture", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(element("paste.picture", in: app).exists)
+        XCTAssertFalse(element("picture.problem", in: app).exists)
+        XCTAssertEqual(server.storedTypes, ["image/png"])
+        XCTAssertEqual(server.createdKinds, ["image"])
+        XCTAssertEqual(server.createdBodies, ["Invoice 2041, due in March"])
+    }
+
+    @MainActor
     func testAnnotatesAPictureByTextAndByVoice() {
         let app = launch()
         signIn(to: app)

@@ -504,6 +504,36 @@
         }
       }
     },
+    "Paste Picture": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colar imagem"
+          }
+        }
+      }
+    },
+    "What does it say? (optional)": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que diz? (opcional)"
+          }
+        }
+      }
+    },
+    "Add Picture": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar imagem"
+          }
+        }
+      }
+    },
     "A picture could not be read or kept.": {
       "localizations": {
         "pt-PT": {

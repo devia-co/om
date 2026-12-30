@@ -20,19 +20,19 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
+- [x] **Paste a picture, and type what it says as it is added** (Mac). The toolbar's paste button shows the picture on the clipboard, where screenshots usually are, and asks for its words before adding it.
 - [x] **The Mac app on the shared core** (ADR 0048). The session, the timeline, searching, sending and the recording itself come from the core, as on Android; the Mac keeps its windows, its microphone and its speakers.
 - [x] **Android: a signing key of its own**, so that a new build installs over the old one (ADR 0047).
 - [x] **Android: listen to a voice note, and notes about an entry**, typed or said (ADR 0045).
-- [x] **Android: voice notes** (ADR 0044). The phone listens; the core makes the recording, says how long it has been, and sends it.
 
 **Next, in order (the next six):**
 
-- [ ] **Paste a picture, and type its text as it is added** (Mac). Screenshots usually sit on the clipboard.
 - [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.
 - [ ] **Mutation testing in CI, on the lines a pull request changes**, for the backend and the core.
 - [ ] **Android: record with om off the screen**, and keep a recording if the app is closed meanwhile.
 - [ ] **Android: a release build**, smaller and not debuggable, for everyday use.
 - [ ] **The hand-drawn diagram**: photograph a drawing and keep it as a fact, with its description as a derivation.
+- [ ] **A vision model that reads what pictures say**, as a derivation, so that pictures are found by their words.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: a vision model that reads what pictures say.
 

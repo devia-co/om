@@ -134,6 +134,8 @@ public final class StubServer: Sendable {
     public var storedTypes: [String] { uploads.withLock { Array($0.types.values) } }
     /// The kinds of the entries the app created, newest first.
     public var createdKinds: [String] { uploads.withLock { $0.entries.map(\.kind) } }
+    /// The words of the entries the app created, newest first.
+    public var createdBodies: [String?] { uploads.withLock { $0.entries.map(\.body) } }
     /// How many of the entries the app created are about another entry.
     public var createdAnnotationCount: Int { uploads.withLock { $0.entries.count { $0.parentID != nil } } }
     public var createdEntryCount: Int { uploads.withLock { $0.entries.count } }

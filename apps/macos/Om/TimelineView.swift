@@ -33,6 +33,7 @@ struct TimelineView: View {
             }
             ToolbarItemGroup {
                 AddPicturesButtons(model: model, addsPreparedPicture: addsPreparedPicture)
+                PastePictureButton(model: model, addsPreparedPicture: addsPreparedPicture)
             }
             ToolbarItem {
                 Button("Refresh", systemImage: "arrow.clockwise") {
@@ -51,6 +52,14 @@ struct TimelineView: View {
         .dropDestination(for: URL.self) { files, _ in
             Task { await addPictures(at: files, to: model) }
             return true
+        }
+        // A pasted picture is shown, for its words to be typed, before it is added.
+        .sheet(
+            isPresented: Binding(get: { model.pastedPicture != nil }, set: { if !$0 { model.cancelPaste() } })
+        ) {
+            if let picture = model.pastedPicture {
+                PastedPictureSheet(model: model, picture: picture)
+            }
         }
         .searchable(text: $model.searchText, prompt: "Search")
         // Searches a moment after the typing stops, not at every letter.
