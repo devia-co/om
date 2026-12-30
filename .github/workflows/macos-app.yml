@@ -70,6 +70,8 @@ jobs:
           # Lines covered / lines in the file, for each source file.
           jq -r "$sources"' | .[] | "\(.summary.lines.covered)/\(.summary.lines.count) \(.filename)"' "$report"
           # Fails unless there are source files and every line of each one ran.
+          # Which lines, when some did not run: without it a failure here says only how many.
+          jq -r "$sources"' | .[] | select(.summary.lines.covered != .summary.lines.count) | "not run: \(.filename) lines \([.segments[] | select(.[3] and .[2] == 0) | .[0]] | unique | map(tostring) | join(", "))"' "$report"
           jq -e "$sources"' | length > 0 and all(.summary.lines.covered == .summary.lines.count)' "$report" >/dev/null
       - name: Build the app and its end-to-end tests
         if: steps.changed.outputs.app == 'true'
