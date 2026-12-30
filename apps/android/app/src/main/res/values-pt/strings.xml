@@ -50,4 +50,6 @@
     <string name="record_about">Gravar uma nota sobre isto</string>
     <string name="problem_play">Este telemóvel não conseguiu reproduzir a gravação.</string>
     <string name="problem_fetch">Não foi possível ir buscar a gravação. Tenta de novo.</string>
+    <string name="recording_channel">Gravação</string>
+    <string name="recording_notification">O om está a gravar</string>
 </resources>
