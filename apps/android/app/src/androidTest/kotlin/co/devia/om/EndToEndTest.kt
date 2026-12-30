@@ -4,6 +4,7 @@ import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -114,6 +115,9 @@ class EndToEndTest {
         screen.onNodeWithText("No entry mentions that.").assertIsDisplayed()
         look()
         screen.onNodeWithTag("timeline.search").performTextClearance()
+        // The keyboard away: with it up the screen stays above it, and
+        // fewer rows fit than this counts.
+        keyboardAway()
         waitForEntries(3)
 
         // Writing a note: it goes to the head of the timeline.
@@ -123,6 +127,7 @@ class EndToEndTest {
         screen.onNodeWithTag("note.words").performTextInput("Escrita no telemóvel")
         look()
         screen.onNodeWithTag("note.add").performClick()
+        keyboardAway()
         waitForEntries(4)
         screen.onNodeWithText("Escrita no telemóvel").assertIsDisplayed()
         look()
@@ -204,6 +209,7 @@ class EndToEndTest {
         screen.onNodeWithTag("detail.add").assertIsNotEnabled()
         screen.onNodeWithTag("detail.write").performTextInput("Sobre a gravação")
         screen.onNodeWithTag("detail.add").performClick()
+        keyboardAway()
         screen.waitUntil(LONGEST_WAIT) { notesAbout() == 1 }
         screen.onNodeWithText("Sobre a gravação").assertIsDisplayed()
         look()
@@ -241,6 +247,13 @@ class EndToEndTest {
     /** Recordings on screen whose text has not come: the server in the test produces none. */
     private fun voiceNotes(): Int =
         listOf("Transcribing…", "Voice note").sumOf { screen.onAllNodesWithText(it).fetchSemanticsNodes().size }
+
+    private fun keyboardAway() {
+        screen.runOnUiThread {
+            val keyboard = screen.activity.getSystemService(InputMethodManager::class.java)
+            keyboard.hideSoftInputFromWindow(screen.activity.window.decorView.windowToken, 0)
+        }
+    }
 
     private fun waitForEntries(count: Int) {
         screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithTag("timeline.entry").fetchSemanticsNodes().size == count }
