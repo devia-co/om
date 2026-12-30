@@ -55,6 +55,7 @@ One file per decision, numbered, never renumbered.
 | 0045 | Android: an entry by itself, to hear it and to add notes about it | accepted |
 | 0046 | The repository is public | accepted |
 | 0047 | The Android app is signed with a key of its own, made by Terraform | accepted |
+| 0048 | How the Mac app is built on the shared core, and the order it moves in | accepted |
 | 0049 | Mutation testing runs on the lines each pull request changes, for the backend and the core | accepted |
 | 0050 | The Android app people install is a release build, and the end-to-end tests run against it | accepted |
 | 0051 | On Android, a voice note goes on with om off the screen, kept alive by a foreground service | accepted |
@@ -62,3 +63,4 @@ One file per decision, numbered, never renumbered.
 | 0053 | What is captured is looked at, or listened to, before it is added to the log | accepted |
 | 0054 | The Android app is updated from GitHub releases, followed on the phone with Obtainium | accepted |
 | 0055 | Transcripts are in Portuguese or English, and a recording without speech has no words | accepted |
+| 0056 | The Mac app's tests run on main after the merge, not on the pull request | accepted |

@@ -281,6 +281,43 @@ async fn a_moment_the_server_writes_is_read_to_the_millisecond() {
 }
 
 #[tokio::test]
+async fn the_language_a_transcript_was_heard_in_is_read_when_the_model_says() {
+    let entry = |number: u8, transcript: &str| {
+        format!(
+            concat!(
+                r#"{{"id":"019b0000-0000-7000-8000-00000000000{}","kind":"voice","#,
+                r#""occurred_at":"1970-01-01T00:00:00Z","recorded_at":"1970-01-01T00:00:00Z","#,
+                r#""blob":null,"transcript":{},"transcription":"done"}}"#
+            ),
+            number, transcript
+        )
+    };
+    let body = format!(
+        r#"{{"entries":[{},{},{}],"next":null}}"#,
+        entry(
+            1,
+            r#"{"text":"Olá","model":"m","detail":{"language":"pt","segments":[]}}"#
+        ),
+        // A detail of another shape, and none at all: the entry is still read.
+        entry(2, r#"{"text":"Hello","model":"m","detail":[1]}"#),
+        entry(3, r#"{"text":"Hallo","model":"m"}"#),
+    );
+    let answer = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    // Kept for as long as the test runs, which is what the listener asks.
+    let (client, _) = saying(answer.leak()).await;
+
+    let page = client.entries("t".into(), None, None).await.unwrap();
+
+    let heard = |index: usize| page.entries[index].transcript.clone().unwrap().language;
+    assert_eq!(heard(0).as_deref(), Some("pt"));
+    assert_eq!((heard(1), heard(2)), (None, None));
+    assert_eq!(page.entries[0].transcript.as_ref().unwrap().text, "Olá");
+}
+
+#[tokio::test]
 async fn a_moment_that_is_not_one_is_an_answer_not_understood() {
     let (client, _) = saying(concat!(
         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 227\r\n\r\n",

@@ -57,6 +57,12 @@ extension AppModel.Problem {
             "Some files were left out: om takes JPEG, PNG, HEIC and WebP pictures."
         case .pictureFailed:
             "A picture could not be read or kept."
+        case .notFetched:
+            "The recording could not be fetched. Try again."
+        case .couldNotKeep:
+            "It could not be kept on this Mac, so it was not added."
+        case .missing:
+            "Its file is no longer on this Mac, so it cannot be sent."
         }
     }
 }

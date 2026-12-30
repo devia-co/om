@@ -39,7 +39,7 @@ func addPictures(at files: [URL], to model: AppModel) async {
             unreadable = true
         }
     }
-    await model.addPictures(pictures)
+    model.offer(pictures)
     if unreadable {
         model.pictureCouldNotBeRead()
     }
@@ -58,7 +58,7 @@ struct AddPicturesButtons: View {
                 // End-to-end tests: a prepared picture, no system panel.
                 let picture = Bundle.main.url(forResource: "test-picture", withExtension: "png")
                     .flatMap { try? Data(contentsOf: $0) }
-                Task { await model.addPictures([picture ?? Data()]) }
+                model.offer([picture ?? Data()])
             } else {
                 isChoosingFiles = true
             }
@@ -88,12 +88,99 @@ struct AddPicturesButtons: View {
                         unreadable = true
                     }
                 }
-                await model.addPictures(pictures)
+                model.offer(pictures)
                 if unreadable {
                     model.pictureCouldNotBeRead()
                 }
             }
         }
+    }
+}
+
+/// The kinds of picture taken from the clipboard, the ones the app prefers
+/// first. A screenshot is there as PNG; some apps copy pictures only as TIFF.
+private let pastedPictureTypes: [UTType] = [.png, .jpeg, .heic, .webP, .tiff]
+
+/// The toolbar's way of adding the picture on the clipboard, which is where
+/// screenshots usually are. It is not added at once: the window shows it and
+/// asks for its words first.
+struct PastePictureButton: View {
+    let model: AppModel
+    let addsPreparedPicture: Bool
+
+    var body: some View {
+        if addsPreparedPicture {
+            // End-to-end tests: a prepared picture, not the machine's clipboard.
+            Button("Paste Picture", systemImage: "doc.on.clipboard") {
+                model.paste(
+                    Bundle.main.url(forResource: "test-picture", withExtension: "png").flatMap { try? Data(contentsOf: $0) })
+            }
+            .accessibilityIdentifier("toolbar.paste")
+        } else {
+            // The system's own paste button: it is only enabled when the
+            // clipboard holds a picture, and reading through it does not make
+            // macOS ask whether the app may look at the clipboard.
+            PasteButton(supportedContentTypes: pastedPictureTypes) { items in
+                guard let item = items.first,
+                    let type = pastedPictureTypes.first(where: { item.hasItemConformingToTypeIdentifier($0.identifier) })
+                else {
+                    model.paste(nil)
+                    return
+                }
+                _ = item.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
+                    let picture = type == .tiff ? data.flatMap(pngPicture(fromTIFF:)) : data
+                    Task { @MainActor in model.paste(picture) }
+                }
+            }
+            .help("Paste Picture")
+            .accessibilityIdentifier("toolbar.paste")
+        }
+    }
+}
+
+/// The same picture as a PNG file, which the server takes; it does not take TIFF.
+private func pngPicture(fromTIFF picture: Data) -> Data? {
+    NSBitmapImageRep(data: picture)?.representation(using: .png, properties: [:])
+}
+
+/// The pasted picture, and a place to type what it says before it is added.
+struct PastedPictureSheet: View {
+    let model: AppModel
+    let picture: Data
+    @State private var words = ""
+    @State private var isAdding = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let image = NSImage(data: picture) {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 520, maxHeight: 360)
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Picture")
+                    .accessibilityIdentifier("paste.picture")
+            }
+            TextField("What does it say? (optional)", text: $words, axis: .vertical)
+                .lineLimit(2...8)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("paste.words")
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { model.cancelPaste() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("paste.cancel")
+                Button("Add Picture") {
+                    isAdding = true
+                    Task { await model.addPastedPicture(words: words) }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(isAdding)
+                .accessibilityIdentifier("paste.add")
+            }
+        }
+        .padding()
+        .frame(width: 560)
     }
 }
 
@@ -133,5 +220,52 @@ struct EntryPicture: View {
             }
         }
         .task(id: entry.id) { await model.loadPicture(of: entry) }
+    }
+}
+
+/// Pictures chosen or dropped, shown before they are added to the log,
+/// which keeps everything.
+struct OfferedPicturesSheet: View {
+    let model: AppModel
+    let pictures: [Data]
+    @State private var isAdding = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(Array(pictures.enumerated()), id: \.offset) { _, picture in
+                        if let image = NSImage(data: picture) {
+                            Image(nsImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(maxWidth: 420, maxHeight: 320)
+                                .accessibilityLabel("Picture")
+                                .accessibilityIdentifier("offered.picture")
+                        } else {
+                            Image(systemName: "photo")
+                                .font(.largeTitle)
+                                .frame(width: 160, height: 160)
+                                .accessibilityIdentifier("offered.unreadable")
+                        }
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Discard", role: .cancel) { model.discardOffered() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("offered.discard")
+                Button(pictures.count == 1 ? "Add Picture" : "Add Pictures") {
+                    isAdding = true
+                    Task { await model.addOffered() }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(isAdding)
+                .accessibilityIdentifier("offered.add")
+            }
+        }
+        .padding()
+        .frame(width: 560)
     }
 }

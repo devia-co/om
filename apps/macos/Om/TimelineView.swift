@@ -25,7 +25,7 @@ struct TimelineView: View {
                 Button("Record", systemImage: "record.circle") {
                     Task { await model.startRecording() }
                 }
-                .disabled(model.capture != .idle)
+                .disabled(model.capture != .idle || model.stopped != nil)
                 .accessibilityIdentifier("toolbar.record")
             }
             ToolbarItem {
@@ -33,6 +33,7 @@ struct TimelineView: View {
             }
             ToolbarItemGroup {
                 AddPicturesButtons(model: model, addsPreparedPicture: addsPreparedPicture)
+                PastePictureButton(model: model, addsPreparedPicture: addsPreparedPicture)
             }
             ToolbarItem {
                 Button("Refresh", systemImage: "arrow.clockwise") {
@@ -51,6 +52,17 @@ struct TimelineView: View {
         .dropDestination(for: URL.self) { files, _ in
             Task { await addPictures(at: files, to: model) }
             return true
+        }
+        // A pasted picture is shown, for its words to be typed, before it is added.
+        .sheet(
+            isPresented: Binding(get: { model.pastedPicture != nil }, set: { if !$0 { model.cancelPaste() } })
+        ) {
+            if let picture = model.pastedPicture {
+                PastedPictureSheet(model: model, picture: picture)
+            }
+        }
+        .sheet(isPresented: Binding(get: { !model.offeredPictures.isEmpty }, set: { if !$0 { model.discardOffered() } })) {
+            OfferedPicturesSheet(model: model, pictures: model.offeredPictures)
         }
         .searchable(text: $model.searchText, prompt: "Search")
         // Searches a moment after the typing stops, not at every letter.
@@ -86,6 +98,9 @@ struct TimelineView: View {
             }
             if case .recording(let since) = model.capture {
                 RecordingBar(model: model, since: since)
+            }
+            if let stopped = model.stopped {
+                StoppedBar(model: model, stopped: stopped)
             }
             if let problem = model.recordingProblem {
                 Text(problem.message)
@@ -135,6 +150,41 @@ struct TimelineView: View {
 }
 
 /// Shown while a voice note is being recorded.
+/// A voice note that was stopped: it is listened to, and then added to the
+/// log, which keeps everything, or thrown away.
+private struct StoppedBar: View {
+    let model: AppModel
+    let stopped: AppModel.Stopped
+
+    var body: some View {
+        HStack {
+            Image(systemName: "waveform")
+            Text(Duration.seconds(stopped.seconds).formatted(.time(pattern: .minuteSecond)))
+                .font(.body.monospacedDigit())
+                .accessibilityIdentifier("stopped.length")
+            Button(model.isPlayingStopped ? "Stop" : "Play") {
+                if model.isPlayingStopped {
+                    model.stopPlaying()
+                } else {
+                    Task { await model.playStopped() }
+                }
+            }
+            .accessibilityIdentifier("stopped.play")
+            Spacer()
+            Button("Discard", role: .destructive) {
+                model.discardStopped()
+            }
+            .accessibilityIdentifier("stopped.discard")
+            Button("Add") {
+                Task { await model.addStopped() }
+            }
+            .keyboardShortcut(.defaultAction)
+            .accessibilityIdentifier("stopped.add")
+        }
+        .padding(8)
+    }
+}
+
 private struct RecordingBar: View {
     let model: AppModel
     let since: Date
@@ -151,7 +201,7 @@ private struct RecordingBar: View {
                 ProgressView(value: model.inputLevel)
                     .accessibilityIdentifier("recording.level")
                 Button("Stop") {
-                    Task { await model.stopRecording() }
+                    model.stopRecording()
                 }
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("recording.stop")
@@ -165,7 +215,7 @@ private struct RecordingBar: View {
     }
 }
 
-/// A recording that has not reached the server: being sent, or waiting to be
+/// Something that has not reached the server: being sent, or waiting to be
 /// tried again.
 private struct UnsentRow: View {
     let model: AppModel
@@ -177,6 +227,11 @@ private struct UnsentRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(recording.occurredAt, format: .dateTime.day().month().year().hour().minute())
                     .font(.headline)
+                if let words = recording.body {
+                    Text(words)
+                        .lineLimit(2)
+                        .accessibilityIdentifier("unsent.words")
+                }
                 Group {
                     if recording.isSending {
                         Text("Sending…")
@@ -184,6 +239,8 @@ private struct UnsentRow: View {
                         Text("Not sent. \(Text(problem.message))")
                     } else if recording.kind == "image" {
                         Text("Picture not sent yet.")
+                    } else if recording.kind == "text" {
+                        Text("Note not sent yet.")
                     } else {
                         Text("Not sent yet.")
                     }
@@ -205,11 +262,8 @@ private struct UnsentRow: View {
             }
         }
         .padding(8)
-        .confirmationDialog(
-            recording.kind == "image" ? "Discard this picture?" : "Discard this recording?",
-            isPresented: $isAskingToDiscard
-        ) {
-            Button(recording.kind == "image" ? "Discard Picture" : "Discard Recording", role: .destructive) {
+        .confirmationDialog(discardQuestion, isPresented: $isAskingToDiscard) {
+            Button(discardAnswer, role: .destructive) {
                 model.discard(recording.id)
             }
             .accessibilityIdentifier("unsent.discard.confirm")
@@ -368,5 +422,23 @@ extension Entry {
     fileprivate var lengthText: String? {
         guard let milliseconds = blob?.durationMilliseconds else { return nil }
         return Duration.milliseconds(milliseconds).formatted(.time(pattern: .minuteSecond))
+    }
+}
+
+extension UnsentRow {
+    fileprivate var discardQuestion: LocalizedStringKey {
+        switch recording.kind {
+        case "image": "Discard this picture?"
+        case "text": "Discard this note?"
+        default: "Discard this recording?"
+        }
+    }
+
+    fileprivate var discardAnswer: LocalizedStringKey {
+        switch recording.kind {
+        case "image": "Discard Picture"
+        case "text": "Discard Note"
+        default: "Discard Recording"
+        }
     }
 }

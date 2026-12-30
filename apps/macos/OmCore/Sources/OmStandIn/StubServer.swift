@@ -49,6 +49,33 @@ public final class StubServer: Sendable {
         var entries: [Created] = []
     }
 
+    /// One request and its answer, as they went over the network.
+    public struct Exchange: Sendable {
+        public let method: String
+        public let path: String
+        /// The names of what the address asked for after its `?`.
+        public let query: [String]
+        public let requestType: String?
+        public let requestBody: Data
+        public let status: Int
+        public let answerType: String?
+        public let answerBody: Data
+    }
+
+    private let kept = Mutex<[Exchange]>([])
+    /// Everything asked and answered so far, in order. The tests that keep
+    /// the stand-in honest compare it with the API's description (ADR 0032).
+    public var exchanges: [Exchange] { kept.withLock { $0 } }
+
+    private let held = Mutex<String?>(nil)
+    /// While set, requests whose path starts with this are answered only
+    /// once it is cleared: each has arrived, and is in `exchanges`, but
+    /// nothing goes back. For tests that act while a request is under way.
+    public var holdsPath: String? {
+        get { held.withLock { $0 } }
+        set { held.withLock { $0 = newValue } }
+    }
+
     /// The address to give the app.
     public let url: URL
 
@@ -71,6 +98,11 @@ public final class StubServer: Sendable {
     }
 
     deinit { listener.cancel() }
+
+    /// Stops answering, as a server that has gone away.
+    public func stop() {
+        listener.cancel()
+    }
 
     /// Sets what the timeline holds from now on.
     public func show(pages new: [[String]]) {
@@ -102,6 +134,8 @@ public final class StubServer: Sendable {
     public var storedTypes: [String] { uploads.withLock { Array($0.types.values) } }
     /// The kinds of the entries the app created, newest first.
     public var createdKinds: [String] { uploads.withLock { $0.entries.map(\.kind) } }
+    /// The words of the entries the app created, newest first.
+    public var createdBodies: [String?] { uploads.withLock { $0.entries.map(\.body) } }
     /// How many of the entries the app created are about another entry.
     public var createdAnnotationCount: Int { uploads.withLock { $0.entries.count { $0.parentID != nil } } }
     public var createdEntryCount: Int { uploads.withLock { $0.entries.count } }
@@ -145,12 +179,31 @@ public final class StubServer: Sendable {
             let request = lines[0].split(separator: " ")
             let answer = respond(
                 method: String(request[0]), target: String(request[1]), headers: headers, body: Data(body))
+            let target = URLComponents(string: String(request[1]))
+            kept.withLock {
+                $0.append(
+                    Exchange(
+                        method: String(request[0]), path: target?.path ?? String(request[1]),
+                        query: (target?.queryItems ?? []).map(\.name), requestType: headers["content-type"],
+                        requestBody: Data(body), status: Int(answer.status.prefix(3)) ?? 0, answerType: answer.type,
+                        answerBody: answer.body))
+            }
             var reply = Data(
                 "HTTP/1.1 \(answer.status)\r\nContent-Type: \(answer.type)\r\nContent-Length: \(answer.body.count)\r\nConnection: close\r\n\r\n"
                     .utf8)
             reply.append(answer.body)
-            connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() })
+            deliver(reply, for: target?.path ?? "", on: connection)
         }
+    }
+
+    private func deliver(_ reply: Data, for path: String, on connection: NWConnection) {
+        if let holdsPath, path.hasPrefix(holdsPath) {
+            DispatchQueue.global().asyncAfter(deadline: .now() + .milliseconds(5)) { [self] in
+                deliver(reply, for: path, on: connection)
+            }
+            return
+        }
+        connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() })
     }
 
     // MARK: Answering
