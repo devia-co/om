@@ -16,8 +16,12 @@ android {
         // gallery without asking for permission over all of it.
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        // Android only replaces an app with a build whose number is higher,
+        // and so does any store. CI numbers its builds; a build made by
+        // hand is number 1.
+        val build = providers.environmentVariable("OM_BUILD_NUMBER").orNull?.toIntOrNull() ?: 1
+        versionCode = build
+        versionName = "0.1.$build"
         // The server the app talks to. The end-to-end tests build the app
         // with -Pom.server naming one of their own (ADR 0041).
         val server = providers.gradleProperty("om.server").getOrElse("https://om.devia.co")

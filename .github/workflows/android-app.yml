@@ -44,6 +44,9 @@ jobs:
     name: Lint, build, and end-to-end tests on an emulator
     runs-on: ubuntu-26.04
     timeout-minutes: 45
+    env:
+      # Higher with every run, so that each build installs over the last.
+      OM_BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Use the Java version the build is written for
