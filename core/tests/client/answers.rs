@@ -4,7 +4,7 @@
 
 use om_core::{
     api::{Client, Error, LARGEST_FILE, hash},
-    entry::NewEntry,
+    entry::{Diagram, Label, Link, NewEntry, Point, Shape},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -315,6 +315,152 @@ async fn the_language_a_transcript_was_heard_in_is_read_when_the_model_says() {
     assert_eq!(heard(0).as_deref(), Some("pt"));
     assert_eq!((heard(1), heard(2)), (None, None));
     assert_eq!(page.entries[0].transcript.as_ref().unwrap().text, "Olá");
+}
+
+#[tokio::test]
+async fn what_a_picture_shows_is_read_with_its_diagram() {
+    let entry = |number: u8, description: &str, reading: &str| {
+        format!(
+            concat!(
+                r#"{{"id":"019b0000-0000-7000-8000-00000000000{}","kind":"image","#,
+                r#""occurred_at":"1970-01-01T00:00:00Z","recorded_at":"1970-01-01T00:00:10Z","#,
+                r#""blob":null,"transcript":null,"transcription":null,"#,
+                r#""description":{},"reading":{}}}"#
+            ),
+            number, description, reading
+        )
+    };
+    let diagram = concat!(
+        r#"{"size":[800.0,600.0],"#,
+        r##""shapes":[{"id":"app","at":[40.0,50.0,240.0,120.0],"outline":"cylinder","lines":["App","v2"],"##,
+        r##""group":true,"dashed":true,"fill":"#e7f3e8","stroke":null},"##,
+        // Only what a shape and a link cannot do without.
+        r#"{"id":"b","at":[1.0,2.0,3.0,4.0],"outline":"rectangle"}],"#,
+        r##""links":[{"from":"app","to":"b","route":[[240.0,80.0],[440.5,80.0]],"arrow":"both","##,
+        r##""dashed":true,"text":"HTTPS","stroke":"#cc0000"},"##,
+        r#"{"route":[[0.0,0.0],[5.0,5.0]],"arrow":"none"}],"#,
+        r##""texts":[{"at":[400.0,300.0],"text":"draft","colour":"#cc0000"},{"at":[1.0,2.0],"text":"x"}]}"##,
+    );
+    let body = format!(
+        r#"{{"entries":[{},{},{}],"next":null}}"#,
+        entry(
+            1,
+            &format!(
+                r#"{{"text":"A sketch.","model":"reader-1","diagram":{diagram},"doubts":["a smudge"]}}"#
+            ),
+            r#""done""#
+        ),
+        // No diagram and no doubts, and a diagram with nothing in it.
+        entry(2, r#"{"text":"A cat.","model":"reader-1"}"#, r#""done""#),
+        entry(
+            3,
+            r#"{"text":"Blank.","model":"reader-1","diagram":{"size":[10.0,20.0]},"doubts":[]}"#,
+            r#""waiting""#
+        ),
+    );
+    let answer = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let (client, _) = saying(answer.leak()).await;
+
+    let page = client.entries("t".into(), None, None).await.unwrap();
+
+    let sketch = page.entries[0].description.clone().unwrap();
+    assert_eq!(page.entries[0].reading.as_deref(), Some("done"));
+    assert_eq!(
+        (sketch.text.as_str(), sketch.model.as_str()),
+        ("A sketch.", "reader-1")
+    );
+    assert_eq!(sketch.doubts, ["a smudge"]);
+    let none = || None::<String>;
+    assert_eq!(
+        sketch.diagram,
+        Some(Diagram {
+            width: 800.0,
+            height: 600.0,
+            shapes: vec![
+                Shape {
+                    id: "app".into(),
+                    left: 40.0,
+                    top: 50.0,
+                    right: 240.0,
+                    bottom: 120.0,
+                    outline: "cylinder".into(),
+                    lines: vec!["App".into(), "v2".into()],
+                    group: true,
+                    dashed: true,
+                    fill: Some("#e7f3e8".into()),
+                    stroke: none(),
+                },
+                Shape {
+                    id: "b".into(),
+                    left: 1.0,
+                    top: 2.0,
+                    right: 3.0,
+                    bottom: 4.0,
+                    outline: "rectangle".into(),
+                    lines: vec![],
+                    group: false,
+                    dashed: false,
+                    fill: none(),
+                    stroke: none(),
+                },
+            ],
+            links: vec![
+                Link {
+                    from: Some("app".into()),
+                    to: Some("b".into()),
+                    route: vec![Point { x: 240.0, y: 80.0 }, Point { x: 440.5, y: 80.0 }],
+                    arrow: "both".into(),
+                    dashed: true,
+                    text: Some("HTTPS".into()),
+                    stroke: Some("#cc0000".into()),
+                },
+                Link {
+                    from: none(),
+                    to: none(),
+                    route: vec![Point { x: 0.0, y: 0.0 }, Point { x: 5.0, y: 5.0 }],
+                    arrow: "none".into(),
+                    dashed: false,
+                    text: none(),
+                    stroke: none(),
+                },
+            ],
+            texts: vec![
+                Label {
+                    at: Point { x: 400.0, y: 300.0 },
+                    text: "draft".into(),
+                    colour: Some("#cc0000".into()),
+                },
+                Label {
+                    at: Point { x: 1.0, y: 2.0 },
+                    text: "x".into(),
+                    colour: none(),
+                },
+            ],
+        })
+    );
+
+    let cat = page.entries[1].description.clone().unwrap();
+    assert_eq!((cat.diagram, cat.doubts), (None, vec![]));
+    let blank = page.entries[2]
+        .description
+        .clone()
+        .unwrap()
+        .diagram
+        .unwrap();
+    assert_eq!((blank.width, blank.height), (10.0, 20.0));
+    assert!(blank.shapes.is_empty() && blank.links.is_empty() && blank.texts.is_empty());
+
+    // A reading is waited for only for a while after the picture arrived
+    // (here, at second 10): a server with no reader never finishes one.
+    let waiting = &page.entries[2];
+    assert!(waiting.is_awaited(10_000));
+    assert!(waiting.is_awaited(10_000 + 10 * 60 * 1000 - 1));
+    assert!(!waiting.is_awaited(10_000 + 10 * 60 * 1000));
+    // One that is done is not waited for at all.
+    assert!(!page.entries[0].is_awaited(10_000));
 }
 
 #[tokio::test]

@@ -189,6 +189,10 @@ async fn a_person_signs_in_keeps_a_log_and_signs_out() {
         Some("image/png")
     );
     assert_eq!(shown.transcription, None);
+    // A picture waits to be read, as a recording waits to be transcribed.
+    assert_eq!(shown.reading.as_deref(), Some("waiting"));
+    assert_eq!(shown.description, None);
+    assert_eq!(spoken.reading, None);
     let note = client
         .create_entry(
             NewEntry {
