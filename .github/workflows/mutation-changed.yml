@@ -1,0 +1,107 @@
+name: Mutation testing, changed lines
+
+# On each pull request: changes the lines the pull request touches, one
+# detail at a time, and runs the tests against each change. A change no test
+# notices is a gap in the tests that came with those lines, and fails the
+# check (ADR 0049). The whole of the backend is still tested only when
+# somebody asks, with the "Mutation testing" workflow (ADR 0037).
+on:
+  pull_request:
+    paths: ["backend/src/**", "core/src/**", ".github/workflows/mutation-changed.yml"]
+  # On main it only compiles, to keep what the pull requests then start from.
+  push:
+    branches: [main]
+    paths: ["backend/**", "core/**", ".github/workflows/mutation-changed.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-changed-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutants:
+    name: ${{ matrix.package }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [backend, core]
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # All of the history: the lines changed are found by comparing
+          # with where the pull request left main.
+          fetch-depth: 0
+      - name: Find the lines this pull request changes
+        id: changed
+        env:
+          BASE: origin/${{ github.base_ref }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            # Paths as the tool wants them: from this package's own folder.
+            git diff --relative "$BASE...HEAD" -- src > "$RUNNER_TEMP/changed.diff"
+          else
+            : > "$RUNNER_TEMP/changed.diff"
+          fi
+          if [ -s "$RUNNER_TEMP/changed.diff" ]; then
+            echo "any=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "any=false" >> "$GITHUB_OUTPUT"
+            [ "$EVENT" = pull_request ] && echo "No line of \`${{ matrix.package }}/src\` changed: nothing to test." >> "$GITHUB_STEP_SUMMARY"
+            true
+          fi
+      - name: Install the Rust version pinned in rust-toolchain.toml
+        if: steps.changed.outputs.any == 'true' || github.event_name == 'push'
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.changed.outputs.any == 'true' || github.event_name == 'push'
+        with:
+          workspaces: ${{ matrix.package }}
+          key: mutation-${{ matrix.package }}
+          # Only main keeps what it compiled: a pull request uses main's, and
+          # its own copies would fill the 10 GB the repository is allowed.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install what compiling Whisper needs
+        if: steps.changed.outputs.any == 'true' || github.event_name == 'push'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake libclang-dev
+      - name: Compile the tests, for the pull requests to start from
+        if: github.event_name == 'push'
+        run: cargo test --locked --no-run
+      - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
+        if: steps.changed.outputs.any == 'true'
+        with:
+          tool: cargo-mutants@27.1.0
+      - name: Fetch the small speech model the backend's tests use
+        if: steps.changed.outputs.any == 'true' && matrix.package == 'backend'
+        working-directory: backend
+        run: ./scripts/fetch-test-model.sh
+      - name: Change those lines and run the tests against each change
+        if: steps.changed.outputs.any == 'true'
+        run: cargo mutants --in-place --in-diff "$RUNNER_TEMP/changed.diff"
+      - name: Say what was found
+        if: always() && steps.changed.outputs.any == 'true'
+        run: |
+          count() { if [ -f "mutants.out/$1.txt" ]; then wc -l < "mutants.out/$1.txt"; else echo 0; fi; }
+          {
+            echo "### ${{ matrix.package }}"
+            echo "Caught by a test: $(count caught). Tests hung until stopped (counts as caught): $(count timeout). Did not compile (does not count): $(count unviable). **Not noticed by any test: $(count missed).**"
+            if [ "$(count missed)" -gt 0 ]; then
+              echo
+              echo '```'
+              cat mutants.out/missed.txt
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.changed.outputs.any == 'true'
+        with:
+          name: mutants-${{ matrix.package }}
+          path: ${{ matrix.package }}/mutants.out
+          retention-days: 14
