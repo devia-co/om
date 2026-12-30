@@ -25,9 +25,13 @@ trap 'rm -rf "$build"' EXIT
 echo "building…"
 # The shared core first: the app is built on it.
 ./build-core.sh
+# For this Mac's processor only. The shared core is built for Apple silicon
+# alone, and a release build would otherwise also be made for Intel Macs and
+# fail to find the core there.
 xcodebuild build -quiet \
     -project Om.xcodeproj -scheme Om -configuration Release \
-    -destination 'platform=macOS' -derivedDataPath "$build"
+    -destination 'platform=macOS,arch=arm64' ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+    -derivedDataPath "$build"
 
 mkdir -p "$destination"
 rm -rf "$destination/Om.app"
