@@ -121,11 +121,40 @@ class Om(context: Context, server: String, sessions: SessionStore) {
         return listening
     }
 
-    /** Ends the voice note and adds it to the log. */
+    /**
+     * Ends the voice note. It is not in the log yet: it waits, to be
+     * listened to, and then added or thrown away (ADR 0053).
+     */
     fun stopRecording() {
         microphone.stop()
         hearing.value = false
-        work.launch { app.stopRecording() }
+        app.finishRecording()
+    }
+
+    /** Plays the voice note that is waiting to be added. */
+    fun playReviewed() {
+        stopPlaying()
+        work.launch {
+            val recording =
+                runCatching { app.reviewed()?.let { File(cache, "reviewing.flac").apply { writeBytes(it) } } }.getOrNull()
+            main.post {
+                val started = recording != null && player.play(recording) { sounding.value = null }
+                sounding.value = if (started) REVIEWED else null
+                silent.value = if (started) null else NotPlayed.NOT_ACCEPTED
+            }
+        }
+    }
+
+    /** Adds the voice note that is waiting to the log. */
+    fun keepReviewed() {
+        stopPlaying()
+        work.launch { app.keepReviewed() }
+    }
+
+    /** Throws away the voice note that is waiting. */
+    fun discardReviewed() {
+        stopPlaying()
+        app.discardReviewed()
     }
 
     /** Ends the voice note and throws it away. */
@@ -289,8 +318,10 @@ class Om(context: Context, server: String, sessions: SessionStore) {
         }
     }
 
-    private companion object {
-        const val LONGEST_SIDE = 1024
+    companion object {
+        /** What [playing] says while the voice note that is waiting is played. */
+        const val REVIEWED = "the voice note that is waiting"
+        private const val LONGEST_SIDE = 1024
     }
 }
 
