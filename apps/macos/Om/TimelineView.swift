@@ -83,6 +83,8 @@ struct TimelineView: View {
                 if model.isWaitingForTranscripts {
                     await model.refresh()
                 }
+                // Pictures that wait are read here, by this Mac.
+                await model.readPictures()
             }
         }
     }

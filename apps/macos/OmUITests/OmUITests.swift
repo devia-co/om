@@ -251,11 +251,11 @@ final class OmUITests: XCTestCase {
         XCTAssertEqual(server.storedTypes, ["image/png"])
         XCTAssertEqual(server.createdKinds, ["image"])
 
-        // The server has not read it yet, and the screen says so. Once it
-        // has, what the picture shows appears under it, with the diagram
+        // Nothing has read it yet, and the screen says so. The app has it
+        // read by its own reader (a stand-in here) and tells the server;
+        // what the picture shows then appears under it, with the diagram
         // drawn again.
         XCTAssertTrue(element("detail.reading", in: app).waitForExistence(timeout: 5))
-        server.finishReadings()
         XCTAssertTrue(element("detail.diagram", in: app).waitForExistence(timeout: 20))
         XCTAssertTrue(text(of: element("detail.description", in: app)).contains("the kettle fills the teapot"))
         XCTAssertTrue(text(of: element("detail.doubt", in: app)).contains("a word under the teapot"))

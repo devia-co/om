@@ -34,8 +34,8 @@ public final class StubServer: Sendable {
         let mime: String
         /// What the transcript says, once there is one.
         var text: String?
-        /// Whether a reader has seen it, for a picture.
-        var read = false
+        /// What a reader saw in it, for a picture, as the server says it.
+        var description: String?
         var body: String?
         var parentID: String?
     }
@@ -160,7 +160,7 @@ public final class StubServer: Sendable {
     public func finishReadings() {
         uploads.withLock { state in
             for index in state.entries.indices where state.entries[index].kind == "image" {
-                state.entries[index].read = true
+                state.entries[index].description = Self.description
             }
         }
     }
@@ -300,6 +300,28 @@ public final class StubServer: Sendable {
         return Answer(status: isNew ? "201 Created" : "200 OK", body: Data())
     }
 
+    /// `PUT /entries/{id}/description`: keeps what an app's reader saw in a
+    /// picture, and says it back the way the server does.
+    private func describe(_ id: String, with body: String) -> (String, String) {
+        guard
+            let sent = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
+            let model = sent["model"] as? String, let text = sent["description"] as? String
+        else {
+            return ("422 Unprocessable Content", "")
+        }
+        let kept: [String: Any] = [
+            "text": text, "model": model, "diagram": sent["diagram"] ?? NSNull(), "doubts": sent["doubts"] ?? [String](),
+        ]
+        let description = String(decoding: try! JSONSerialization.data(withJSONObject: kept), as: UTF8.self)
+        return uploads.withLock { state in
+            guard let index = state.entries.firstIndex(where: { $0.id == id && $0.kind == "image" }) else {
+                return ("404 Not Found", #"{"error":"not_found"}"#)
+            }
+            state.entries[index].description = description
+            return ("204 No Content", "")
+        }
+    }
+
     /// `POST /entries`: creates the entry once, however often it is asked.
     private func createEntry(from body: String) -> (String, String) {
         guard
@@ -363,6 +385,9 @@ public final class StubServer: Sendable {
         if method == "POST", path == "/entries" {
             return createEntry(from: body)
         }
+        if method == "PUT", path.hasPrefix("/entries/"), path.hasSuffix("/description") {
+            return describe(String(path.dropFirst("/entries/".count).dropLast("/description".count)), with: body)
+        }
         if method == "DELETE", path == "/session" {
             signOuts.withLock { $0 += 1 }
             return ("204 No Content", "")
@@ -407,7 +432,7 @@ public final class StubServer: Sendable {
             return start + #"""
                 "blob":{"hash":"\#(entry.hash)","mime":"\#(entry.mime)","bytes":1000,"duration_ms":null},
                 "transcript":null,"transcription":null,
-                "description":\#(entry.read ? description : "null"),"reading":"\#(entry.read ? "done" : "waiting")"}
+                "description":\#(entry.description ?? "null"),"reading":"\#(entry.description == nil ? "waiting" : "done")"}
                 """#
         }
         let transcript =

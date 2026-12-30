@@ -169,6 +169,7 @@ public final class AppModel {
     private let player: any Player
     private let now: () -> Date
     private let dateTaken: (Data) -> Date?
+    private let reader: (any PictureReader)?
     /// The search the entries on screen answer.
     private var search = ""
     /// Counts requests to play, so that an older one ending does not undo a
@@ -180,9 +181,11 @@ public final class AppModel {
     ///   - folder: a folder of the app's own, where what has not been sent
     ///     yet is kept.
     ///   - dateTaken: when a picture says it was taken, if it says.
+    ///   - reader: what reads pictures, if this device has something that
+    ///     can.
     public init(
         server: URL, folder: URL, sessions: any SessionStore, microphone: any Microphone, player: any Player,
-        now: @escaping () -> Date, dateTaken: @escaping (Data) -> Date?
+        now: @escaping () -> Date, dateTaken: @escaping (Data) -> Date?, reader: (any PictureReader)? = nil
     ) {
         let watching = Watching()
         var address = server.absoluteString
@@ -195,6 +198,7 @@ public final class AppModel {
         self.player = player
         self.now = now
         self.dateTaken = dateTaken
+        self.reader = reader
         // The core says so from threads of its own, whenever something
         // changes; what it says is read here, on the main thread.
         watching.attach { [weak self] in
@@ -254,6 +258,24 @@ public final class AppModel {
     public func signOut() async {
         await core.signOut()
         sync()
+    }
+
+    /// Has each picture that waits to be read read, newest first, and
+    /// tells the server what it shows (ADR 0058). A picture that could not
+    /// be read is left until the app starts again. Does nothing on a device
+    /// with no reader.
+    public func readPictures() async {
+        guard let reader else { return }
+        while let next = core.nextToRead(), let blob = next.blob {
+            var answer: PictureAnswer?
+            if let picture = await core.file(hash: blob.hash) {
+                answer = await reader.read(picture, type: blob.mime, asking: .standard)
+            }
+            await core.read(
+                id: next.id, model: answer?.model ?? "", answer: answer?.text,
+                width: UInt32(answer?.width ?? 0), height: UInt32(answer?.height ?? 0))
+            sync()
+        }
     }
 
     // MARK: Recording
