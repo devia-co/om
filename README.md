@@ -21,9 +21,9 @@ Last updated: 2026-12-29.
 **Done, newest first (the last four):**
 
 - [x] **Mutation testing on the lines a pull request changes** (ADR 0049), for the backend and the core: a change to those lines that no test notices fails the check.
+- [x] **Android: a release build** (ADR 0050), a third of the size and not open to a debugger. The end-to-end tests run against it, and it is what CI keeps to install.
 - [x] **Android: a signing key of its own**, so that a new build installs over the old one (ADR 0047).
 - [x] **Android: listen to a voice note, and notes about an entry**, typed or said (ADR 0045).
-- [x] **Android: voice notes** (ADR 0044). The phone listens; the core makes the recording, says how long it has been, and sends it.
 
 **Next, in order (the next six):**
 
@@ -31,10 +31,10 @@ Last updated: 2026-12-29.
 - [ ] **Paste a picture, and type its text as it is added** (Mac). Screenshots usually sit on the clipboard.
 - [ ] **Record without opening the window** (Mac). A menu bar item and a global shortcut.
 - [ ] **Android: record with om off the screen**, and keep a recording if the app is closed meanwhile.
-- [ ] **Android: a release build**, smaller and not debuggable, for everyday use.
 - [ ] **The hand-drawn diagram**: photograph a drawing and keep it as a fact, with its description as a derivation.
+- [ ] **A vision model that reads what pictures say**, as a derivation, so that pictures are found by their words.
 
-The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: a vision model that reads what pictures say.
+The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.
 
 ## Running the checks locally
 
@@ -102,10 +102,10 @@ Android app (ADR 0040). Needs a Java development kit (21), the Android SDK with 
 
 ```sh
 cd apps/android
-./gradlew lintDebug assembleDebug
+./gradlew lintRelease assembleRelease
 ```
 
-The result is `apps/android/app/build/outputs/apk/debug/app-debug.apk`. CI builds the same file on every pull request that touches the app or the core, and keeps it as the artifact `om-android` of the run "Android app": download it on the phone and open it to install. Until the app is signed with a key of its own, each build is signed differently, so a new one installs only after the old one is removed.
+The result is `apps/android/app/build/outputs/apk/release/app-release.apk`, the build for everyday use (ADR 0050): shrunk, and not open to a debugger. CI builds the same file on every pull request that touches the app or the core, and keeps it as the artifact `om-android` of the run "Android app": download it on the phone and open it to install. Until the app is signed with a key of its own, each build is signed differently, so a new one installs only after the old one is removed.
 
 Android app end to end (ADR 0041). These run in CI, on an emulator, against the real server program started by `cargo run --example test-server` in `core/`; `apps/android/end-to-end.sh` is what CI runs. Do not run an emulator on the owner's Mac while he works.
 
