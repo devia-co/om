@@ -455,11 +455,14 @@ public final class AppModel {
 
     /// Adds the pictures being shown to the log. A picture counts as having
     /// happened when it was taken, if it says, and now otherwise.
-    public func addOffered() async {
+    /// - Parameter described: whether a reader is to say what they show.
+    ///   Otherwise they are kept and shown to no reader, until that is asked
+    ///   for, picture by picture, with `readAgain`.
+    public func addOffered(described: Bool) async {
         let files = offeredPictures
         offeredPictures = []
         for file in files {
-            await add(picture: file, words: nil)
+            await add(picture: file, words: nil, described: described)
         }
     }
 
@@ -478,10 +481,11 @@ public final class AppModel {
     }
 
     /// Adds the pasted picture to the log, with the words typed about it.
-    public func addPastedPicture(words: String) async {
+    /// - Parameter described: whether a reader is to say what it shows.
+    public func addPastedPicture(words: String, described: Bool) async {
         guard let picture = pastedPicture else { return }
         pastedPicture = nil
-        await add(picture: picture, words: words)
+        await add(picture: picture, words: words, described: described)
     }
 
     /// Lets go of the pasted picture without adding it.
@@ -489,8 +493,13 @@ public final class AppModel {
         pastedPicture = nil
     }
 
-    private func add(picture: Data, words: String?) async {
-        await core.addPicture(file: picture, takenAt: dateTaken(picture)?.milliseconds, words: words)
+    private func add(picture: Data, words: String?, described: Bool) async {
+        let takenAt = dateTaken(picture)?.milliseconds
+        if described {
+            await core.addPicture(file: picture, takenAt: takenAt, words: words)
+        } else {
+            await core.addPictureUnread(file: picture, takenAt: takenAt, words: words)
+        }
         sync()
         // Kept past the next picture, which may go well.
         if let problem = core.state().addingProblem {

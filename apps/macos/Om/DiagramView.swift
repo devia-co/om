@@ -1,11 +1,14 @@
 import OmCore
 import SwiftUI
 
-/// What a reader saw in a picture: the diagram drawn again when it is one,
-/// the description in prose, and what the reader was unsure of.
+/// What a reader saw in a picture: the description in prose and what the
+/// reader was unsure of. The picture itself is what is looked at; a diagram
+/// drawn again from the description is shown only on request, to check the
+/// description against the picture.
 struct PictureDescription: View {
     let model: AppModel
     let entry: Entry
+    @State private var showsDrawing = false
 
     /// A reading is on its way.
     private var isBeingRead: Bool { entry.reading == .waiting || entry.reading == .running }
@@ -27,9 +30,6 @@ struct PictureDescription: View {
         if let description = entry.description {
             Text("What it shows")
                 .font(.headline)
-            if let diagram = description.diagram {
-                DiagramView(diagram: diagram)
-            }
             Text(description.text)
                 .textSelection(.enabled)
                 .accessibilityIdentifier("detail.description")
@@ -43,6 +43,21 @@ struct PictureDescription: View {
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .accessibilityIdentifier("detail.reader")
+            if let diagram = description.diagram {
+                Button(showsDrawing ? "Hide the Drawing" : "Draw It from the Description") {
+                    showsDrawing.toggle()
+                }
+                .accessibilityIdentifier("detail.compare")
+                if showsDrawing {
+                    DiagramView(diagram: diagram)
+                }
+            }
+        } else if entry.reading == nil {
+            // Added without being described: shown to no reader until asked.
+            Button("Describe", systemImage: "text.viewfinder") {
+                Task { await model.readAgain(entry) }
+            }
+            .accessibilityIdentifier("detail.describe")
         } else if isBeingRead {
             // True for as long as it takes, and for good on a server that
             // has no reader.

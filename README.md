@@ -20,10 +20,10 @@ Last updated: 2026-12-31.
 
 **Done, newest first (the last four):**
 
+- [x] **A picture is described only when asked** (ADR 0062). On the Mac, a picture is added, or added and described; one that was not can be described later. The picture is what is shown, and the diagram drawn from its description appears only on request, to check it. The phone follows.
 - [x] **Old entries in the copy on disk**: the Mac's copy of a scope holds everything in it, on screen or not. It is brought in line when the app opens and when the scope or the folder is chosen, and files of entries that left the scope are removed.
 - [x] **Read a picture again**, on request. On the Mac, a button under a picture that was read has it read once more; what it showed stays until the new reading arrives.
 - [x] **Scopes on the phone**: in Android, an entry shows the scope it is in, and is put in one or taken out.
-- [x] **Entries with a scope, and a copy of one scope on the Mac's disk** (ADR 0061). An entry is put in a scope by typing the scope's name on it, and taken out by emptying it; nothing is in a scope unless it was put there. In Settings, the Mac app is told one scope and a folder, and from then on writes the entries of that scope there as plain text files, for other tools on the Mac to read, and removes the ones taken out. Entries in no scope, or in another, are never written.
 
 **Next, in order (the next six):**
 
