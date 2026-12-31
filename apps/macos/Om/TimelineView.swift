@@ -382,7 +382,7 @@ private struct EntryDetailView: View {
                         .accessibilityIdentifier("detail.body")
                 }
                 if entry.isPicture {
-                    PictureDescription(entry: entry)
+                    PictureDescription(model: model, entry: entry)
                 } else if entry.isText {
                     // Nothing to transcribe.
                 } else if let transcript = entry.transcript {

@@ -883,6 +883,26 @@
           }
         }
       }
+    },
+    "Being read again…": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A ser lida outra vez…"
+          }
+        }
+      }
+    },
+    "Read Again": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ler outra vez"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

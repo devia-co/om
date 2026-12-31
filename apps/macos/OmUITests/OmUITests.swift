@@ -262,6 +262,14 @@ final class OmUITests: XCTestCase {
         XCTAssertTrue(text(of: element("detail.doubt", in: app)).contains("a word under the teapot"))
         XCTAssertFalse(element("detail.reading", in: app).exists)
 
+        // Asked to, the app has it read once more, and tells the server
+        // again.
+        XCTAssertEqual(server.readingCount, 1)
+        element("detail.readagain", in: app).click()
+        XCTAssertTrue(eventually { server.readingCount == 2 })
+        XCTAssertTrue(element("detail.readagain", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(element("detail.diagram", in: app).exists)
+
         // A voice note recorded afterwards sits above it; going back to the
         // picture shows it again.
         element("toolbar.record", in: app).click()

@@ -618,6 +618,13 @@ extension AppModel {
         // Nothing waits any more: the reader is not asked again.
         await world.model.readPictures()
         #expect(reader.shown.count == 2)
+
+        // Until one is asked to be read again: that one, once more.
+        let first = try #require(world.model.entries.first)
+        await world.model.readAgain(first)
+        #expect(reader.shown.count == 3)
+        #expect(world.stub.readingCount == 3)
+        #expect(world.model.entries.map(\.reading) == [.done, .done])
     }
 
     @Test func aPictureThatCouldNotBeReadIsLeftUntilTheAppStartsAgain() async throws {
