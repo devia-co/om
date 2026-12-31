@@ -162,6 +162,12 @@ public final class AppModel {
     public private(set) var pictures: [String: Data] = [:]
     /// Pictures that could not be fetched, by the hash of their file.
     public private(set) var missingPictures: Set<String> = []
+    /// The names of the scopes entries are in, as last read.
+    public private(set) var scopes: [String] = []
+    /// The scope whose entries are copied to this Mac's disk, and the folder
+    /// they are copied to. Nothing is written unless there are both.
+    public private(set) var copiedScope: String?
+    public private(set) var copyFolder: URL?
 
     private let core: OmRust.App
     private let watching: Watching
@@ -170,6 +176,9 @@ public final class AppModel {
     private let now: () -> Date
     private let dateTaken: (Data) -> Date?
     private let reader: (any PictureReader)?
+    private let preferences: (any Preferences)?
+    static let copiedScopeKey = "copy.scope"
+    static let copyFolderKey = "copy.folder"
     /// The search the entries on screen answer.
     private var search = ""
     /// Counts requests to play, so that an older one ending does not undo a
@@ -183,9 +192,11 @@ public final class AppModel {
     ///   - dateTaken: when a picture says it was taken, if it says.
     ///   - reader: what reads pictures, if this device has something that
     ///     can.
+    ///   - preferences: where the choice of what to copy to disk is kept.
     public init(
         server: URL, folder: URL, sessions: any SessionStore, microphone: any Microphone, player: any Player,
-        now: @escaping () -> Date, dateTaken: @escaping (Data) -> Date?, reader: (any PictureReader)? = nil
+        now: @escaping () -> Date, dateTaken: @escaping (Data) -> Date?, reader: (any PictureReader)? = nil,
+        preferences: (any Preferences)? = nil
     ) {
         let watching = Watching()
         var address = server.absoluteString
@@ -199,6 +210,11 @@ public final class AppModel {
         self.now = now
         self.dateTaken = dateTaken
         self.reader = reader
+        self.preferences = preferences
+        // What was chosen last time is copied this time too.
+        copiedScope = preferences?.text(for: Self.copiedScopeKey)
+        copyFolder = preferences?.text(for: Self.copyFolderKey).map { URL(filePath: $0, directoryHint: .isDirectory) }
+        core.copyScope(scope: copiedScope, folder: copyFolder?.path(percentEncoded: false))
         // The core says so from threads of its own, whenever something
         // changes; what it says is read here, on the main thread.
         watching.attach { [weak self] in
@@ -578,6 +594,35 @@ public final class AppModel {
         }
     }
 
+    // MARK: Scopes
+
+    /// Reads the names of the scopes in use.
+    public func loadScopes() async {
+        scopes = await core.scopes()
+    }
+
+    /// Puts an entry in a scope, or in none. The entry itself is not
+    /// changed: the server is told with a mark about it.
+    public func put(_ entry: Entry, in scope: String?) async {
+        await core.putInScope(id: entry.id, scope: scope)
+        sync()
+        await loadScopes()
+    }
+
+    /// Chooses the scope whose entries are copied to this Mac's disk, and
+    /// the folder they go to. From then on, entries read from the server
+    /// that are in that scope are written there as plain text, and no
+    /// others. Without a scope or without a folder, nothing more is written.
+    public func copy(scope: String?, to folder: URL?) {
+        let name = scope?.trimmingCharacters(in: .whitespacesAndNewlines)
+        copiedScope = name.flatMap { $0.isEmpty ? nil : $0 }
+        copyFolder = folder
+        let path = folder?.path(percentEncoded: false)
+        preferences?.keep(copiedScope, for: Self.copiedScopeKey)
+        preferences?.keep(path, for: Self.copyFolderKey)
+        core.copyScope(scope: copiedScope, folder: path)
+    }
+
     /// The session ended: nothing of it stays in this window.
     private func leave() {
         microphone.stop()
@@ -594,6 +639,7 @@ public final class AppModel {
         recordingAbout = nil
         pictures = [:]
         missingPictures = []
+        scopes = []
         searchText = ""
     }
 }

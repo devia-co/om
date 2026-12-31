@@ -12,6 +12,8 @@ public struct Entry: Identifiable, Equatable, Sendable {
     public let body: String?
     /// The earlier entry this one annotates, if any.
     public let parentID: String?
+    /// The scope the person has put it in, if any.
+    public let scope: String?
     /// When it happened, which may be well before it reached the server.
     public let occurredAt: Date
     /// When the server received it.
@@ -33,6 +35,7 @@ public struct Entry: Identifiable, Equatable, Sendable {
         kind = entry.kind
         body = entry.body
         parentID = entry.parentId
+        scope = entry.scope
         occurredAt = Date(milliseconds: entry.occurredAt)
         recordedAt = Date(milliseconds: entry.recordedAt)
         blob = entry.blob.map {

@@ -16,23 +16,23 @@ A personal, chronological, append-only log of facts (voice notes, annotated imag
 
 Updated by every pull request that finishes or adds a step (rule 14 in `CLAUDE.md`). The full order of work and its reasoning are in `docs/design.md`.
 
-Last updated: 2026-12-30.
+Last updated: 2026-12-31.
 
 **Done, newest first (the last four):**
 
+- [x] **Entries with a scope, and a copy of one scope on the Mac's disk** (ADR 0061). An entry is put in a scope by typing the scope's name on it, and taken out by emptying it; nothing is in a scope unless it was put there. In Settings, the Mac app is told one scope and a folder, and from then on writes the entries of that scope there as plain text files, for other tools on the Mac to read, and removes the ones taken out. Entries in no scope, or in another, are never written.
 - [x] **The Mac reads pictures** (ADR 0058). While it is open, the app has Claude Code, without a window and under the owner's sign-in, read each picture that waits, and tells the server what it shows. No API and no key. A photograph from the phone is read the next time the Mac app is open.
 - [x] **What a picture shows, on screen** (Mac and Android): the description under the picture, what the reader was unsure of, and a diagram drawn again from the data, in the arrangement it was drawn in.
 - [x] **The server keeps what a picture shows** (ADR 0057). Every picture waits to be read, as recordings wait to be transcribed. A reading is prose plus, for a diagram, the diagram as data: every box, line and word, where it was drawn. Search finds a picture by a word written in it.
-- [x] **Record without opening the window** (Mac). An item in the menu bar, and Control-Option-Command-R from any app, start and stop a voice note; stopped, it waits to be listened to and added, there or in the window.
 
 **Next, in order (the next six):**
 
-- [ ] **Entries with a scope, and a copy of one scope on the Mac's disk**: an entry belongs to a scope only when it is explicitly marked so, and the Mac app keeps a plain copy of the entries of one chosen scope on disk, for other tools on the Mac to read. Nothing more than that: no two-way sync, and a copy that is a little behind is fine.
 - [ ] **Five real drawings**: the owner photographs five of his own, and the instructions given to the reader, and the model it uses, are tuned on what comes back.
 - [ ] **Read a picture again**, on request, from the Mac: one picture, or all of them when a better reader arrives.
 - [ ] **Say why a picture was not read**, on the Mac: Claude Code missing, not signed in, or out of its allowance.
 - [ ] **Photographs from an iPhone or a recent Android** (HEIC) shown on every device.
 - [ ] **A cheaper reader behind an API**, on the server, if reading only while the Mac is open gets in the way.
+- [ ] **Scopes on the phone**: put an entry in a scope, and see which one it is in, from Android.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.

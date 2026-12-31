@@ -803,6 +803,86 @@
           }
         }
       }
+    },
+    "Choose": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolher"
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolher…"
+          }
+        }
+      }
+    },
+    "Entries in this scope are written to the folder as plain text files, so that other tools on this Mac can read them. Entries in no scope, or in another, are never written.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As entradas deste âmbito são escritas na pasta como ficheiros de texto simples, para que outras ferramentas neste Mac as possam ler. As entradas sem âmbito, ou de outro âmbito, nunca são escritas."
+          }
+        }
+      }
+    },
+    "Folder": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pasta"
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum"
+          }
+        }
+      }
+    },
+    "None chosen": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhuma escolhida"
+          }
+        }
+      }
+    },
+    "Scope": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Âmbito"
+          }
+        }
+      }
+    },
+    "Scope to copy": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Âmbito a copiar"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
