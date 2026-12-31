@@ -35,6 +35,10 @@ adb pull /sdcard/end-to-end.mp4 "$video/end-to-end-android.mp4"
 results=app/build/outputs/androidTest-results/connected/release
 ran=$(cat "$results"/*.xml 2>/dev/null | grep -o '<testsuite [^>]*' | grep -o ' tests="[0-9]*"' | tr -dc '0-9\n' | paste -sd+ - | bc)
 echo "Tests that ran: ${ran:-0}"
+# What the runner wrote down, whatever the outcome: it is short, and it is
+# the only account of what the tests did.
+cat "$results"/*.xml 2>/dev/null | head -n 60
+adb logcat -d -t 8000 | grep -E "TestRunner|AndroidJUnitRunner|MonitoringInstr|ActivityScenario|co.devia.om" | head -n 80
 if [ "$result" -eq 0 ] && [ "${ran:-0}" -lt 1 ]; then
     echo "No test ran. That is a failure, whatever the build says."
     result=1
