@@ -41,6 +41,16 @@
         }
       }
     },
+    "Look for new entries (⌘R). The timeline also looks by itself every few seconds.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procurar entradas novas (⌘R). A cronologia também procura sozinha de poucos em poucos segundos."
+          }
+        }
+      }
+    },
     "No entries yet": {
       "localizations": {
         "pt-PT": {

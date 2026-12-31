@@ -855,6 +855,14 @@ extension AppModel {
         #expect(notes.map(\.kind).sorted() == ["text", "voice"])
         #expect(notes.allSatisfy { $0.parentID == picture.id })
         #expect(world.stub.createdAnnotationCount == 2)
+
+        // They are with the picture, and not in the timeline.
+        #expect(world.model.entries.count == 3)
+        #expect(world.model.rows.map(\.id) == [picture.id])
+        // Searched for, a note is a result like any other.
+        world.model.searchText = "login"
+        await world.model.applySearch()
+        #expect(world.model.rows.map(\.body) == ["The error shows after login."])
     }
 
     @Test func aNoteThatCannotBeSentWaitsWithItsWords() async throws {

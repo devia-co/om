@@ -123,6 +123,9 @@ public final class AppModel {
     public private(set) var isBusy = false
     /// Newest first.
     public private(set) var entries: [Entry] = []
+    /// What the timeline lists: the entries, without the notes about another
+    /// entry, which are shown with it. The core says which.
+    public private(set) var rows: [Entry] = []
     public private(set) var canLoadMore = false
     /// The entries on screen are search results, not the whole timeline.
     public private(set) var isSearching = false
@@ -636,6 +639,7 @@ public final class AppModel {
         isSearching = !search.isEmpty
 
         entries = state.entries.map(Entry.init)
+        rows = core.rows().map(Entry.init)
         unsent = state.unsent.map(Unsent.init)
         if let id = watching.arrived(in: state), let entry = entries.first(where: { $0.id == id }) {
             // An annotation leaves the entry it is about on screen, where it

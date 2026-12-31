@@ -379,15 +379,17 @@ final class OmUITests: XCTestCase {
         server.finishTranscriptions(with: "This is a test recording.")
         XCTAssertTrue(eventually { self.text(of: annotations.element(boundBy: 1)).contains("This is a test recording.") })
 
-        // Each is also an entry of its own in the timeline, and leads back
-        // to the picture.
+        // They are with the picture, and are not rows of the timeline.
         let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
-        XCTAssertEqual(rows.count, 3)
-        rows.element(boundBy: 1).click()
-        XCTAssertTrue(element("detail.parent", in: app).waitForExistence(timeout: 5))
-        XCTAssertEqual(text(of: element("detail.body", in: app)), "The error shows after login.")
-        element("detail.parent", in: app).click()
-        XCTAssertTrue(element("detail.picture", in: app).waitForExistence(timeout: 5))
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertFalse(text(of: rows.element(boundBy: 0)).contains("The error shows after login."))
+
+        // Searched for, a note is found like any other entry.
+        let search = app.searchFields.firstMatch
+        search.click()
+        search.typeText("login")
+        XCTAssertTrue(eventually { self.text(of: rows.element(boundBy: 0)).contains("The error shows after login.") })
+        XCTAssertEqual(rows.count, 1)
     }
 
     @MainActor
