@@ -708,7 +708,8 @@ private fun Detail(
                 said(entry)?.let { Text(it, modifier = Modifier.testTag("detail.words")) }
                 Listen(entry, playing, om)
                 entry.transcript?.let { Text(it.model, style = MaterialTheme.typography.labelSmall) }
-                Shown(entry, om)
+                // Only a picture is described; a recording is transcribed.
+                if (entry.kind == "image") Shown(entry, om)
                 problem?.let {
                     Text(
                         stringResource(it),

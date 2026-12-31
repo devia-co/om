@@ -71,3 +71,4 @@ One file per decision, numbered, never renumbered.
 | 0061 | An entry is put in a scope by a mark; the Mac copies one scope to disk | accepted |
 | 0062 | A picture is described only when the owner asks; the picture itself is what is shown | accepted |
 | 0063 | A description of a diagram is checked by drawing it and comparing the drawing with the picture | accepted |
+| 0064 | The Android end-to-end tests run in an unshrunk build; the shrunk one is opened | accepted |

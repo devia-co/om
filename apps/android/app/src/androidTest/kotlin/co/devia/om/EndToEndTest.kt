@@ -314,6 +314,8 @@ class EndToEndTest {
 
         // A note written about it, and one said about it.
         screen.onNodeWithTag("detail.add").assertIsNotEnabled()
+        // A recording is not offered to be described: that is for pictures.
+        screen.onAllNodesWithTag("detail.describe").assertCountEquals(0)
         screen.onNodeWithTag("detail.write").performTextInput("Sobre a gravação")
         screen.onNodeWithTag("detail.add").performClick()
         keyboardAway()

@@ -1,7 +1,7 @@
 # 0050. The Android app people install is a release build, and the tests run against it
 
 Date: 2026-12-30
-Status: accepted
+Status: accepted; running the tests against this build is replaced by [ADR 0064](0064-the-android-tests-run-in-an-unshrunk-build.md)
 
 ## Context
 Until now CI kept the debug build to install: 59 MB, open to a debugger, and with every library whole. That was fine to get going. For everyday use the owner should have what an app normally is: smaller, and closed.
