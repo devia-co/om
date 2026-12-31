@@ -12,6 +12,7 @@ use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::{
     blobs::BlobStore,
@@ -241,6 +242,53 @@ pub async fn run(
     stop: impl Future<Output = ()> + Send + 'static,
 ) {
     jobs::run(db, blobs, Arc::new(Reads(reader)), pause, stop).await
+}
+
+/// Keeps a reading made outside the server, by an app that asked a reader
+/// of its own: stored like any other, and the picture no longer waits.
+/// Sent again, it is stored again, and the newest is the one shown.
+/// Returns `false`, keeping nothing, when `owner_id` has no such picture.
+pub async fn keep(
+    db: &PgPool,
+    owner_id: Uuid,
+    entry_id: Uuid,
+    model: &str,
+    reading: &Reading,
+) -> Result<bool, sqlx::Error> {
+    // The derivation and the job's new status are saved together, as when
+    // the server's own worker reads.
+    let mut saving = db.begin().await?;
+    let kept = sqlx::query!(
+        "INSERT INTO derivations (entry_id, kind, model, content, detail)
+         SELECT e.id, $3, $4, $5, $6 FROM entries e
+         WHERE e.id = $1 AND e.owner_id = $2 AND e.kind = 'image'",
+        entry_id,
+        owner_id,
+        DERIVATION,
+        model,
+        reading.searched(),
+        serde_json::json!({
+            "description": reading.description,
+            "diagram": reading.diagram,
+            "doubts": reading.doubts,
+        })
+    )
+    .execute(&mut *saving)
+    .await?
+    .rows_affected()
+        == 1;
+    if kept {
+        sqlx::query!(
+            "UPDATE jobs SET status = 'done', last_error = NULL, updated_at = now()
+             WHERE entry_id = $1 AND kind = $2 AND status <> 'done'",
+            entry_id,
+            JOB
+        )
+        .execute(&mut *saving)
+        .await?;
+    }
+    saving.commit().await?;
+    Ok(kept)
 }
 
 /// Asks for every picture to be read again: those already read, to be read
