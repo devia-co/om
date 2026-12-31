@@ -27,12 +27,12 @@ Last updated: 2026-12-30.
 
 **Next, in order (the next six):**
 
+- [ ] **Entries with a scope, and a copy of one scope on the Mac's disk**: an entry belongs to a scope only when it is explicitly marked so, and the Mac app keeps a plain copy of the entries of one chosen scope on disk, for other tools on the Mac to read. Nothing more than that: no two-way sync, and a copy that is a little behind is fine.
 - [ ] **Five real drawings**: the owner photographs five of his own, and the instructions given to the reader, and the model it uses, are tuned on what comes back.
 - [ ] **Read a picture again**, on request, from the Mac: one picture, or all of them when a better reader arrives.
 - [ ] **Say why a picture was not read**, on the Mac: Claude Code missing, not signed in, or out of its allowance.
 - [ ] **Photographs from an iPhone or a recent Android** (HEIC) shown on every device.
 - [ ] **A cheaper reader behind an API**, on the server, if reading only while the Mac is open gets in the way.
-- [ ] **Semantic search**, once keyword search is what limits finding things.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.

@@ -864,6 +864,14 @@
           },
           "text": {
             "type": "string"
+          },
+          "width": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "How wide the words are in the picture, when the reader said.\nReadings kept before readers said it have none."
           }
         }
       },
@@ -913,6 +921,24 @@
               "null"
             ],
             "description": "The words written on it, if any."
+          },
+          "text_at": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number",
+              "format": "float"
+            },
+            "description": "The middle of those words, when the reader said where they are."
+          },
+          "text_fill": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The colour of the mark the words sit on, as `#rrggbb`, when they sit\non one: a numbered disc on an arrow, say."
           },
           "to": {
             "type": [
@@ -1106,6 +1132,16 @@
           "id": {
             "type": "string",
             "description": "A name for links to refer to; unique within the diagram."
+          },
+          "line_colours": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "The colour of each of those lines, in the same order, as `#rrggbb`,\nwith none for the usual ink. Empty when every line is the usual."
           },
           "lines": {
             "type": "array",

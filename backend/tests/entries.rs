@@ -899,7 +899,11 @@ async fn a_picture_that_was_read_comes_back_with_what_it_shows() {
             { "from": "app", "to": "db", "route": [[240.0, 80.0], [440.0, 80.0]],
               "arrow": "end", "dashed": false, "text": "HTTPS", "stroke": null },
         ],
-        "texts": [{ "at": [400.0, 300.0], "text": "draft", "colour": null }],
+        // One whose width the reader gave, and one from before readers did.
+        "texts": [
+            { "at": [400.0, 300.0], "width": 60.0, "text": "draft", "colour": null },
+            { "at": [10.0, 20.0], "text": "v1", "colour": null },
+        ],
     });
     describe(
         &client,

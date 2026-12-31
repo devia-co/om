@@ -76,6 +76,9 @@ pub struct Diagram {
     pub links: Vec<Link>,
     /// Words that stand on their own.
     pub texts: Vec<Label>,
+    /// How tall the letters of words along a link are, in the diagram's
+    /// units: the size most of its words have.
+    pub text_size: f32,
 }
 
 /// One outline in a diagram and the words inside it.
@@ -89,6 +92,9 @@ pub struct Shape {
     /// `rectangle`, `rounded`, `ellipse`, `diamond` or `cylinder`.
     pub outline: String,
     pub lines: Vec<String>,
+    /// The colour of each line, in the same order, none for the usual;
+    /// empty when every line is the usual.
+    pub line_colours: Vec<Option<u32>>,
     /// Whether it holds other shapes: its words then sit at its top left.
     pub group: bool,
     pub dashed: bool,
@@ -96,6 +102,11 @@ pub struct Shape {
     /// means the usual.
     pub fill: Option<u32>,
     pub stroke: Option<u32>,
+    /// How tall its letters are, in the diagram's units, for its words to
+    /// fit inside it.
+    pub text_size: f32,
+    /// Its fill is dark: words on it are written in white.
+    pub light_words: bool,
 }
 
 /// One line or arrow in a diagram.
@@ -109,6 +120,13 @@ pub struct Link {
     pub arrow: String,
     pub dashed: bool,
     pub text: Option<String>,
+    /// The middle of its words, when the reader said where they are;
+    /// otherwise they go on the middle of the line.
+    pub text_at: Option<Point>,
+    /// The colour of the mark its words sit on, when they sit on one.
+    pub text_fill: Option<u32>,
+    /// That mark is dark: the words on it are written in white.
+    pub light_text: bool,
     pub stroke: Option<u32>,
 }
 
@@ -124,6 +142,8 @@ pub struct Label {
     pub at: Point,
     pub text: String,
     pub colour: Option<u32>,
+    /// How tall its letters are, in the diagram's units.
+    pub size: f32,
 }
 
 /// The diagram as the server writes it, with positions as lists of numbers.
@@ -151,6 +171,8 @@ mod wire {
         #[serde(default)]
         lines: Vec<String>,
         #[serde(default)]
+        line_colours: Vec<Option<String>>,
+        #[serde(default)]
         group: bool,
         #[serde(default)]
         dashed: bool,
@@ -173,12 +195,18 @@ mod wire {
         #[serde(default)]
         text: Option<String>,
         #[serde(default)]
+        text_at: Option<[f32; 2]>,
+        #[serde(default)]
+        text_fill: Option<String>,
+        #[serde(default)]
         stroke: Option<String>,
     }
 
     #[derive(Deserialize)]
     struct Label {
         at: [f32; 2],
+        #[serde(default)]
+        width: Option<f32>,
         text: String,
         #[serde(default)]
         colour: Option<String>,
@@ -196,32 +224,109 @@ mod wire {
         plain.then(|| u32::from_str_radix(digits, 16).expect("six hexadecimal digits"))
     }
 
+    /// A letter is about this wide, and a line of words about this tall,
+    /// for letters one unit tall.
+    const LETTER: f32 = 0.57;
+    const LINE: f32 = 1.25;
+
+    /// How wide `text` is with letters one unit tall.
+    fn span(text: &str) -> f32 {
+        text.chars().count().max(1) as f32 * LETTER
+    }
+
+    /// How tall letters can be for these lines to fit, with a little room
+    /// to spare, in a box this wide and this tall.
+    fn fitting(lines: &[String], wide: f32, high: f32) -> f32 {
+        let longest = lines.iter().map(|line| span(line)).fold(LETTER, f32::max);
+        let across = wide * 0.9 / longest;
+        let down = high * 0.85 / (lines.len().max(1) as f32 * LINE);
+        across.min(down).max(0.0)
+    }
+
+    /// Whether a colour is dark enough for white words to read on it: its
+    /// brightness, as the eye weighs red, green and blue, is under half.
+    fn dark(colour: Option<u32>) -> bool {
+        colour.is_some_and(|colour| {
+            let part = |shift: u32| (colour >> shift) & 0xff;
+            299 * part(16) + 587 * part(8) + 114 * part(0) < 128_000
+        })
+    }
+
+    /// The one in the middle, when they are put in order.
+    fn middle(mut sizes: Vec<f32>) -> Option<f32> {
+        sizes.sort_by(f32::total_cmp);
+        sizes.get(sizes.len() / 2).copied()
+    }
+
     impl From<Diagram> for super::Diagram {
         fn from(diagram: Diagram) -> Self {
+            // The size most words have: what fits the boxes, or failing
+            // boxes what the loose words measure, or failing both a size
+            // that reads on a drawing this wide. Kept within what reads.
+            let wide = diagram.size[0].max(1.0);
+            let boxes = diagram
+                .shapes
+                .iter()
+                .filter(|shape| !shape.group && !shape.lines.is_empty());
+            let fits = boxes.map(|shape| {
+                fitting(
+                    &shape.lines,
+                    shape.at[2] - shape.at[0],
+                    shape.at[3] - shape.at[1],
+                )
+            });
+            let measured = diagram
+                .texts
+                .iter()
+                .filter_map(|label| Some(label.width? / span(&label.text)));
+            let usual = middle(fits.collect())
+                .or_else(|| middle(measured.collect()))
+                .unwrap_or(wide / 50.0)
+                .clamp(wide / 160.0, wide / 30.0);
             super::Diagram {
+                text_size: usual,
                 width: diagram.size[0],
                 height: diagram.size[1],
                 shapes: diagram
                     .shapes
                     .into_iter()
-                    .map(|shape| super::Shape {
-                        id: shape.id,
-                        left: shape.at[0],
-                        top: shape.at[1],
-                        right: shape.at[2],
-                        bottom: shape.at[3],
-                        outline: shape.outline,
-                        lines: shape.lines,
-                        group: shape.group,
-                        dashed: shape.dashed,
-                        fill: colour(shape.fill),
-                        stroke: colour(shape.stroke),
+                    .map(|shape| {
+                        // A group's words are a title at its top; a box's
+                        // fill it, without towering over the others'.
+                        let wide = shape.at[2] - shape.at[0];
+                        let high = shape.at[3] - shape.at[1];
+                        let text_size = if shape.group {
+                            usual.min(fitting(&shape.lines, wide, f32::MAX))
+                        } else {
+                            fitting(&shape.lines, wide, high).min(usual * 1.2)
+                        };
+                        let fill = colour(shape.fill);
+                        super::Shape {
+                            id: shape.id,
+                            left: shape.at[0],
+                            top: shape.at[1],
+                            right: shape.at[2],
+                            bottom: shape.at[3],
+                            outline: shape.outline,
+                            lines: shape.lines,
+                            line_colours: shape.line_colours.into_iter().map(colour).collect(),
+                            group: shape.group,
+                            dashed: shape.dashed,
+                            light_words: dark(fill),
+                            fill,
+                            stroke: colour(shape.stroke),
+                            text_size,
+                        }
                     })
                     .collect(),
                 links: diagram
                     .links
                     .into_iter()
-                    .map(|link| super::Link {
+                    .map(|mut link| (colour(link.text_fill.take()), link))
+                    .map(|(text_fill, link)| super::Link {
+                        text_at: link.text_at.map(point),
+                        text_fill,
+                        light_text: dark(text_fill),
                         from: link.from,
                         to: link.to,
                         route: link.route.into_iter().map(point).collect(),
@@ -236,6 +341,11 @@ mod wire {
                     .into_iter()
                     .map(|label| super::Label {
                         at: point(label.at),
+                        // As wide as it was in the picture, when that is
+                        // known; a heading may be larger than the rest.
+                        size: label
+                            .width
+                            .map_or(usual, |width| (width / span(&label.text)).min(usual * 2.5)),
                         text: label.text,
                         colour: colour(label.colour),
                     })

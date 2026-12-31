@@ -215,6 +215,17 @@ The Android app exists first for photographs: from the phone's gallery, and take
 
 - **DNS record `om.devia.co`.** DNS for `devia.co` is served by Gandi. The owner creates the record pointing at the server by hand in Gandi's panel once the server exists (decided 2026-12-27, to move faster). To resolve later: manage it in Terraform with a Gandi personal access token restricted to `devia.co` and DNS records only. Declare that single record, never the whole zone, because the domain has live email (MX) records that must not be touched. Until then, give the server a stable address so the record does not need changing when the machine is replaced.
 
+## Where this is heading: a layer for writing, above the log
+
+Notes from the owner, 31 December 2026. A direction, not a decision: nothing here is built or scheduled, and it is expected to grow a little at a time.
+
+- **A simplified Notion inside om.** Documents the owner creates and edits in om itself. He needs this anyway: it is the layer for *making* things, above the append-only base. How a document that changes sits on facts that never do is not worked out (each edit a new fact, and the document what they add up to, is the obvious reading).
+- **om is the source.** What the owner writes lives in om first. From there it can be *projected* into Notion, through Notion's MCP server with Claude Code running without a window, as the Mac already does to read pictures (ADR 0058).
+- **Notion's format is its own**, so some of what can be edited in om will not carry over, and the other way round. Accepted.
+- **Later, documents made by others.** Seen in om, with the owner's edits made in om and sent on to Notion.
+- **The same shape is expected for Slack**: om as the place where the owner reads and writes, the other service as where it is projected.
+- **Before any of that, smaller steps discussed the same day:** entries given a scope, with those of a chosen scope copied to the Mac's disk for other tools (in the plan); recording that he did something in Notion (a comment, an edit) as an entry in his day, possibly from a browser extension that only watches what he does there. The extension needs JavaScript, which the owner has not yet agreed to (rule 13).
+
 ## Open questions
 
 1. Which transcription API replaces the placeholder, and when.

@@ -87,7 +87,7 @@ final class FakeReader: PictureReader {
         let answer = #"""
             {"description":"A kettle and a teapot.","is_diagram":true,
              "shapes":[{"id":"kettle","left":100,"top":400,"right":400,"bottom":600,"outline":"rectangle",
-                        "lines":["Kettle"],"group":false,"dashed":false,"fill":"","stroke":""}],
+                        "lines":["Kettle"],"line_colours":[],"group":false,"dashed":false,"fill":"","stroke":""}],
              "links":[],"texts":[],"doubts":["the lid"]}
             """#
         return PictureAnswer(text: answer, model: "fake reader", width: 800, height: 400)

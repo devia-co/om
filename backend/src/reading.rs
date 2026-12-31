@@ -63,6 +63,10 @@ pub struct Shape {
     /// The words inside, line by line, as written.
     #[serde(default)]
     pub lines: Vec<String>,
+    /// The colour of each of those lines, in the same order, as `#rrggbb`,
+    /// with none for the usual ink. Empty when every line is the usual.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub line_colours: Vec<Option<String>>,
     /// Whether it holds other shapes: its words then sit at its top left.
     #[serde(default)]
     pub group: bool,
@@ -101,6 +105,13 @@ pub struct Link {
     /// The words written on it, if any.
     #[serde(default)]
     pub text: Option<String>,
+    /// The middle of those words, when the reader said where they are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_at: Option<[f32; 2]>,
+    /// The colour of the mark the words sit on, as `#rrggbb`, when they sit
+    /// on one: a numbered disc on an arrow, say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_fill: Option<String>,
     /// Its colour, as `#rrggbb`, when it is not the usual ink.
     #[serde(default)]
     pub stroke: Option<String>,
@@ -115,6 +126,10 @@ fn end() -> String {
 pub struct Label {
     /// The middle of the words.
     pub at: [f32; 2],
+    /// How wide the words are in the picture, when the reader said.
+    /// Readings kept before readers said it have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f32>,
     pub text: String,
     /// The colour, as `#rrggbb`, when it is not the usual ink.
     #[serde(default)]
