@@ -627,6 +627,21 @@ extension AppModel {
         #expect(world.model.entries.map(\.reading) == [.done, .done])
     }
 
+    @Test func aPictureIsNotReadTwiceAtOnce() async throws {
+        let reader = FakeReader()
+        let world = try await World.signedIn(reader: reader)
+        await world.model.offerAndAdd([pngPicture])
+
+        // Asked twice at the same moment, as the button and the timeline's
+        // own turn can.
+        async let one: Void = world.model.readPictures()
+        async let other: Void = world.model.readPictures()
+        _ = await (one, other)
+
+        #expect(reader.shown.count == 1)
+        #expect(world.stub.readingCount == 1)
+    }
+
     @Test func aPictureThatCouldNotBeReadIsLeftUntilTheAppStartsAgain() async throws {
         let reader = FakeReader()
         reader.isBlind = true

@@ -279,9 +279,14 @@ public final class AppModel {
     /// Has each picture that waits to be read read, newest first, and
     /// tells the server what it shows (ADR 0058). A picture that could not
     /// be read is left until the app starts again. Does nothing on a device
-    /// with no reader.
+    /// with no reader, and nothing while it is already at it: a picture is
+    /// never read twice at once, however often this is asked.
+    private var isReadingPictures = false
+
     public func readPictures() async {
-        guard let reader else { return }
+        guard let reader, !isReadingPictures else { return }
+        isReadingPictures = true
+        defer { isReadingPictures = false }
         while let next = core.nextToRead(), let blob = next.blob {
             var answer: PictureAnswer?
             if let picture = await core.file(hash: blob.hash) {
