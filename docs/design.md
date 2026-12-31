@@ -226,6 +226,17 @@ Notes from the owner, 31 December 2026. A direction, not a decision: nothing her
 - **The same shape is expected for Slack**: om as the place where the owner reads and writes, the other service as where it is projected.
 - **Before any of that, smaller steps discussed the same day:** entries given a scope, with those of a chosen scope copied to the Mac's disk for other tools (in the plan); recording that he did something in Notion (a comment, an edit) as an entry in his day, possibly from a browser extension that only watches what he does there. The extension needs JavaScript, which the owner has not yet agreed to (rule 13).
 
+## Where this is heading: what is made of a picture
+
+Direction the owner set out on 31 December 2026. Only the first point is being built now; the rest is noted so that it is not lost.
+
+- **The picture is what is looked at.** On coming back to an entry, the original is shown, as it is. A diagram drawn again from its description is not shown beside it: where the original is good, the second drawing adds nothing.
+- **The description in words is the part that matters**, down to the colours. It is what search finds, and what stays when the original is a poor photograph.
+- **Drawing it again is a check, not a view.** The diagram is drawn from the description and compared with the original, to confirm that the description is right. How the comparison is made (by eye, on request; or by a reader shown both) is not decided.
+- **Later, simpler versions.** A drawing made from the description could show the same thing with less detail, in the colours of the original.
+- **Later still, a style of om's own.** Diagrams come from many hands and tools, and each of those changes over time. Showing the quick version always in one familiar style would spare the effort of adapting to each author's. Not worth the time yet.
+- **Describing every picture, not only diagrams**: a road map, a photograph. It would help search. It also means pictures of people and places are described in words and kept, which raises questions of personal data even in a log for one person, and needs care before it is relied on. Today every picture added is already sent to the reader and described; that is to be looked at again with this in mind.
+
 ## Open questions
 
 1. Which transcription API replaces the placeholder, and when.
