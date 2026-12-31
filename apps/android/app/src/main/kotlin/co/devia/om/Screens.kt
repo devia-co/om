@@ -695,24 +695,47 @@ private fun Shown(entry: Entry, om: Om) {
         }
         return
     }
-    Text(stringResource(R.string.what_it_shows), style = MaterialTheme.typography.titleSmall)
-    Text(description.text, modifier = Modifier.testTag("detail.description"))
-    description.doubts.forEach {
+    // The diagram drawn from the description was compared with the picture
+    // by a reader, on the Mac that had it read (ADR 0063).
+    description.check?.let { check ->
         Text(
-            stringResource(R.string.unsure_of, it),
+            stringResource(if (check.matches) R.string.check_matches else R.string.check_differs),
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.testTag("detail.doubt"),
+            modifier = Modifier.testTag("detail.check"),
         )
-    }
-    Text(description.model, style = MaterialTheme.typography.labelSmall)
-    // The picture is what is looked at. The diagram drawn again from the
-    // description is shown only on request, to check one against the other.
-    description.diagram?.let { diagram ->
-        var drawn by rememberSaveable(entry.id) { mutableStateOf(false) }
-        TextButton(onClick = { drawn = !drawn }, modifier = Modifier.testTag("detail.compare")) {
-            Text(stringResource(if (drawn) R.string.hide_the_drawing else R.string.draw_from_description))
+        check.differences.forEach {
+            Text(
+                stringResource(R.string.differs, it),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("detail.difference"),
+            )
         }
-        if (drawn) DiagramView(diagram, Modifier.testTag("detail.diagram"))
+    }
+    // The words are kept and searched, and seldom read: folded away until
+    // asked for.
+    var open by rememberSaveable(entry.id) { mutableStateOf(false) }
+    TextButton(onClick = { open = !open }, modifier = Modifier.testTag("detail.showdescription")) {
+        Text((if (open) "▾ " else "▸ ") + stringResource(R.string.what_it_shows))
+    }
+    if (open) {
+        Text(description.text, modifier = Modifier.testTag("detail.description"))
+        description.doubts.forEach {
+            Text(
+                stringResource(R.string.unsure_of, it),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("detail.doubt"),
+            )
+        }
+        Text(description.model, style = MaterialTheme.typography.labelSmall)
+        // The picture is what is looked at. The diagram drawn again from the
+        // description is shown only on request, to check one against the other.
+        description.diagram?.let { diagram ->
+            var drawn by rememberSaveable(entry.id) { mutableStateOf(false) }
+            TextButton(onClick = { drawn = !drawn }, modifier = Modifier.testTag("detail.compare")) {
+                Text(stringResource(if (drawn) R.string.hide_the_drawing else R.string.draw_from_description))
+            }
+            if (drawn) DiagramView(diagram, Modifier.testTag("detail.diagram"))
+        }
     }
 }
 

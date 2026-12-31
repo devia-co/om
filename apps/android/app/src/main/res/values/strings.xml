@@ -67,4 +67,7 @@
     <string name="describe">Describe</string>
     <string name="draw_from_description">Draw it from the description</string>
     <string name="hide_the_drawing">Hide the drawing</string>
+    <string name="check_matches">Checked against the picture: the description matches it.</string>
+    <string name="check_differs">Checked against the picture: differences remain.</string>
+    <string name="differs">Differs: %1$s</string>
 </resources>

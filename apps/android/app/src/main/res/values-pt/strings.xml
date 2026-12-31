@@ -67,4 +67,7 @@
     <string name="describe">Descrever</string>
     <string name="draw_from_description">Desenhar a partir da descrição</string>
     <string name="hide_the_drawing">Esconder o desenho</string>
+    <string name="check_matches">Verificada contra a imagem: a descrição corresponde.</string>
+    <string name="check_differs">Verificada contra a imagem: ficaram diferenças.</string>
+    <string name="differs">Difere: %1$s</string>
 </resources>
