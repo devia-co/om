@@ -24,21 +24,22 @@ private struct World {
 
     init(
         session: String? = nil, folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil },
-        reader: (any PictureReader)? = nil
+        reader: (any PictureReader)? = nil, preferences: (any Preferences)? = nil, stub: StubServer? = nil
     ) throws {
-        stub = try StubServer()
+        self.stub = try stub ?? StubServer()
         sessions = FakeSessions(session)
         model = AppModel(
-            server: stub.url, folder: folder, sessions: sessions, microphone: microphone, player: player,
-            now: { World.now }, dateTaken: dateTaken, reader: reader)
+            server: self.stub.url, folder: folder, sessions: sessions, microphone: microphone, player: player,
+            now: { World.now }, dateTaken: dateTaken, reader: reader, preferences: preferences)
     }
 
     /// A model that has signed in.
     static func signedIn(
         folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil },
-        reader: (any PictureReader)? = nil
+        reader: (any PictureReader)? = nil, preferences: (any Preferences)? = nil, stub: StubServer? = nil
     ) async throws -> World {
-        let world = try World(folder: folder, dateTaken: dateTaken, reader: reader)
+        let world = try World(
+            folder: folder, dateTaken: dateTaken, reader: reader, preferences: preferences, stub: stub)
         await world.model.start()
         await world.model.signIn(code: StubServer.rightCode)
         return world
@@ -1167,5 +1168,88 @@ extension AppModel {
         await world.model.signIn(code: StubServer.rightCode)
         await world.model.addStopped()
         #expect(world.stub.uploadAttempts == 0)
+    }
+}
+
+@MainActor
+@Suite struct ScopeTests {
+    @Test func anEntryIsPutInAScopeAndTakenOutAgain() async throws {
+        let world = try await World.signedIn()
+        #expect(await world.model.addNote("Prune the roses."))
+        let note = try #require(world.model.selectedEntry)
+        #expect(note.scope == nil)
+        await world.model.loadScopes()
+        #expect(world.model.scopes.isEmpty)
+
+        await world.model.put(note, in: " garden ")
+
+        #expect(world.model.selectedEntry?.scope == "garden")
+        #expect(world.model.scopes == ["garden"])
+        // The mark is not an entry of the timeline.
+        #expect(world.model.entries.count == 1)
+        #expect(world.stub.createdKinds == ["text"])
+
+        await world.model.put(note, in: nil)
+
+        #expect(world.model.selectedEntry?.scope == nil)
+        #expect(world.model.scopes.isEmpty)
+    }
+
+    @Test func onlyEntriesInTheChosenScopeAreCopiedToDisk() async throws {
+        let preferences = FakePreferences()
+        let folder = FileManager.default.temporaryDirectory.appending(path: "copy-\(UUID().uuidString)")
+        let world = try await World.signedIn(preferences: preferences)
+        #expect(world.model.copiedScope == nil && world.model.copyFolder == nil)
+        #expect(await world.model.addNote("Buy stamps."))
+        #expect(await world.model.addNote("Prune the roses."))
+        let roses = try #require(world.model.entries.first { $0.body == "Prune the roses." })
+        let stamps = try #require(world.model.entries.first { $0.body == "Buy stamps." })
+        let file = { (entry: Entry) in folder.appending(path: "\(entry.id).md") }
+        let isThere = { (entry: Entry) in FileManager.default.fileExists(atPath: file(entry).path(percentEncoded: false)) }
+        await world.model.put(roses, in: "garden")
+        await world.model.put(stamps, in: "post")
+
+        // Nothing is written until a scope and a folder are both chosen.
+        #expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
+        world.model.copy(scope: " garden ", to: folder)
+
+        #expect(world.model.copiedScope == "garden" && world.model.copyFolder == folder)
+        let written = try String(contentsOf: file(roses), encoding: .utf8)
+        #expect(written.contains("scope: garden") && written.hasSuffix("\nPrune the roses.\n"))
+        #expect(!isThere(stamps))
+
+        // An entry taken out of the scope has its copy removed.
+        await world.model.put(roses, in: nil)
+        #expect(!isThere(roses))
+        await world.model.put(roses, in: "garden")
+        #expect(isThere(roses))
+
+        // The choice is kept: the next launch copies without being told.
+        let again = FileManager.default.temporaryDirectory.appending(path: "copy-\(UUID().uuidString)")
+        preferences.keep(again.path(percentEncoded: false), for: AppModel.copyFolderKey)
+        let later = try World(session: standInToken, preferences: preferences, stub: world.stub)
+        await later.model.start()
+        #expect(later.model.copiedScope == "garden")
+        #expect(FileManager.default.fileExists(atPath: again.appending(path: "\(roses.id).md").path(percentEncoded: false)))
+
+        // Choosing no scope stops it, and that is kept too.
+        later.model.copy(scope: "  ", to: again)
+        #expect(later.model.copiedScope == nil)
+        #expect(preferences.text(for: AppModel.copiedScopeKey) == nil)
+        await later.model.put(stamps, in: "garden")
+        #expect(!FileManager.default.fileExists(atPath: again.appending(path: "\(stamps.id).md").path(percentEncoded: false)))
+    }
+
+    @Test func signingOutForgetsTheNamesOfTheScopes() async throws {
+        let world = try await World.signedIn()
+        #expect(await world.model.addNote("Prune the roses."))
+        await world.model.put(try #require(world.model.selectedEntry), in: "garden")
+        #expect(world.model.scopes == ["garden"])
+
+        await world.model.signOut()
+
+        #expect(world.model.scopes.isEmpty)
+        await world.model.loadScopes()
+        #expect(world.model.scopes.isEmpty)
     }
 }

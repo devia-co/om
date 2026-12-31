@@ -48,3 +48,18 @@ final class MemorySessions: SessionStore {
     func save(_ token: String) { kept.withLock { $0 = token } }
     func clear() { kept.withLock { $0 = nil } }
 }
+
+/// Keeps the person's choices in the app's defaults.
+struct DefaultsPreferences: Preferences {
+    func text(for key: String) -> String? { UserDefaults.standard.string(forKey: key) }
+    func keep(_ text: String?, for key: String) { UserDefaults.standard.set(text, forKey: key) }
+}
+
+/// Keeps choices only while the app runs. For end-to-end tests, which must
+/// not write to the person's folders.
+final class MemoryPreferences: Preferences {
+    private let kept = Mutex([String: String]())
+
+    func text(for key: String) -> String? { kept.withLock { $0[key] } }
+    func keep(_ text: String?, for key: String) { kept.withLock { $0[key] = text } }
+}

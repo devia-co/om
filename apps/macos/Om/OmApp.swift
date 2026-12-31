@@ -38,7 +38,8 @@ struct OmApp: App {
                     player: isReal ? SpeakerPlayer() : SilentPlayer(),
                     now: Date.init,
                     dateTaken: dateTaken(of:),
-                    reader: isReal ? ClaudeReader() : StandInReader()
+                    reader: isReal ? ClaudeReader() : StandInReader(),
+                    preferences: isReal ? DefaultsPreferences() : MemoryPreferences()
                 )
             }
         _model = State(initialValue: model)
@@ -58,6 +59,12 @@ struct OmApp: App {
                     description: Text("The server address given to the app is not valid.")
                 )
                 .accessibilityIdentifier("configuration.invalid")
+            }
+        }
+        // What is copied to this Mac's disk, and where.
+        Settings {
+            if let model {
+                CopySettings(model: model)
             }
         }
         // Recording without opening the window.

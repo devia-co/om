@@ -293,6 +293,13 @@ private struct EntryRow: View {
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Note about another entry")
                 }
+                if let scope = entry.scope {
+                    Text(scope)
+                        .font(.caption)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(.quaternary, in: Capsule())
+                }
                 Spacer()
                 if let length = entry.lengthText {
                     Text(length)
@@ -342,6 +349,7 @@ private struct EntryDetailView: View {
                     .disabled(!model.entries.contains { $0.id == parentID })
                     .accessibilityIdentifier("detail.parent")
                 }
+                ScopeRow(model: model, entry: entry)
                 if let length = entry.lengthText {
                     Label(length, systemImage: "waveform")
                         .foregroundStyle(.secondary)

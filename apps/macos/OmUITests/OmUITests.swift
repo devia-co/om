@@ -380,6 +380,39 @@ final class OmUITests: XCTestCase {
     }
 
     @MainActor
+    func testPutsANoteInAScopeAndTakesItOut() {
+        let app = launch()
+        signIn(to: app)
+        element("toolbar.write", in: app).click()
+        let field = element("note.field", in: app)
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.click()
+        field.typeText("Prune the roses.")
+        element("note.save", in: app).click()
+        let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
+        XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))
+
+        // Typing a name and pressing Return puts the entry in that scope,
+        // and the timeline says so.
+        let scope = element("detail.scope", in: app)
+        XCTAssertTrue(scope.waitForExistence(timeout: 5))
+        scope.click()
+        scope.typeText("garden\r")
+        XCTAssertTrue(eventually { server.scopesInUse == ["garden"] })
+        XCTAssertTrue(eventually { self.text(of: rows.element(boundBy: 0)).contains("garden") })
+        // The mark is not a row of its own.
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(server.createdKinds, ["text"])
+
+        // Emptying the field takes it out again.
+        scope.click()
+        scope.typeKey("a", modifierFlags: .command)
+        scope.typeText(XCUIKeyboardKey.delete.rawValue + "\r")
+        XCTAssertTrue(eventually { server.scopesInUse.isEmpty })
+        XCTAssertTrue(eventually { !self.text(of: rows.element(boundBy: 0)).contains("garden") })
+    }
+
+    @MainActor
     func testKeepsAPictureThatCouldNotBeSentAndSendsItOnTryAgain() {
         server.refusesUploads = true
         let app = launch()

@@ -147,3 +147,11 @@ final class FakePlayer: Player {
         current?.open()
     }
 }
+
+/// Keeps choices in memory, as the defaults database would on disk.
+final class FakePreferences: Preferences {
+    private let kept = Mutex([String: String]())
+
+    func text(for key: String) -> String? { kept.withLock { $0[key] } }
+    func keep(_ text: String?, for key: String) { kept.withLock { $0[key] = text } }
+}

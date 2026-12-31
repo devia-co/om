@@ -38,6 +38,8 @@ public final class StubServer: Sendable {
         var description: String?
         var body: String?
         var parentID: String?
+        /// The scope it was last put in.
+        var scope: String?
     }
 
     private struct Uploads {
@@ -136,6 +138,8 @@ public final class StubServer: Sendable {
     public var storedTypes: [String] { uploads.withLock { Array($0.types.values) } }
     /// The kinds of the entries the app created, newest first.
     public var createdKinds: [String] { uploads.withLock { $0.entries.map(\.kind) } }
+    /// The scopes the entries the app created are in now, in order.
+    public var scopesInUse: [String] { uploads.withLock { Set($0.entries.compactMap(\.scope)).sorted() } }
     /// The words of the entries the app created, newest first.
     public var createdBodies: [String?] { uploads.withLock { $0.entries.map(\.body) } }
     /// How many of the entries the app created are about another entry.
@@ -327,13 +331,25 @@ public final class StubServer: Sendable {
         guard
             let new = try? JSONDecoder().decode([String: String].self, from: Data(body.utf8)),
             let id = new["id"], let occurredAt = new["occurred_at"],
-            let kind = new["kind"], ["voice", "image", "text"].contains(kind)
+            let kind = new["kind"], ["voice", "image", "text", "scope"].contains(kind)
         else {
             return ("422 Unprocessable Content", #"{"error":"invalid"}"#)
         }
         let typed = new["body"].flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         let parentID = new["parent_id"]
         return uploads.withLock { state in
+            if kind == "scope" {
+                // A mark: the entry it is about is in that scope from now
+                // on, and the mark itself is not a row of the timeline.
+                guard let index = state.entries.firstIndex(where: { $0.id == parentID }) else {
+                    return ("422 Unprocessable Content", #"{"error":"unknown_parent"}"#)
+                }
+                state.entries[index].scope = typed
+                let mark = Created(
+                    id: id, kind: "text", occurredAt: occurredAt, hash: "", mime: "", text: nil, body: typed,
+                    parentID: parentID)
+                return ("201 Created", Self.entry(mark).replacing(#""kind":"text""#, with: #""kind":"scope""#))
+            }
             var mime = ""
             if kind == "text" {
                 guard new["blob_hash"] == nil else {
@@ -388,6 +404,10 @@ public final class StubServer: Sendable {
         if method == "PUT", path.hasPrefix("/entries/"), path.hasSuffix("/description") {
             return describe(String(path.dropFirst("/entries/".count).dropLast("/description".count)), with: body)
         }
+        if method == "GET", path == "/scopes" {
+            let names = scopesInUse
+            return ("200 OK", #"{"scopes":\#(String(decoding: try! JSONEncoder().encode(names), as: UTF8.self))}"#)
+        }
         if method == "DELETE", path == "/session" {
             signOuts.withLock { $0 += 1 }
             return ("204 No Content", "")
@@ -424,6 +444,7 @@ public final class StubServer: Sendable {
         let start = #"""
             {"id":"\#(entry.id)","kind":"\#(entry.kind)","occurred_at":"\#(entry.occurredAt)",
              "recorded_at":"\#(entry.occurredAt)","body":\#(quoted(entry.body)),"parent_id":\#(quoted(entry.parentID)),
+             "scope":\#(quoted(entry.scope)),
             """#
         if entry.kind == "text" {
             return start + #""blob":null,"transcript":null,"transcription":null,"description":null,"reading":null}"#
