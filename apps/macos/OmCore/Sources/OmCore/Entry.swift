@@ -104,6 +104,9 @@ public struct Diagram: Equatable, Sendable {
         /// `rectangle`, `rounded`, `ellipse`, `diamond` or `cylinder`.
         public let outline: String
         public let lines: [String]
+        /// The colour of each line, in the same order, `nil` for the usual;
+        /// empty when every line is the usual.
+        public let lineColours: [UInt32?]
         /// It holds other shapes: its words then sit at its top left.
         public let isGroup: Bool
         public let isDashed: Bool
@@ -124,6 +127,13 @@ public struct Diagram: Equatable, Sendable {
         public let arrow: String
         public let isDashed: Bool
         public let text: String?
+        /// The middle of its words, when the reader said where they are;
+        /// otherwise they go on the middle of the line.
+        public let textAt: CGPoint?
+        /// The colour of the mark its words sit on, when they sit on one.
+        public let textFill: UInt32?
+        /// That mark is dark: the words on it are written in white.
+        public let hasLightText: Bool
         public let stroke: UInt32?
     }
 
@@ -143,12 +153,14 @@ public struct Diagram: Equatable, Sendable {
                 frame: CGRect(
                     x: Double($0.left), y: Double($0.top), width: Double($0.right - $0.left),
                     height: Double($0.bottom - $0.top)),
-                outline: $0.outline, lines: $0.lines, isGroup: $0.group, isDashed: $0.dashed, fill: $0.fill,
+                outline: $0.outline, lines: $0.lines, lineColours: $0.lineColours, isGroup: $0.group, isDashed: $0.dashed, fill: $0.fill,
                 stroke: $0.stroke, textSize: Double($0.textSize), hasLightWords: $0.lightWords)
         }
         textSize = Double(diagram.textSize)
         links = diagram.links.map {
-            Link(route: $0.route.map(point), arrow: $0.arrow, isDashed: $0.dashed, text: $0.text, stroke: $0.stroke)
+            Link(
+                route: $0.route.map(point), arrow: $0.arrow, isDashed: $0.dashed, text: $0.text,
+                textAt: $0.textAt.map(point), textFill: $0.textFill, hasLightText: $0.lightText, stroke: $0.stroke)
         }
         labels = diagram.texts.map { Label(at: point($0.at), text: $0.text, colour: $0.colour, size: Double($0.size)) }
     }

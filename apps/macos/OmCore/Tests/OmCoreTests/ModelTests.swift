@@ -670,15 +670,15 @@ extension AppModel {
             diagram.shapes
                 == [
                     Diagram.Shape(
-                        frame: CGRect(x: 10, y: 10, width: 380, height: 220), outline: "rounded", lines: ["Kitchen"],
+                        frame: CGRect(x: 10, y: 10, width: 380, height: 220), outline: "rounded", lines: ["Kitchen"], lineColours: [],
                         isGroup: true, isDashed: true, fill: nil, stroke: nil, textSize: letters[0],
                         hasLightWords: false),
                     Diagram.Shape(
-                        frame: CGRect(x: 40, y: 90, width: 120, height: 70), outline: "rectangle", lines: ["Kettle"],
+                        frame: CGRect(x: 40, y: 90, width: 120, height: 70), outline: "rectangle", lines: ["Kettle"], lineColours: [],
                         isGroup: false, isDashed: false, fill: 0xFFF3C4, stroke: nil, textSize: letters[1],
                         hasLightWords: false),
                     Diagram.Shape(
-                        frame: CGRect(x: 250, y: 90, width: 110, height: 70), outline: "ellipse", lines: ["Teapot"],
+                        frame: CGRect(x: 250, y: 90, width: 110, height: 70), outline: "ellipse", lines: ["Teapot"], lineColours: [],
                         isGroup: false, isDashed: false, fill: 0xFFF3C4, stroke: nil, textSize: letters[2],
                         hasLightWords: false),
                 ])
@@ -687,7 +687,8 @@ extension AppModel {
                 == [
                     Diagram.Link(
                         route: [CGPoint(x: 160, y: 125), CGPoint(x: 250, y: 125)], arrow: "end", isDashed: false,
-                        text: "fills", stroke: nil)
+                        text: "fills", textAt: CGPoint(x: 205, y: 112), textFill: 0x202020, hasLightText: true,
+                        stroke: nil)
                 ])
         #expect(
             diagram.labels

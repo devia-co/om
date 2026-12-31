@@ -123,9 +123,10 @@ struct DiagramView: View {
         // several lines the first is the name, and is heavier.
         for (index, line) in shape.lines.enumerated() {
             let weight: Font.Weight = index == 0 && shape.lines.count > 1 || shape.isGroup ? .semibold : .regular
+            let own = index < shape.lineColours.count ? shape.lineColours[index] : nil
             let words = context.resolve(
                 Text(line).font(.system(size: letters, weight: weight))
-                    .foregroundStyle(shape.hasLightWords ? Self.paper : Self.ink))
+                    .foregroundStyle(shape.hasLightWords ? Self.paper : colour(own)))
             if shape.isGroup {
                 let at = CGPoint(x: box.minX + letters * 0.6, y: box.minY + letters * 0.4 + CGFloat(index) * step)
                 context.draw(words, at: at, anchor: .topLeading)
@@ -151,16 +152,35 @@ struct DiagramView: View {
             head(at: route[0], from: route[1], long: long, ink: ink, in: &context)
         }
         guard let text = link.text else { return }
-        // On the middle of the line, over a patch of paper so it can be read.
+        // Where the reader saw them, or failing that on the middle of the
+        // line.
         let from = route[(route.count - 1) / 2]
         let to = route[(route.count - 1) / 2 + 1]
-        let middle = CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
-        let words = context.resolve(Text(text).font(.system(size: diagram.textSize * scale)).foregroundStyle(ink))
+        let middle =
+            link.textAt.map { $0.applying(.init(scaleX: scale, y: scale)) }
+            ?? CGPoint(x: (from.x + to.x) / 2, y: (from.y + to.y) / 2)
+        let letters = diagram.textSize * scale
+        guard let mark = link.textFill else {
+            // Over a patch of paper so that the line does not cross them.
+            let words = context.resolve(Text(text).font(.system(size: letters)).foregroundStyle(ink))
+            let room = words.measure(in: CGSize(width: CGFloat.infinity, height: .infinity))
+            let patch = CGRect(
+                x: middle.x - room.width / 2 - 2, y: middle.y - room.height / 2, width: room.width + 4,
+                height: room.height)
+            context.fill(Path(roundedRect: patch, cornerRadius: 2), with: .color(Self.paper))
+            context.draw(words, at: middle, anchor: .center)
+            return
+        }
+        // On a mark of their own, as a numbered disc on an arrow is: a disc
+        // for a letter or two, and a pill for more.
+        let words = context.resolve(
+            Text(text).font(.system(size: letters, weight: .semibold))
+                .foregroundStyle(link.hasLightText ? Self.paper : Self.ink))
         let room = words.measure(in: CGSize(width: CGFloat.infinity, height: .infinity))
-        let patch = CGRect(
-            x: middle.x - room.width / 2 - 2, y: middle.y - room.height / 2, width: room.width + 4,
-            height: room.height)
-        context.fill(Path(roundedRect: patch, cornerRadius: 2), with: .color(Self.paper))
+        let high = letters * 1.9
+        let wide = max(high, room.width + letters)
+        let disc = CGRect(x: middle.x - wide / 2, y: middle.y - high / 2, width: wide, height: high)
+        context.fill(Path(roundedRect: disc, cornerRadius: high / 2), with: .color(colour(mark)))
         context.draw(words, at: middle, anchor: .center)
     }
 

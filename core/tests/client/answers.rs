@@ -416,13 +416,13 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
     };
     let diagram = concat!(
         r#"{"size":[800.0,600.0],"#,
-        r##""shapes":[{"id":"app","at":[40.0,50.0,240.0,120.0],"outline":"cylinder","lines":["App","v2"],"##,
+        r##""shapes":[{"id":"app","at":[40.0,50.0,240.0,120.0],"outline":"cylinder","lines":["App","v2"],"line_colours":["#0000cc",null],"##,
         r##""group":true,"dashed":true,"fill":"#e7f3e8","stroke":null},"##,
         // Only what a shape and a link cannot do without.
         // and colours that are none: a name, too few digits, no digits.
         r##"{"id":"b","at":[1.0,2.0,3.0,4.0],"outline":"rectangle","fill":"red","stroke":"#12345"}],"##,
         r##""links":[{"from":"app","to":"b","route":[[240.0,80.0],[440.5,80.0]],"arrow":"both","##,
-        r##""dashed":true,"text":"HTTPS","stroke":"#cc0000"},"##,
+        r##""dashed":true,"text":"HTTPS","text_at":[340.0,70.0],"text_fill":"#202020","stroke":"#cc0000"},"##,
         r#"{"route":[[0.0,0.0],[5.0,5.0]],"arrow":"none"}],"#,
         r##""texts":[{"at":[400.0,300.0],"text":"draft","colour":"#cc0000"},{"at":[1.0,2.0],"text":"x","colour":"#+12345"}]}"##,
     );
@@ -475,6 +475,7 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
                     bottom: 120.0,
                     outline: "cylinder".into(),
                     lines: vec!["App".into(), "v2".into()],
+                    line_colours: vec![Some(0x0000cc), None],
                     group: true,
                     dashed: true,
                     fill: Some(0xe7f3e8),
@@ -492,6 +493,7 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
                     bottom: 4.0,
                     outline: "rectangle".into(),
                     lines: vec![],
+                    line_colours: vec![],
                     group: false,
                     dashed: false,
                     fill: usual,
@@ -508,6 +510,10 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
                     arrow: "both".into(),
                     dashed: true,
                     text: Some("HTTPS".into()),
+                    // On a dark mark, where the reader said: written in white.
+                    text_at: Some(Point { x: 340.0, y: 70.0 }),
+                    text_fill: Some(0x202020),
+                    light_text: true,
                     stroke: Some(0xcc0000),
                 },
                 Link {
@@ -517,6 +523,9 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
                     arrow: "none".into(),
                     dashed: false,
                     text: none(),
+                    text_at: None,
+                    text_fill: usual,
+                    light_text: false,
                     stroke: usual,
                 },
             ],

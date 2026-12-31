@@ -120,10 +120,10 @@ struct StandInReader: PictureReader {
         let seen = #"""
             {"description":"A sketch of making tea: the kettle fills the teapot.","is_diagram":true,
              "shapes":[
-              {"id":"kitchen","left":25,"top":42,"right":975,"bottom":958,"outline":"rounded","lines":["Kitchen"],"group":true,"dashed":true,"fill":"","stroke":""},
-              {"id":"kettle","left":100,"top":375,"right":400,"bottom":667,"outline":"rectangle","lines":["Kettle"],"group":false,"dashed":false,"fill":"#fff3c4","stroke":""},
-              {"id":"teapot","left":625,"top":375,"right":900,"bottom":667,"outline":"ellipse","lines":["Teapot"],"group":false,"dashed":false,"fill":"#fff3c4","stroke":""}],
-             "links":[{"from":"kettle","to":"teapot","route":[{"x":400,"y":521},{"x":625,"y":521}],"arrow":"end","dashed":false,"text":"fills","stroke":""}],
+              {"id":"kitchen","left":25,"top":42,"right":975,"bottom":958,"outline":"rounded","lines":["Kitchen"],"line_colours":[],"group":true,"dashed":true,"fill":"","stroke":""},
+              {"id":"kettle","left":100,"top":375,"right":400,"bottom":667,"outline":"rectangle","lines":["Kettle"],"line_colours":[],"group":false,"dashed":false,"fill":"#fff3c4","stroke":""},
+              {"id":"teapot","left":625,"top":375,"right":900,"bottom":667,"outline":"ellipse","lines":["Teapot"],"line_colours":[],"group":false,"dashed":false,"fill":"#fff3c4","stroke":""}],
+             "links":[{"from":"kettle","to":"teapot","route":[{"x":400,"y":521},{"x":625,"y":521}],"arrow":"end","dashed":false,"text":"fills","text_x":512,"text_y":470,"text_fill":"#202020","stroke":""}],
              "texts":[{"left":425,"right":575,"y":854,"text":"5 minutes","colour":"#cc0000"}],
              "doubts":["a word under the teapot"]}
             """#

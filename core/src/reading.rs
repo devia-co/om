@@ -36,14 +36,19 @@ thousandths of the picture's width from its left edge, `y`, `top` and \
 `shapes`: every outline, largest first, so that what lies behind comes \
 first. `id` is a short name of your choosing, unique in the picture. \
 `outline` is one of rectangle, rounded, ellipse, diamond, cylinder. `lines` \
-are the lines of words inside it, as written. `group` is true when it holds \
+are the lines of words inside it, as written, and `line_colours` the colour \
+of each of those lines in the same order, as #rrggbb, empty for the usual \
+black. `group` is true when it holds \
 other shapes. `fill` and `stroke` are colours as #rrggbb when they are not \
 the usual black on white, and empty otherwise.
 
 `links`: every line or arrow. `from` and `to` are the ids of the shapes it \
 joins, empty where it joins none. `route` is the points it passes through, \
 start to end, corners included. `arrow` says where it has arrowheads: none, \
-end, start or both. `text` is what is written along it, empty when nothing.
+end, start or both. `text` is what is written along it, empty when nothing; \
+`text_x` and `text_y` are the middle of those words. When the words sit on \
+a disc or a patch of colour, as a numbered marker on an arrow does, \
+`text_fill` is that colour as #rrggbb; it is empty when they sit on nothing.
 
 `texts`: words that stand on their own, outside any shape and along no \
 link, one item for each line of them. `left` and `right` are where the \
@@ -62,13 +67,14 @@ const SCHEMA: &str = r##"{
     "shapes": {"type": "array", "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "left", "top", "right", "bottom", "outline", "lines", "group", "dashed", "fill", "stroke"],
+      "required": ["id", "left", "top", "right", "bottom", "outline", "lines", "line_colours", "group", "dashed", "fill", "stroke"],
       "properties": {
         "id": {"type": "string"},
         "left": {"type": "integer"}, "top": {"type": "integer"},
         "right": {"type": "integer"}, "bottom": {"type": "integer"},
         "outline": {"type": "string", "enum": ["rectangle", "rounded", "ellipse", "diamond", "cylinder"]},
         "lines": {"type": "array", "items": {"type": "string"}},
+        "line_colours": {"type": "array", "items": {"type": "string"}},
         "group": {"type": "boolean"},
         "dashed": {"type": "boolean"},
         "fill": {"type": "string"},
@@ -78,7 +84,7 @@ const SCHEMA: &str = r##"{
     "links": {"type": "array", "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["from", "to", "route", "arrow", "dashed", "text", "stroke"],
+      "required": ["from", "to", "route", "arrow", "dashed", "text", "text_x", "text_y", "text_fill", "stroke"],
       "properties": {
         "from": {"type": "string"}, "to": {"type": "string"},
         "route": {"type": "array", "items": {
@@ -90,6 +96,8 @@ const SCHEMA: &str = r##"{
         "arrow": {"type": "string", "enum": ["none", "end", "start", "both"]},
         "dashed": {"type": "boolean"},
         "text": {"type": "string"},
+        "text_x": {"type": "integer"}, "text_y": {"type": "integer"},
+        "text_fill": {"type": "string"},
         "stroke": {"type": "string"}
       }
     }},
@@ -147,6 +155,10 @@ pub struct Shape {
     pub at: [f32; 4],
     pub outline: String,
     pub lines: Vec<String>,
+    /// The colour of each line that is not the usual ink; empty when all
+    /// are.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub line_colours: Vec<Option<String>>,
     pub group: bool,
     pub dashed: bool,
     pub fill: Option<String>,
@@ -161,6 +173,12 @@ pub struct Link {
     pub arrow: String,
     pub dashed: bool,
     pub text: Option<String>,
+    /// The middle of its words, when it has words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_at: Option<[f32; 2]>,
+    /// The colour of the mark its words sit on, when they sit on one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_fill: Option<String>,
     pub stroke: Option<String>,
 }
 
@@ -193,6 +211,7 @@ struct SeenShape {
     bottom: f32,
     outline: String,
     lines: Vec<String>,
+    line_colours: Vec<String>,
     group: bool,
     dashed: bool,
     fill: String,
@@ -207,6 +226,9 @@ struct SeenLink {
     arrow: String,
     dashed: bool,
     text: String,
+    text_x: f32,
+    text_y: f32,
+    text_fill: String,
     stroke: String,
 }
 
@@ -253,6 +275,9 @@ pub fn understood(answer: &str, model: String, width: u32, height: u32) -> Optio
                 at: [shape.left, down(shape.top), shape.right, down(shape.bottom)],
                 outline: shape.outline,
                 lines: shape.lines,
+                line_colours: Some(shape.line_colours.into_iter().map(some).collect())
+                    .filter(|colours: &Vec<_>| colours.iter().any(Option::is_some))
+                    .unwrap_or_default(),
                 group: shape.group,
                 dashed: shape.dashed,
                 fill: some(shape.fill),
@@ -262,7 +287,12 @@ pub fn understood(answer: &str, model: String, width: u32, height: u32) -> Optio
         links: seen
             .links
             .into_iter()
-            .map(|link| Link {
+            .map(|link| (some(link.text.clone()), link))
+            .map(|(text, link)| Link {
+                // Where its words are, and what they sit on, mean nothing
+                // without words.
+                text_at: text.is_some().then(|| [link.text_x, down(link.text_y)]),
+                text_fill: text.as_ref().and_then(|_| some(link.text_fill)),
                 from: some(link.from),
                 to: some(link.to),
                 route: link
@@ -272,7 +302,7 @@ pub fn understood(answer: &str, model: String, width: u32, height: u32) -> Optio
                     .collect(),
                 arrow: link.arrow,
                 dashed: link.dashed,
-                text: some(link.text),
+                text,
                 stroke: some(link.stroke),
             })
             .collect(),

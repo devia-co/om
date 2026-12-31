@@ -92,6 +92,9 @@ pub struct Shape {
     /// `rectangle`, `rounded`, `ellipse`, `diamond` or `cylinder`.
     pub outline: String,
     pub lines: Vec<String>,
+    /// The colour of each line, in the same order, none for the usual;
+    /// empty when every line is the usual.
+    pub line_colours: Vec<Option<u32>>,
     /// Whether it holds other shapes: its words then sit at its top left.
     pub group: bool,
     pub dashed: bool,
@@ -117,6 +120,13 @@ pub struct Link {
     pub arrow: String,
     pub dashed: bool,
     pub text: Option<String>,
+    /// The middle of its words, when the reader said where they are;
+    /// otherwise they go on the middle of the line.
+    pub text_at: Option<Point>,
+    /// The colour of the mark its words sit on, when they sit on one.
+    pub text_fill: Option<u32>,
+    /// That mark is dark: the words on it are written in white.
+    pub light_text: bool,
     pub stroke: Option<u32>,
 }
 
@@ -161,6 +171,8 @@ mod wire {
         #[serde(default)]
         lines: Vec<String>,
         #[serde(default)]
+        line_colours: Vec<Option<String>>,
+        #[serde(default)]
         group: bool,
         #[serde(default)]
         dashed: bool,
@@ -182,6 +194,10 @@ mod wire {
         dashed: bool,
         #[serde(default)]
         text: Option<String>,
+        #[serde(default)]
+        text_at: Option<[f32; 2]>,
+        #[serde(default)]
+        text_fill: Option<String>,
         #[serde(default)]
         stroke: Option<String>,
     }
@@ -292,6 +308,7 @@ mod wire {
                             bottom: shape.at[3],
                             outline: shape.outline,
                             lines: shape.lines,
+                            line_colours: shape.line_colours.into_iter().map(colour).collect(),
                             group: shape.group,
                             dashed: shape.dashed,
                             light_words: dark(fill),
@@ -304,7 +321,11 @@ mod wire {
                 links: diagram
                     .links
                     .into_iter()
-                    .map(|link| super::Link {
+                    .map(|mut link| (colour(link.text_fill.take()), link))
+                    .map(|(text_fill, link)| super::Link {
+                        text_at: link.text_at.map(point),
+                        text_fill,
+                        light_text: dark(text_fill),
                         from: link.from,
                         to: link.to,
                         route: link.route.into_iter().map(point).collect(),

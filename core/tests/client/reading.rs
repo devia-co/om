@@ -20,14 +20,17 @@ fn answer() -> Value {
         "is_diagram": true,
         "shapes": [
             { "id": "kitchen", "left": 10, "top": 20, "right": 990, "bottom": 980, "outline": "rounded",
-              "lines": ["Kitchen"], "group": true, "dashed": true, "fill": "", "stroke": " " },
+              "lines": ["Kitchen"], "line_colours": [" "], "group": true, "dashed": true, "fill": "", "stroke": " " },
             { "id": "kettle", "left": 100, "top": 400, "right": 400, "bottom": 600, "outline": "rectangle",
-              "lines": ["Kettle", "2 L"], "group": false, "dashed": false, "fill": "#fff3c4", "stroke": "#333333" },
+              "lines": ["Kettle", "2 L"], "line_colours": ["", "#0000cc"], "group": false, "dashed": false, "fill": "#fff3c4", "stroke": "#333333" },
         ],
         "links": [
             { "from": "kettle", "to": "", "route": [{ "x": 400, "y": 500 }, { "x": 700, "y": 500 }],
-              "arrow": "end", "dashed": true, "text": "fills", "stroke": "#cc0000" },
-            { "from": "", "to": "", "route": [], "arrow": "none", "dashed": false, "text": "", "stroke": "" },
+              "arrow": "end", "dashed": true, "text": "fills", "text_x": 550, "text_y": 480, "text_fill": "#202020",
+              "stroke": "#cc0000" },
+            // With no words, where they are and what they sit on mean nothing.
+            { "from": "", "to": "", "route": [], "arrow": "none", "dashed": false, "text": "", "text_x": 5, "text_y": 6,
+              "text_fill": "#202020", "stroke": "" },
         ],
         "texts": [
             { "left": 440, "right": 560, "y": 900, "text": "5 minutes", "colour": "#cc0000" },
@@ -96,6 +99,8 @@ fn an_answer_becomes_a_diagram_with_the_proportions_of_the_picture() {
                         at: [10.0, 10.0, 990.0, 490.0],
                         outline: "rounded".into(),
                         lines: vec!["Kitchen".into()],
+                        // Every line the usual colour: nothing is kept.
+                        line_colours: vec![],
                         group: true,
                         dashed: true,
                         fill: None,
@@ -106,6 +111,7 @@ fn an_answer_becomes_a_diagram_with_the_proportions_of_the_picture() {
                         at: [100.0, 200.0, 400.0, 300.0],
                         outline: "rectangle".into(),
                         lines: vec!["Kettle".into(), "2 L".into()],
+                        line_colours: vec![None, Some("#0000cc".into())],
                         group: false,
                         dashed: false,
                         fill: Some("#fff3c4".into()),
@@ -120,6 +126,8 @@ fn an_answer_becomes_a_diagram_with_the_proportions_of_the_picture() {
                         arrow: "end".into(),
                         dashed: true,
                         text: Some("fills".into()),
+                        text_at: Some([550.0, 240.0]),
+                        text_fill: Some("#202020".into()),
                         stroke: Some("#cc0000".into()),
                     },
                     Link {
@@ -129,6 +137,8 @@ fn an_answer_becomes_a_diagram_with_the_proportions_of_the_picture() {
                         arrow: "none".into(),
                         dashed: false,
                         text: None,
+                        text_at: None,
+                        text_fill: None,
                         stroke: None,
                     },
                 ],

@@ -34,6 +34,7 @@ fn shape(id: &str, at: [f32; 4], outline: &str, lines: &[&str], group: bool) -> 
         at,
         outline: outline.to_string(),
         lines: lines.iter().map(|line| line.to_string()).collect(),
+        line_colours: vec![],
         group,
         dashed: group,
         fill: (!group).then(|| "#fff3c4".to_string()),
@@ -82,6 +83,8 @@ impl PictureReader for Sketch {
                     arrow: "end".to_string(),
                     dashed: false,
                     text: Some("fills".to_string()),
+                    text_at: Some([205.0, 112.0]),
+                    text_fill: Some("#202020".to_string()),
                     stroke: None,
                 }],
                 texts: vec![Label {

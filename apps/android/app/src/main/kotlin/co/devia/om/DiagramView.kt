@@ -105,7 +105,8 @@ private fun DrawScope.shape(shape: Shape, scale: Float, pen: Stroke, dashes: Pat
     // first is the name, and is heavier.
     shape.lines.forEachIndexed { index, words ->
         val heavy = shape.group || (index == 0 && shape.lines.size > 1)
-        val style = letters(tall, ink, if (heavy) FontWeight.SemiBold else FontWeight.Normal)
+        val own = if (shape.lightWords) Paper else colour(shape.lineColours.getOrNull(index)) ?: ink
+        val style = letters(tall, own, if (heavy) FontWeight.SemiBold else FontWeight.Normal)
         if (shape.group) {
             val measured = measurer.measure(words, style, softWrap = false)
             drawText(measured, topLeft = Offset(box.left + tall * 0.6f, box.top + tall * 0.4f + index * step))
@@ -135,17 +136,35 @@ private fun DrawScope.link(
     val long = usual * 0.9f
     if (link.arrow == "end" || link.arrow == "both") head(route[route.size - 2], route.last(), long, colour)
     if (link.arrow == "start" || link.arrow == "both") head(route[1], route.first(), long, colour)
-    link.text?.let { text ->
-        // On the middle of the line, over a patch of paper so it can be read.
-        val middle = route[(route.size - 1) / 2].let { from ->
+    val text = link.text ?: return
+    // Where the reader saw them, or failing that on the middle of the line.
+    val middle = link.textAt?.let { Offset(it.x * scale, it.y * scale) }
+        ?: route[(route.size - 1) / 2].let { from ->
             val to = route[(route.size - 1) / 2 + 1]
             Offset((from.x + to.x) / 2, (from.y + to.y) / 2)
         }
+    val mark = colour(link.textFill)
+    if (mark == null) {
+        // Over a patch of paper so that the line does not cross them.
         val measured = measurer.measure(text, letters(usual, colour), softWrap = false)
         val corner = Offset(middle.x - measured.size.width / 2f, middle.y - measured.size.height / 2f)
         drawRect(Paper, corner, Size(measured.size.width.toFloat(), measured.size.height.toFloat()))
         drawText(measured, topLeft = corner)
+        return
     }
+    // On a mark of their own, as a numbered disc on an arrow is: a disc for
+    // a letter or two, and a pill for more.
+    val style = letters(usual, if (link.lightText) Paper else Ink, FontWeight.SemiBold)
+    val measured = measurer.measure(text, style, softWrap = false)
+    val high = usual * 1.9f
+    val wide = maxOf(high, measured.size.width + usual)
+    drawRoundRect(
+        mark,
+        topLeft = Offset(middle.x - wide / 2f, middle.y - high / 2f),
+        size = Size(wide, high),
+        cornerRadius = CornerRadius(high / 2f, high / 2f),
+    )
+    drawText(measured, topLeft = Offset(middle.x - measured.size.width / 2f, middle.y - measured.size.height / 2f))
 }
 
 /** An arrowhead at `tip`, pointing the way the line arrives from `before`. */
