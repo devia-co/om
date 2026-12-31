@@ -65,6 +65,27 @@ pub struct Description {
     /// What the reader could not make out, or was unsure of.
     #[serde(default)]
     pub doubts: Vec<String>,
+    /// How the description held up when the diagram drawn again from it
+    /// was compared with the picture. Nothing when nothing compared them.
+    #[serde(default)]
+    pub check: Option<Check>,
+}
+
+/// How a description held up when the diagram drawn again from it was put
+/// beside the picture and the two were compared (ADR 0063).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
+pub struct Check {
+    /// Whether the two showed the same things in the same arrangement.
+    pub matches: bool,
+    /// What was found to differ, in the checker's words.
+    #[serde(default)]
+    pub differences: Vec<String>,
+    /// What compared them.
+    pub model: String,
+    /// How many times the picture was read again, with the differences
+    /// found, before this description was kept.
+    #[serde(default)]
+    pub corrections: u32,
 }
 
 /// A diagram as data: what was drawn and where, enough to draw it again in

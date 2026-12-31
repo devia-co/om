@@ -23,7 +23,7 @@ use crate::{
     entry::{Entry, NewEntry, Page},
     outbox::{Kept, Outbox},
     picture::picture_type,
-    reading::understood,
+    reading::{Reading, understood},
     recording::Recorder,
     take::{self, Begun, Journal},
 };
@@ -799,7 +799,24 @@ impl App {
         width: u32,
         height: u32,
     ) {
-        let reading = answer.and_then(|answer| understood(&answer, model, width, height));
+        self.read_checked(id, model, answer, width, height, None)
+            .await;
+    }
+
+    /// As `read`, with how the answer held up when the diagram drawn from
+    /// it was compared with the picture, when that was done (ADR 0063).
+    pub async fn read_checked(
+        &self,
+        id: String,
+        model: String,
+        answer: Option<String>,
+        width: u32,
+        height: u32,
+        check: Option<crate::entry::Check>,
+    ) {
+        let reading = answer
+            .and_then(|answer| understood(&answer, model, width, height))
+            .map(|reading| Reading { check, ..reading });
         let token = self.inner().token.clone();
         let kept = match (reading, token) {
             (Some(reading), Some(token)) => self.client.describe(&id, &reading, token).await,

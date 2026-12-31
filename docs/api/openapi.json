@@ -740,6 +740,37 @@
           }
         }
       },
+      "Check": {
+        "type": "object",
+        "description": "How a description held up when the diagram drawn again from it was put\nbeside the picture and the two were compared.",
+        "required": [
+          "matches",
+          "model"
+        ],
+        "properties": {
+          "corrections": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many times the picture was read again, with the differences\nfound, before this description was kept.",
+            "minimum": 0
+          },
+          "differences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What was found to differ, in the checker's words. Empty when they\nmatch."
+          },
+          "matches": {
+            "type": "boolean",
+            "description": "Whether the two showed the same things in the same arrangement."
+          },
+          "model": {
+            "type": "string",
+            "description": "What compared them, such as the name of a model."
+          }
+        }
+      },
       "Description": {
         "type": "object",
         "description": "What a picture shows, as a reader wrote it down.",
@@ -749,6 +780,17 @@
           "doubts"
         ],
         "properties": {
+          "check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Check",
+                "description": "How the description held up when the diagram drawn again from it\nwas compared with the picture. Absent when nothing compared them."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "diagram": {
             "oneOf": [
               {
@@ -1169,6 +1211,17 @@
           "description"
         ],
         "properties": {
+          "check": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Check",
+                "description": "How the description held up when the diagram drawn again from it\nwas compared with the picture, when the app did that."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "description": {
             "type": "string",
             "description": "Everything the picture shows, in prose."
