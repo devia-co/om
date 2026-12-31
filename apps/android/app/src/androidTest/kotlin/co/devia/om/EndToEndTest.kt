@@ -330,6 +330,8 @@ class EndToEndTest {
         look()
         screen.onNodeWithTag("detail.back").performClick()
         waitFor("timeline.list")
+        // What is about an entry is with that entry, not in the timeline.
+        screen.onAllNodesWithText("Sobre a gravação").assertCountEquals(0)
         look()
 
         // Signing out forgets the session, here and on the server.

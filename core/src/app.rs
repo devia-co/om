@@ -741,6 +741,17 @@ impl App {
         self.copy();
     }
 
+    /// What the timeline lists, newest first: every entry on screen that is
+    /// not a note about another, which is shown with the entry it is about.
+    /// While searching, every result, notes too: a note that was found is
+    /// what was looked for.
+    pub fn rows(&self) -> Vec<Entry> {
+        let inner = self.inner();
+        let searching = !inner.state.search.is_empty();
+        let listed = |entry: &&Entry| searching || entry.parent_id.is_none();
+        inner.state.entries.iter().filter(listed).cloned().collect()
+    }
+
     /// What has been written or said about an entry, oldest first, among
     /// the entries on screen.
     pub fn notes_about(&self, id: String) -> Vec<Entry> {

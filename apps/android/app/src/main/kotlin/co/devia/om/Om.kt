@@ -181,6 +181,9 @@ class Om(context: Context, server: String, sessions: SessionStore) {
         work.launch { app.putInScope(id, scope) }
     }
 
+    /** What the timeline lists: not the notes about another entry. */
+    fun rows(): List<Entry> = app.rows()
+
     /** What has been written or said about an entry, oldest first. */
     fun notesAbout(id: String): List<Entry> = app.notesAbout(id)
 
