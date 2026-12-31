@@ -24,22 +24,25 @@ private struct World {
 
     init(
         session: String? = nil, folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil },
-        reader: (any PictureReader)? = nil, preferences: (any Preferences)? = nil, stub: StubServer? = nil
+        reader: (any PictureReader)? = nil, drawer: (any DiagramDrawer)? = nil,
+        preferences: (any Preferences)? = nil, stub: StubServer? = nil
     ) throws {
         self.stub = try stub ?? StubServer()
         sessions = FakeSessions(session)
         model = AppModel(
             server: self.stub.url, folder: folder, sessions: sessions, microphone: microphone, player: player,
-            now: { World.now }, dateTaken: dateTaken, reader: reader, preferences: preferences)
+            now: { World.now }, dateTaken: dateTaken, reader: reader, drawer: drawer, preferences: preferences)
     }
 
     /// A model that has signed in.
     static func signedIn(
         folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil },
-        reader: (any PictureReader)? = nil, preferences: (any Preferences)? = nil, stub: StubServer? = nil
+        reader: (any PictureReader)? = nil, drawer: (any DiagramDrawer)? = nil,
+        preferences: (any Preferences)? = nil, stub: StubServer? = nil
     ) async throws -> World {
         let world = try World(
-            folder: folder, dateTaken: dateTaken, reader: reader, preferences: preferences, stub: stub)
+            folder: folder, dateTaken: dateTaken, reader: reader, drawer: drawer, preferences: preferences,
+            stub: stub)
         await world.model.start()
         await world.model.signIn(code: StubServer.rightCode)
         return world
@@ -89,9 +92,9 @@ extension AppModel {
     /// Stops the recording and adds it at once, as someone who does not
     /// listen to it first does.
     /// Offers pictures and adds them at once.
-    fileprivate func offerAndAdd(_ files: [Data]) async {
+    fileprivate func offerAndAdd(_ files: [Data], described: Bool = true) async {
         offer(files)
-        await addOffered()
+        await addOffered(described: described)
     }
 
     fileprivate func stopAndAdd() async {
@@ -627,6 +630,140 @@ extension AppModel {
         #expect(world.model.entries.map(\.reading) == [.done, .done])
     }
 
+    @Test func aPictureAddedWithoutBeingDescribedIsShownToNoReaderUntilAsked() async throws {
+        let reader = FakeReader()
+        let world = try await World.signedIn(reader: reader)
+        await world.model.offerAndAdd([pngPicture], described: false)
+        world.model.paste(jpegPicture)
+        await world.model.addPastedPicture(words: "The harbour", described: false)
+        #expect(world.model.entries.map(\.reading) == [nil, nil])
+
+        // Nothing waits: the reader is shown neither.
+        await world.model.readPictures()
+        #expect(reader.shown.isEmpty)
+        #expect(world.stub.readingCount == 0)
+
+        // Asked for one, that one is read, and the other still is not.
+        let harbour = try #require(world.model.entries.first { $0.body == "The harbour" })
+        await world.model.readAgain(harbour)
+        #expect(reader.shown.map(\.type) == ["image/jpeg"])
+        #expect(world.model.entries.first { $0.id == harbour.id }?.description != nil)
+        #expect(world.model.entries.first { $0.id != harbour.id }?.reading == nil)
+    }
+
+    @Test func aDiagramsDescriptionIsCheckedByDrawingItAndComparingWithThePicture() async throws {
+        let reader = FakeReader()
+        let drawer = FakeDrawer()
+        let world = try await World.signedIn(reader: reader, drawer: drawer)
+
+        // Alike at the first look: kept as read, and said to match.
+        await world.model.offerAndAdd([pngPicture])
+        await world.model.readPictures()
+        #expect(drawer.drawn == 1)
+        #expect(reader.compared.count == 1)
+        #expect(reader.compared[0].picture == pngPicture)
+        #expect(reader.compared[0].drawing == Data("a drawing of 1 shape(s)".utf8))
+        #expect(reader.compared[0].instructions.contains("These are not differences: typefaces"))
+        #expect(reader.compared[0].question.contains("/somewhere/picture.png"))
+        #expect(reader.compared[0].question.contains("/somewhere/drawing.png"))
+        #expect(reader.corrected.isEmpty)
+        var shown = try #require(world.model.entries.first?.description)
+        #expect(shown.text == "A kettle and a teapot.")
+        #expect(shown.check == Check(matches: true, differences: [], corrections: 0))
+        // What the reading and the comparison cost went with it.
+        #expect(world.model.usage == nil)
+        await world.model.askUsage()
+        #expect(world.model.usage?.tokens == 110)
+        #expect(!world.model.isAskingUsage)
+
+        // Different, then alike: read again once with what differed and the
+        // earlier answer, and the second answer is the one kept.
+        reader.verdicts = [#"{"same":false,"differences":["the lid is missing"]}"#]
+        await world.model.readAgain(try #require(world.model.entries.first))
+        #expect(reader.corrected.count == 1)
+        #expect(reader.corrected[0].differences == ["the lid is missing"])
+        #expect(reader.corrected[0].earlier.contains("A kettle and a teapot."))
+        #expect(reader.corrected[0].question.contains("- the lid is missing"))
+        #expect(reader.corrected[0].question.contains("/somewhere/earlier.json"))
+        shown = try #require(world.model.entries.first?.description)
+        #expect(shown.text == "A kettle and a teapot, read again 1.")
+        #expect(shown.check == Check(matches: true, differences: [], corrections: 1))
+
+        // Different every time: read again twice and no more, and what
+        // still differs is kept with the last answer.
+        let differing = #"{"same":false,"differences":["arrow 3 points the other way"]}"#
+        reader.verdicts = [differing, differing, differing]
+        await world.model.readAgain(try #require(world.model.entries.first))
+        #expect(reader.corrected.count == 3)
+        #expect(reader.compared.count == 6)
+        shown = try #require(world.model.entries.first?.description)
+        #expect(shown.text == "A kettle and a teapot, read again 3.")
+        #expect(shown.check == Check(matches: false, differences: ["arrow 3 points the other way"], corrections: 2))
+
+        // Every answer was paid for: 110, then 160 with one correction,
+        // then 210 with two.
+        await world.model.askUsage()
+        let usage = try #require(world.model.usage)
+        #expect(usage.tokens == 480)
+        #expect(usage.tokensPerDay == 480)
+        #expect([usage.pictures, usage.recordings, usage.notes] == [1, 0, 0])
+        #expect(usage.bytes == Int64(pngPicture.count))
+        #expect(usage.since == Date(timeIntervalSince1970: 1_798_538_400))
+
+        // The server gone: nothing to show, and what was shown is not kept
+        // as if it were still so.
+        world.stub.stop()
+        await world.model.askUsage()
+        #expect(world.model.usage == nil)
+    }
+
+    @Test func aReadingThatCannotBeCheckedIsKeptWithoutACheck() async throws {
+        // Nothing here draws.
+        let reader = FakeReader()
+        var world = try await World.signedIn(reader: reader)
+        await world.model.offerAndAdd([pngPicture])
+        await world.model.readPictures()
+        #expect(reader.compared.isEmpty)
+        var shown = try #require(world.model.entries.first?.description)
+        #expect(shown.check == nil)
+
+        // The drawing fails; the checker gives no answer, or one that is
+        // not in the shape asked for.
+        let drawer = FakeDrawer()
+        world = try await World.signedIn(reader: reader, drawer: drawer)
+        await world.model.offerAndAdd([pngPicture])
+        drawer.isBroken = true
+        await world.model.readPictures()
+        #expect(reader.compared.isEmpty)
+        drawer.isBroken = false
+        for verdict in [nil, "They look alike."] {
+            reader.verdicts = [verdict]
+            await world.model.readAgain(try #require(world.model.entries.first))
+            shown = try #require(world.model.entries.first?.description)
+            #expect(shown.text == "A kettle and a teapot.")
+            #expect(shown.check == nil)
+        }
+
+        // Read again, and then the new answer cannot be compared: it is
+        // kept, and nothing is said of the check made on the earlier one.
+        reader.verdicts = [#"{"same":false,"differences":["the lid is missing"]}"#, nil]
+        await world.model.readAgain(try #require(world.model.entries.first))
+        #expect(reader.corrected.count == 1)
+        shown = try #require(world.model.entries.first?.description)
+        #expect(shown.text == "A kettle and a teapot, read again 1.")
+        #expect(shown.check == nil)
+
+        // Differences, and the reader gives nothing when asked again: the
+        // answer it had is kept, with what differs.
+        reader.verdicts = [#"{"same":false,"differences":["the lid is missing"]}"#]
+        reader.correctsWhenAsked = false
+        await world.model.readAgain(try #require(world.model.entries.first))
+        #expect(reader.corrected.count == 2)
+        shown = try #require(world.model.entries.first?.description)
+        #expect(shown.text == "A kettle and a teapot.")
+        #expect(shown.check == Check(matches: false, differences: ["the lid is missing"], corrections: 0))
+    }
+
     @Test func aPictureIsNotReadTwiceAtOnce() async throws {
         let reader = FakeReader()
         let world = try await World.signedIn(reader: reader)
@@ -739,6 +876,14 @@ extension AppModel {
         #expect(notes.map(\.kind).sorted() == ["text", "voice"])
         #expect(notes.allSatisfy { $0.parentID == picture.id })
         #expect(world.stub.createdAnnotationCount == 2)
+
+        // They are with the picture, and not in the timeline.
+        #expect(world.model.entries.count == 3)
+        #expect(world.model.rows.map(\.id) == [picture.id])
+        // Searched for, a note is a result like any other.
+        world.model.searchText = "login"
+        await world.model.applySearch()
+        #expect(world.model.rows.map(\.body) == ["The error shows after login."])
     }
 
     @Test func aNoteThatCannotBeSentWaitsWithItsWords() async throws {
@@ -808,7 +953,7 @@ extension AppModel {
         #expect(world.model.pastedPicture == pngPicture)
         #expect(world.stub.createdKinds.isEmpty)
 
-        await world.model.addPastedPicture(words: "  Invoice 2041, due in March  ")
+        await world.model.addPastedPicture(words: "  Invoice 2041, due in March  ", described: true)
 
         #expect(world.model.pastedPicture == nil)
         #expect(world.stub.createdKinds == ["image"])
@@ -818,7 +963,7 @@ extension AppModel {
         #expect(world.model.pictureProblem == nil)
 
         // Nothing is waiting any more, so nothing more is added.
-        await world.model.addPastedPicture(words: "again")
+        await world.model.addPastedPicture(words: "again", described: true)
         #expect(world.stub.createdKinds == ["image"])
     }
 
@@ -826,13 +971,13 @@ extension AppModel {
         let world = try await World.signedIn()
 
         world.model.paste(pngPicture)
-        await world.model.addPastedPicture(words: "   ")
+        await world.model.addPastedPicture(words: "   ", described: true)
         #expect(world.stub.createdBodies == [nil])
 
         world.model.paste(jpegPicture)
         world.model.cancelPaste()
         #expect(world.model.pastedPicture == nil)
-        await world.model.addPastedPicture(words: "never sent")
+        await world.model.addPastedPicture(words: "never sent", described: true)
         #expect(world.stub.createdKinds == ["image"])
     }
 
@@ -849,7 +994,7 @@ extension AppModel {
         world.model.cancelPaste()
 
         world.model.paste(Data("some text that was copied".utf8))
-        await world.model.addPastedPicture(words: "words")
+        await world.model.addPastedPicture(words: "words", described: true)
         #expect(world.model.pictureProblem == .notAPicture)
         #expect(world.stub.createdKinds.isEmpty)
     }
@@ -1038,7 +1183,7 @@ extension AppModel {
         let world = try await World.signedIn()
         // Nothing chosen: nothing is shown, and there is nothing to add.
         world.model.offer([])
-        await world.model.addOffered()
+        await world.model.addOffered(described: true)
         #expect(world.model.offeredPictures.isEmpty)
         #expect(world.stub.uploadAttempts == 0)
 
@@ -1051,7 +1196,7 @@ extension AppModel {
         // Let go of: nothing is sent.
         world.model.discardOffered()
         #expect(world.model.offeredPictures.isEmpty)
-        await world.model.addOffered()
+        await world.model.addOffered(described: true)
         #expect(world.stub.uploadAttempts == 0)
     }
 

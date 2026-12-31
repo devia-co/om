@@ -330,9 +330,23 @@ class EndToEndTest {
         look()
         screen.onNodeWithTag("detail.back").performClick()
         waitFor("timeline.list")
+        // What is about an entry is with that entry, not in the timeline.
+        screen.onAllNodesWithText("Sobre a gravação").assertCountEquals(0)
         look()
 
+        // What the account keeps: asked of the server, and shown.
+        screen.onNodeWithTag("timeline.menu").performClick()
+        waitFor("timeline.usage")
+        screen.onNodeWithTag("timeline.usage").performClick()
+        waitFor("usage.counts")
+        screen.onNodeWithTag("usage.kept").assertIsDisplayed()
+        screen.onNodeWithTag("usage.tokens").assertIsDisplayed()
+        look()
+        screen.onNodeWithTag("usage.close").performClick()
+
         // Signing out forgets the session, here and on the server.
+        screen.onNodeWithTag("timeline.menu").performClick()
+        waitFor("timeline.signout")
         screen.onNodeWithTag("timeline.signout").performClick()
         waitFor("signin.code")
         assertNull(sessions.load())

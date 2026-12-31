@@ -286,6 +286,9 @@ pub struct Reading {
     /// How it held up when checked against the picture, when it was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub check: Option<crate::entry::Check>,
+    /// The tokens it cost, checking and correcting included, when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<u32>,
 }
 
 /// A diagram in the shape the server keeps: positions as lists of numbers,
@@ -472,5 +475,6 @@ pub fn understood(answer: &str, model: String, width: u32, height: u32) -> Optio
         diagram,
         doubts: seen.doubts.into_iter().filter_map(some).collect(),
         check: None,
+        tokens: None,
     })
 }

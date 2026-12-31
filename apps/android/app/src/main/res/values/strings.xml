@@ -70,4 +70,14 @@
     <string name="check_matches">Checked against the picture: the description matches it.</string>
     <string name="check_differs">Checked against the picture: differences remain.</string>
     <string name="differs">Differs: %1$s</string>
+    <string name="more">More</string>
+    <string name="usage">Usage</string>
+    <string name="usage_asking">Asking the server…</string>
+    <string name="usage_unknown">The server could not be asked right now.</string>
+    <string name="usage_kept">Files kept: %1$s</string>
+    <string name="usage_counts">%1$s pictures, %2$s voice notes, %3$s written notes</string>
+    <string name="usage_tokens">Tokens spent reading pictures: %1$s (%2$s a day)</string>
+    <string name="usage_since">Since %1$s</string>
+    <string name="usage_tokens_note">Tokens are counted from the day the apps began to report them.</string>
+    <string name="close">Close</string>
 </resources>

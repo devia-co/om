@@ -38,6 +38,8 @@ public final class StubServer: Sendable {
         var description: String?
         var body: String?
         var parentID: String?
+        /// A picture the app asked to be left unread.
+        var isLeftUnread = false
         /// The scope it was last put in.
         var scope: String?
         /// How many times a reader has said what it shows.
@@ -55,6 +57,8 @@ public final class StubServer: Sendable {
         /// The media type each stored file came with.
         var types: [String: String] = [:]
         var entries: [Created] = []
+        /// What the readings sent said they cost, added up.
+        var tokens = 0
     }
 
     /// One request and its answer, as they went over the network.
@@ -320,15 +324,17 @@ public final class StubServer: Sendable {
         else {
             return ("422 Unprocessable Content", "")
         }
-        let kept: [String: Any] = [
+        var kept: [String: Any] = [
             "text": text, "model": model, "diagram": sent["diagram"] ?? NSNull(), "doubts": sent["doubts"] ?? [String](),
         ]
+        kept["check"] = sent["check"]
         let description = String(decoding: try! JSONSerialization.data(withJSONObject: kept), as: UTF8.self)
         return uploads.withLock { state in
             guard let index = state.entries.firstIndex(where: { $0.id == id && $0.kind == "image" }) else {
                 return ("404 Not Found", #"{"error":"not_found"}"#)
             }
             state.entries[index].description = description
+            state.tokens += sent["tokens"] as? Int ?? 0
             state.entries[index].readings += 1
             state.entries[index].isToBeReadAgain = false
             return ("204 No Content", "")
@@ -342,6 +348,7 @@ public final class StubServer: Sendable {
                 return ("404 Not Found", #"{"error":"not_found"}"#)
             }
             state.entries[index].isToBeReadAgain = true
+            state.entries[index].isLeftUnread = false
             return ("204 No Content", "")
         }
     }
@@ -349,7 +356,8 @@ public final class StubServer: Sendable {
     /// `POST /entries`: creates the entry once, however often it is asked.
     private func createEntry(from body: String) -> (String, String) {
         guard
-            let new = try? JSONDecoder().decode([String: String].self, from: Data(body.utf8)),
+            let sent = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
+            case let new = sent.compactMapValues({ $0 as? String }),
             let id = new["id"], let occurredAt = new["occurred_at"],
             let kind = new["kind"], ["voice", "image", "text", "scope"].contains(kind)
         else {
@@ -395,7 +403,8 @@ public final class StubServer: Sendable {
                 state.entries.insert(
                     Created(
                         id: id, kind: kind, occurredAt: occurredAt, hash: new["blob_hash"] ?? "", mime: mime,
-                        text: nil, body: typed, parentID: parentID),
+                        text: nil, body: typed, parentID: parentID,
+                        isLeftUnread: sent["read"] as? Bool == false),
                     at: 0)
             }
             let entry = state.entries.first { $0.id == id }!
@@ -458,6 +467,22 @@ public final class StubServer: Sendable {
             let next = index + 1 < all.count ? "\"\(index + 1)\"" : "null"
             return ("200 OK", #"{"entries":[\#(entries.joined(separator: ","))],"next":\#(next)}"#)
         }
+        if method == "GET", path == "/usage" {
+            // The sums, with every day being the first one.
+            return uploads.withLock { state in
+                let kinds = state.entries.map(\.kind)
+                let count = { (kind: String) in kinds.filter { $0 == kind }.count }
+                let bytes = state.blobs.values.reduce(0) { $0 + $1.count }
+                let since = kinds.isEmpty ? "null" : #""2026-12-29T10:00:00Z""#
+                return (
+                    "200 OK",
+                    """
+                    {"bytes":\(bytes),"pictures":\(count("image")),"recordings":\(count("voice")),\
+                    "notes":\(count("text")),"tokens":\(state.tokens),"tokens_per_day":\(state.tokens),"since":\(since)}
+                    """
+                )
+            }
+        }
         return ("404 Not Found", #"{"error":"not_found"}"#)
     }
 
@@ -481,7 +506,7 @@ public final class StubServer: Sendable {
             return start + #"""
                 "blob":{"hash":"\#(entry.hash)","mime":"\#(entry.mime)","bytes":1000,"duration_ms":null},
                 "transcript":null,"transcription":null,
-                "description":\#(entry.description ?? "null"),"reading":"\#(entry.description == nil || entry.isToBeReadAgain ? "waiting" : "done")"}
+                "description":\#(entry.description ?? "null"),"reading":\#(entry.isLeftUnread ? "null" : entry.description == nil || entry.isToBeReadAgain ? #""waiting""# : #""done""#)}
                 """#
         }
         let transcript =

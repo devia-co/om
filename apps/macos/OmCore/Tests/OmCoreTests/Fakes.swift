@@ -70,8 +70,44 @@ final class FakeReader: PictureReader {
         let question: String
     }
 
-    private let state = Mutex((shown: [Shown](), isBlind: false))
+    /// What it was asked to compare, or to put right.
+    struct Compared {
+        let picture: Data
+        let drawing: Data
+        let instructions: String
+        let question: String
+    }
+    struct Corrected {
+        let earlier: String
+        let differences: [String]
+        let question: String
+    }
+
+    private let state = Mutex(
+        (shown: [Shown](), isBlind: false, compared: [Compared](), corrected: [Corrected](), verdicts: [String?]()))
     var shown: [Shown] { state.withLock { $0.shown } }
+    var compared: [Compared] { state.withLock { $0.compared } }
+    var corrected: [Corrected] { state.withLock { $0.corrected } }
+    /// What it says each time it compares, in turn: an answer in the shape
+    /// asked for, or `nil` for no answer. Once these run out it finds the
+    /// two alike.
+    var verdicts: [String?] {
+        get { state.withLock { $0.verdicts } }
+        set { state.withLock { $0.verdicts = newValue } }
+    }
+    private let giving = Mutex(true)
+    /// Whether it answers when asked to put an earlier answer right.
+    var correctsWhenAsked: Bool {
+        get { giving.withLock { $0 } }
+        set { giving.withLock { $0 = newValue } }
+    }
+    /// The answer it gives when asked to put its `n`th earlier answer right.
+    static func better(_ n: Int) -> String {
+        #"{"description":"A kettle and a teapot, read again \#(n).","is_diagram":true,"#
+            + #""shapes":[{"id":"kettle","left":100,"top":400,"right":400,"bottom":600,"outline":"rectangle","#
+            + #""lines":["Kettle"],"line_colours":[],"group":false,"dashed":false,"fill":"","stroke":""}],"#
+            + #""links":[],"texts":[],"doubts":[]}"#
+    }
     /// Makes it unable to read anything.
     var isBlind: Bool {
         get { state.withLock { $0.isBlind } }
@@ -90,7 +126,50 @@ final class FakeReader: PictureReader {
                         "lines":["Kettle"],"line_colours":[],"group":false,"dashed":false,"fill":"","stroke":""}],
              "links":[],"texts":[],"doubts":["the lid"]}
             """#
-        return PictureAnswer(text: answer, model: "fake reader", width: 800, height: 400)
+        return PictureAnswer(text: answer, model: "fake reader", width: 800, height: 400, tokens: 100)
+    }
+
+    func read(
+        _ picture: Data, type: String, asking: PictureAsking, correcting earlier: String, differences: [String]
+    ) async -> PictureAnswer? {
+        let asked = Corrected(
+            earlier: earlier, differences: differences,
+            question: asking.correction(
+                about: "/somewhere/picture.png", earlier: "/somewhere/earlier.json", differences: differences))
+        let count = state.withLock {
+            $0.corrected.append(asked)
+            return $0.corrected.count
+        }
+        if !correctsWhenAsked { return nil }
+        return PictureAnswer(text: Self.better(count), model: "fake reader", width: 800, height: 400, tokens: 40)
+    }
+
+    func compare(_ picture: Data, with drawing: Data, asking: PictureAsking) async -> PictureAnswer? {
+        let asked = Compared(
+            picture: picture, drawing: drawing, instructions: asking.instructions,
+            question: asking.comparison(of: "/somewhere/picture.png", with: "/somewhere/drawing.png"))
+        let verdict = state.withLock {
+            $0.compared.append(asked)
+            return $0.verdicts.isEmpty ? #"{"same":true,"differences":[]}"# : $0.verdicts.removeFirst()
+        }
+        return verdict.map { PictureAnswer(text: $0, model: "fake checker", width: 0, height: 0, tokens: 10) }
+    }
+}
+
+/// "Draws" a diagram as a few bytes that say how many shapes it has, and
+/// counts how often it was asked.
+final class FakeDrawer: DiagramDrawer {
+    private let state = Mutex((drawn: 0, isBroken: false))
+    var drawn: Int { state.withLock { $0.drawn } }
+    /// Makes it unable to draw anything.
+    var isBroken: Bool {
+        get { state.withLock { $0.isBroken } }
+        set { state.withLock { $0.isBroken = newValue } }
+    }
+
+    func picture(of diagram: Diagram) -> Data? {
+        state.withLock { $0.drawn += 1 }
+        return isBroken ? nil : Data("a drawing of \(diagram.shapes.count) shape(s)".utf8)
     }
 }
 

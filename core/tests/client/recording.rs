@@ -193,6 +193,23 @@ async fn a_person_records_a_voice_note() {
     assert_eq!(kinds, ["voice", "text"]);
     assert_eq!(notes[1].body.as_deref(), Some("E mais isto"));
     assert_eq!(app.notes_about(notes[1].id.clone()), []);
+
+    // The timeline lists what is not about another entry, newest first.
+    let rows = app.rows();
+    assert_eq!(app.state().entries.len(), 4);
+    assert_eq!(
+        rows.iter().map(|row| row.id.clone()).collect::<Vec<_>>(),
+        [app.state().entries[0].id.clone(), note.id.clone()]
+    );
+    assert_eq!(rows[0].body.as_deref(), Some("Outra coisa"));
+    // Searched for, a note about another entry is a result like any other.
+    app.search("mais isto".to_string()).await;
+    let found = app.rows();
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        (found[0].body.as_deref(), found[0].parent_id.clone()),
+        (Some("E mais isto"), Some(note.id))
+    );
 }
 
 #[tokio::test]

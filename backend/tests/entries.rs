@@ -1147,6 +1147,105 @@ async fn an_app_that_had_a_picture_read_says_what_it_shows() {
 }
 
 #[tokio::test]
+async fn an_account_is_told_what_it_keeps_and_what_its_readings_spent() {
+    let client = Client::signed_in().await;
+    let usage = || async { client.get("/usage").await };
+
+    // Nothing yet: nothing kept, nothing spent, no first day.
+    let empty = usage().await;
+    assert_eq!(empty.status, StatusCode::OK);
+    assert_eq!(
+        empty.json(),
+        json!({
+            "bytes": 0, "pictures": 0, "recordings": 0, "notes": 0,
+            "tokens": 0, "tokens_per_day": 0, "since": null,
+        })
+    );
+
+    let picture = a_picture(&client, 1).await;
+    client.record(2, "2026-12-29T10:00:00Z").await;
+    client.record(3, "2026-12-29T11:00:00Z").await;
+    let note = json!({
+        "id": id(4), "kind": "text", "occurred_at": "2026-12-29T12:00:00Z",
+        "body": "About the picture", "parent_id": picture,
+    });
+    client.created(note).await;
+    // A mark that puts an entry in a scope is none of the three.
+    let mark = json!({
+        "id": id(5), "kind": "scope", "occurred_at": "2026-12-29T12:00:00Z",
+        "body": "garden", "parent_id": picture,
+    });
+    client.created(mark).await;
+
+    let kept = usage().await.json();
+    assert_eq!(
+        (&kept["pictures"], &kept["recordings"], &kept["notes"]),
+        (&json!(1), &json!(2), &json!(1))
+    );
+    // Every file once, however many entries use it.
+    let stored: i64 = sqlx::query_scalar("SELECT SUM(bytes)::bigint FROM blobs")
+        .fetch_one(&client.database.app)
+        .await
+        .unwrap();
+    assert!(stored > 0);
+    assert_eq!(kept["bytes"], json!(stored));
+    assert_eq!(kept["tokens"], 0);
+    assert!(kept["since"].is_string());
+
+    // A reading says what it cost; one that says nothing adds nothing; and
+    // one that was replaced was still paid for.
+    for tokens in [json!(900), Value::Null, json!(300)] {
+        let sent = json!({
+            "model": "reader on the Mac", "description": "A sketch.", "tokens": tokens,
+        });
+        let reply = client
+            .send(
+                "PUT",
+                &format!("/entries/{picture}/description"),
+                Some("application/json"),
+                sent.to_string().into_bytes(),
+            )
+            .await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    }
+    let spent = usage().await.json();
+    // The first day: all of it was spent today.
+    assert_eq!(
+        (&spent["tokens"], &spent["tokens_per_day"]),
+        (&json!(1200), &json!(1200))
+    );
+
+    // An account whose first entry is nine and a half days old is in its
+    // tenth day.
+    sqlx::query(
+        "INSERT INTO entries (id, owner_id, occurred_at, recorded_at, kind, body)
+         SELECT uuidv7(), id, now(), now() - interval '9 days 12 hours', 'text', 'old'
+         FROM owners",
+    )
+    .execute(&client.database.app)
+    .await
+    .unwrap();
+    let later = usage().await.json();
+    assert_eq!(
+        (&later["tokens"], &later["tokens_per_day"]),
+        (&json!(1200), &json!(120))
+    );
+    assert_eq!(later["notes"], 2);
+
+    // Another account's files and readings are not this one's. There is
+    // only one owner for now, so this is seen from who is not signed in.
+    let stranger = Client {
+        bearer: None,
+        ..client
+    };
+    let refused = stranger.get("/usage").await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(refused.json()["error"], "not_signed_in");
+    assert_documented("get", "/usage", 200);
+    assert_documented("get", "/usage", 401);
+}
+
+#[tokio::test]
 async fn a_picture_is_read_again_when_asked_and_keeps_what_it_showed_meanwhile() {
     let client = Client::signed_in().await;
     let picture = a_picture(&client, 1).await;

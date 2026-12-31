@@ -14,6 +14,7 @@ import co.devia.om.core.App
 import co.devia.om.core.Entry
 import co.devia.om.core.SessionStore
 import co.devia.om.core.State
+import co.devia.om.core.Usage
 import co.devia.om.core.Watcher
 import java.io.File
 import java.nio.ByteBuffer
@@ -67,6 +68,12 @@ class Om(context: Context, server: String, sessions: SessionStore) {
 
     /** The recording being played, by the hash of its file. */
     val playing: StateFlow<String?> = sounding
+
+    /** What the account keeps and what was spent on it, as last asked. */
+    val usage = MutableStateFlow<Usage?>(null)
+
+    /** The server is being asked for it. */
+    val askingUsage = MutableStateFlow(false)
 
     /** Why the last recording asked for was not played, if it was not. */
     val couldNotPlay: StateFlow<NotPlayed?> = silent
@@ -180,6 +187,19 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     fun putInScope(id: String, scope: String?) {
         work.launch { app.putInScope(id, scope) }
     }
+
+    /** Asks the server what the account keeps and what was spent on it. */
+    fun askUsage() {
+        usage.value = null
+        askingUsage.value = true
+        work.launch {
+            usage.value = app.usage()
+            askingUsage.value = false
+        }
+    }
+
+    /** What the timeline lists: not the notes about another entry. */
+    fun rows(): List<Entry> = app.rows()
 
     /** What has been written or said about an entry, oldest first. */
     fun notesAbout(id: String): List<Entry> = app.notesAbout(id)

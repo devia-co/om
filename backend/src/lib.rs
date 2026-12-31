@@ -108,6 +108,7 @@ fn routes() -> OpenApiRouter<App> {
         .routes(routes!(describe_entry))
         .routes(routes!(read_entry_again))
         .routes(routes!(list_scopes))
+        .routes(routes!(usage))
 }
 
 /// Builds the HTTP routes. Kept separate from `serve` so tests can call the
@@ -526,6 +527,10 @@ struct SentReading {
     /// was compared with the picture, when the app did that.
     #[serde(default)]
     check: Option<reading::Check>,
+    /// The tokens the reading cost, checking and correcting included,
+    /// when the app knows.
+    #[serde(default)]
+    tokens: Option<u32>,
 }
 
 /// Say what a picture shows
@@ -561,7 +566,17 @@ async fn describe_entry(
         doubts: sent.doubts,
     };
     let check = sent.check.as_ref();
-    if reading::keep(&app.db, session.owner_id, id, &sent.model, &reading, check).await? {
+    let kept = reading::keep(
+        &app.db,
+        session.owner_id,
+        id,
+        &sent.model,
+        &reading,
+        check,
+        sent.tokens,
+    )
+    .await?;
+    if kept {
         Ok(StatusCode::NO_CONTENT.into_response())
     } else {
         Ok(refusal(StatusCode::NOT_FOUND, "not_found"))
@@ -689,6 +704,26 @@ struct Scopes {
 async fn list_scopes(State(app): State<App>, session: SignedIn) -> Result<Response, Failure> {
     let scopes = entries::scopes(&app.db, session.owner_id).await?;
     Ok(Json(Scopes { scopes }).into_response())
+}
+
+/// What the account keeps and what was spent on it
+///
+/// The size of the files kept, how many pictures, voice notes and written
+/// notes there are, and the tokens spent reading pictures: in all, and for
+/// each day since the first entry.
+#[utoipa::path(
+    get,
+    path = "/usage",
+    tag = "entries",
+    security(("session" = [])),
+    responses(
+        (status = 200, description = "The sums", body = entries::Usage),
+        (status = 401, description = "`not_signed_in`", body = Refusal),
+    )
+)]
+async fn usage(State(app): State<App>, session: SignedIn) -> Result<Response, Failure> {
+    let usage = entries::usage(&app.db, session.owner_id).await?;
+    Ok(Json(usage).into_response())
 }
 
 /// Serves requests on `listener` until `shutdown` completes, then lets

@@ -41,6 +41,7 @@ struct OmApp: App {
                     now: Date.init,
                     dateTaken: dateTaken(of:),
                     reader: reader,
+                    drawer: CanvasDrawer(),
                     preferences: isReal ? DefaultsPreferences() : MemoryPreferences()
                 )
             }
@@ -66,7 +67,10 @@ struct OmApp: App {
         // What is copied to this Mac's disk, and where.
         Settings {
             if let model {
-                CopySettings(model: model)
+                TabView {
+                    CopySettings(model: model)
+                    UsageSettings(model: model)
+                }
             }
         }
         // Recording without opening the window.

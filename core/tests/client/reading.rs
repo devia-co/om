@@ -16,6 +16,10 @@ use crate::{
     server::{Running, new},
 };
 
+fn now() -> i64 {
+    (time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000) as i64
+}
+
 /// A reader's answer about a picture twice as wide as it is tall.
 fn answer() -> Value {
     json!({
@@ -163,6 +167,7 @@ fn an_answer_becomes_a_diagram_with_the_proportions_of_the_picture() {
             }),
             doubts: vec!["a word under the kettle".into()],
             check: None,
+            tokens: None,
         }
     );
     // As the server takes it: the reader's name beside what it saw.
@@ -409,6 +414,72 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
     )
     .await;
     assert_eq!(app.state().phase, Phase::SignedOut);
+}
+
+#[tokio::test]
+async fn the_account_is_told_what_it_keeps_and_what_its_readings_spent() {
+    let server = Running::start().await;
+    let (app, kept, _) = app(&server.address, None);
+    app.start().await;
+    // Not signed in: nothing to ask with.
+    assert_eq!(app.usage().await, None);
+    app.sign_in(server.code()).await;
+    let nothing = app.usage().await.unwrap();
+    assert_eq!(
+        (
+            nothing.bytes,
+            nothing.pictures,
+            nothing.tokens,
+            nothing.since
+        ),
+        (0, 0, 0, None)
+    );
+
+    let token = kept.token().unwrap();
+    let file = [b"\x89PNG\r\n\x1a\n".as_slice(), b"a kettle"].concat();
+    let size = file.len() as i64;
+    let hash = server
+        .client
+        .store(file, "image/png".into(), token.clone())
+        .await
+        .unwrap();
+    let picture = NewEntry {
+        blob_hash: Some(hash),
+        ..new(1, "image")
+    };
+    let picture = server
+        .client
+        .create_entry(picture, token.clone())
+        .await
+        .unwrap();
+    app.add_note("Buy tea".into(), None).await;
+    // A reading that says what it cost, and one that does not.
+    for tokens in [Some(700), None] {
+        app.read_counted(
+            picture.id.clone(),
+            "reader-1".into(),
+            Some(answer().to_string()),
+            800,
+            400,
+            None,
+            tokens,
+        )
+        .await;
+    }
+
+    let usage = app.usage().await.unwrap();
+    assert_eq!(
+        (usage.bytes, usage.pictures, usage.recordings, usage.notes),
+        (size, 1, 0, 1)
+    );
+    // The first day: what was spent was spent today.
+    assert_eq!((usage.tokens, usage.tokens_per_day), (700, 700));
+    let first = usage.since.unwrap();
+    assert!((now() - 60_000..=now()).contains(&first));
+
+    // The server gone: nothing to show.
+    drop(server);
+    assert_eq!(app.usage().await, None);
 }
 
 #[tokio::test]
