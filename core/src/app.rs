@@ -681,10 +681,13 @@ impl App {
             let mut inner = self.inner();
             change(&mut inner);
             inner.state.can_load_more = inner.next.is_some();
-            inner.state.waiting_for_transcripts =
-                inner.state.entries.iter().any(|entry| {
-                    matches!(entry.transcription.as_deref(), Some("waiting" | "running"))
-                });
+            // A transcript or, for a while, a picture's description.
+            let now = now();
+            inner.state.waiting_for_transcripts = inner
+                .state
+                .entries
+                .iter()
+                .any(|entry| entry.is_awaited(now));
             inner.state.clone()
         };
         self.watcher.changed(state);
