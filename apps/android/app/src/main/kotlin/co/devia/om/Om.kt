@@ -176,6 +176,11 @@ class Om(context: Context, server: String, sessions: SessionStore) {
         work.launch { app.addNote(words, about) }
     }
 
+    /** Puts an entry in a scope, or in none when no name is given. */
+    fun putInScope(id: String, scope: String?) {
+        work.launch { app.putInScope(id, scope) }
+    }
+
     /** What has been written or said about an entry, oldest first. */
     fun notesAbout(id: String): List<Entry> = app.notesAbout(id)
 

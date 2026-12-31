@@ -283,6 +283,19 @@ class EndToEndTest {
         screen.onNodeWithTag("listen").performClick()
         screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("Play").fetchSemanticsNodes().size == 1 }
 
+        // It is put in a scope, which the server then knows, and taken out.
+        screen.onNodeWithTag("detail.scope.set").assertIsNotEnabled()
+        screen.onNodeWithTag("detail.scope").performTextInput("horta")
+        screen.onNodeWithTag("detail.scope.set").performClick()
+        keyboardAway()
+        screen.waitUntil(LONGEST_WAIT) { runBlocking { Client(BuildConfig.SERVER).scopes(token) } == listOf("horta") }
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("horta").fetchSemanticsNodes().isNotEmpty() }
+        look()
+        screen.onNodeWithTag("detail.scope").performTextClearance()
+        screen.onNodeWithTag("detail.scope.set").performClick()
+        keyboardAway()
+        screen.waitUntil(LONGEST_WAIT) { runBlocking { Client(BuildConfig.SERVER).scopes(token) }.isEmpty() }
+
         // A note written about it, and one said about it.
         screen.onNodeWithTag("detail.add").assertIsNotEnabled()
         screen.onNodeWithTag("detail.write").performTextInput("Sobre a gravação")

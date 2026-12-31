@@ -568,10 +568,32 @@ private fun Detail(
     modifier: Modifier,
 ) {
     var words by rememberSaveable(entry.id) { mutableStateOf("") }
+    // Follows the entry: what is typed is replaced once the server has it.
+    var scope by rememberSaveable(entry.id, entry.scope) { mutableStateOf(entry.scope ?: "") }
     LazyColumn(modifier = modifier.testTag("detail")) {
         item {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(moment(entry.occurredAt), style = MaterialTheme.typography.labelMedium)
+                // A name puts the entry in that scope; no name takes it out.
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = scope,
+                        onValueChange = { scope = it },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.scope)) },
+                        modifier = Modifier.weight(1f).testTag("detail.scope"),
+                    )
+                    TextButton(
+                        onClick = { om.putInScope(entry.id, scope) },
+                        enabled = scope.trim() != (entry.scope ?: ""),
+                        modifier = Modifier.testTag("detail.scope.set"),
+                    ) {
+                        Text(stringResource(R.string.scope_set))
+                    }
+                }
                 if (picture != null) {
                     Image(
                         bitmap = picture,
@@ -712,6 +734,14 @@ private fun Row(entry: Entry, picture: ImageBitmap?, onOpen: () -> Unit) {
             }
             if (entry.parentId != null) {
                 Text(stringResource(R.string.about_another), style = MaterialTheme.typography.labelMedium)
+            }
+            entry.scope?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("timeline.scope"),
+                )
             }
         }
         if (picture != null) {
