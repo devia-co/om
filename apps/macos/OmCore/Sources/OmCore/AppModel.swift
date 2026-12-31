@@ -165,6 +165,10 @@ public final class AppModel {
     public private(set) var pictures: [String: Data] = [:]
     /// Pictures that could not be fetched, by the hash of their file.
     public private(set) var missingPictures: Set<String> = []
+    /// What the account keeps and what was spent on it, as last asked.
+    /// Nothing when it was not asked, or could not be had.
+    public private(set) var usage: Usage?
+    public private(set) var isAskingUsage = false
     /// The names of the scopes entries are in, as last read.
     public private(set) var scopes: [String] = []
     /// The scope whose entries are copied to this Mac's disk, and the folder
@@ -299,15 +303,18 @@ public final class AppModel {
         while let next = core.nextToRead(), let blob = next.blob {
             var answer: PictureAnswer?
             var check: OmRust.Check?
+            var spent = 0
             if let picture = await core.file(hash: blob.hash) {
                 answer = await reader.read(picture, type: blob.mime, asking: .standard)
                 if let first = answer {
-                    (answer, check) = await checked(first, of: picture, type: blob.mime, by: reader)
+                    (answer, check, spent) = await checked(first, of: picture, type: blob.mime, by: reader)
                 }
             }
-            await core.readChecked(
+            // What it cost goes with it, for the server to add up.
+            await core.readCounted(
                 id: next.id, model: answer?.model ?? "", answer: answer?.text,
-                width: UInt32(answer?.width ?? 0), height: UInt32(answer?.height ?? 0), check: check)
+                width: UInt32(answer?.width ?? 0), height: UInt32(answer?.height ?? 0), check: check,
+                tokens: spent > 0 ? UInt32(clamping: spent) : nil)
             sync()
         }
     }
@@ -320,16 +327,20 @@ public final class AppModel {
     /// answer could not be compared.
     private func checked(
         _ first: PictureAnswer, of picture: Data, type: String, by reader: any PictureReader
-    ) async -> (PictureAnswer, OmRust.Check?) {
+    ) async -> (PictureAnswer, OmRust.Check?, Int) {
         var answer = first
         var check: OmRust.Check?
         var corrections: UInt32 = 0
+        // Every answer was paid for: the first, each comparison, each
+        // correction.
+        var spent = first.tokens
         while let drawer,
             let diagram = OmRust.drawing(answer: answer.text, width: UInt32(answer.width), height: UInt32(answer.height)),
             let drawn = drawer.picture(of: Diagram(diagram)),
             let said = await reader.compare(picture, with: drawn, asking: .checking),
             let found = OmRust.verdict(answer: said.text)
         {
+            spent += said.tokens
             check = OmRust.Check(
                 matches: found.matches, differences: found.differences, model: said.model, corrections: corrections)
             guard
@@ -339,10 +350,11 @@ public final class AppModel {
             else { break }
             // What was found was about the earlier answer, not this one.
             answer = better
+            spent += better.tokens
             check = nil
             corrections += 1
         }
-        return (answer, check)
+        return (answer, check, spent)
     }
 
     // MARK: Recording
@@ -665,6 +677,13 @@ public final class AppModel {
 
     // MARK: Scopes
 
+    /// Asks the server what the account keeps and what was spent on it.
+    public func askUsage() async {
+        isAskingUsage = true
+        usage = (await core.usage()).map(Usage.init)
+        isAskingUsage = false
+    }
+
     /// Reads the names of the scopes in use.
     public func loadScopes() async {
         scopes = await core.scopes()
@@ -713,6 +732,7 @@ public final class AppModel {
         pictures = [:]
         missingPictures = []
         scopes = []
+        usage = nil
         searchText = ""
     }
 }

@@ -113,9 +113,14 @@ struct ClaudeReader: PictureReader {
             let text = try? JSONSerialization.data(withJSONObject: answer)
         else { return nil }
         let model = (whole["modelUsage"] as? [String: Any])?.keys.sorted().first ?? "unknown model"
+        // Everything read and written to give this answer, as the program
+        // reports it.
+        let usage = whole["usage"] as? [String: Any] ?? [:]
+        let tokens = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]
+            .reduce(0) { $0 + (usage[$1] as? Int ?? 0) }
         return PictureAnswer(
             text: String(decoding: text, as: UTF8.self), model: "\(model), through Claude Code", width: shown.width,
-            height: shown.height)
+            height: shown.height, tokens: tokens)
     }
 
     /// A program under way and what it prints. Each is used from one place

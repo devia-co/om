@@ -48,12 +48,15 @@ public struct PictureAnswer: Sendable {
     /// The picture's size as the reader was shown it, in pixels.
     public let width: Int
     public let height: Int
+    /// The tokens the answer cost, when the reader says. Zero: not known.
+    public let tokens: Int
 
-    public init(text: String, model: String, width: Int, height: Int) {
+    public init(text: String, model: String, width: Int, height: Int, tokens: Int = 0) {
         self.text = text
         self.model = model
         self.width = width
         self.height = height
+        self.tokens = tokens
     }
 }
 
