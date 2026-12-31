@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Asking the server…": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A perguntar ao servidor…"
+          }
+        }
+      }
+    },
     "Code": {
       "localizations": {
         "pt-PT": {
@@ -11,12 +21,32 @@
         }
       }
     },
+    "Copy": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cópia"
+          }
+        }
+      }
+    },
     "Enter the six-digit code from your authenticator app.": {
       "localizations": {
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
             "value": "Introduz o código de seis dígitos da tua app de autenticação."
+          }
+        }
+      }
+    },
+    "Files kept": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ficheiros guardados"
           }
         }
       }
@@ -71,6 +101,16 @@
         }
       }
     },
+    "Pictures": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagens"
+          }
+        }
+      }
+    },
     "Refresh": {
       "localizations": {
         "pt-PT": {
@@ -121,6 +161,16 @@
         }
       }
     },
+    "Since": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desde"
+          }
+        }
+      }
+    },
     "Something went wrong on the server. Try again in a moment.": {
       "localizations": {
         "pt-PT": {
@@ -161,12 +211,52 @@
         }
       }
     },
+    "The server could not be asked right now.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível perguntar ao servidor agora."
+          }
+        }
+      }
+    },
     "The transcription failed.": {
       "localizations": {
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
             "value": "A transcrição falhou."
+          }
+        }
+      }
+    },
+    "Tokens a day": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tokens por dia"
+          }
+        }
+      }
+    },
+    "Tokens are counted from the day the apps began to report them.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os tokens contam desde o dia em que as apps começaram a comunicá-los."
+          }
+        }
+      }
+    },
+    "Tokens spent reading pictures": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tokens gastos a ler imagens"
           }
         }
       }
@@ -520,6 +610,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Colar imagem"
+          }
+        }
+      }
+    },
+    "Usage": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilização"
+          }
+        }
+      }
+    },
+    "Voice notes": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notas de voz"
           }
         }
       }
@@ -990,6 +1100,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Difere: %@"
+          }
+        }
+      }
+    },
+    "Written notes": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notas escritas"
           }
         }
       }

@@ -20,10 +20,10 @@ Last updated: 2026-12-31.
 
 **Done, newest first (the last four):**
 
+- [x] **Usage** (issue 99). The apps show what the account keeps on the server (the size of its files, how many pictures, voice notes and written notes) and the tokens spent reading pictures, in all and a day.
 - [x] **The timeline says what each entry is** (issue 97). A row starts with a small picture or a mark for the kind of entry, then its words, then the time. Notes about an entry stay with it and are not rows of their own. The Mac looks for new entries by itself.
 - [x] **A diagram's description is checked without the owner** (ADR 0063). The Mac draws the diagram from the description, has a reader compare the drawing with the picture, and has the picture read again with what differed, twice at most. The outcome is shown under the description.
 - [x] **A picture is described only when asked** (ADR 0062). On the Mac, a picture is added, or added and described; one that was not can be described later. The picture is what is shown, and the diagram drawn from its description appears only on request, to check it. The phone follows.
-- [x] **Old entries in the copy on disk**: the Mac's copy of a scope holds everything in it, on screen or not. It is brought in line when the app opens and when the scope or the folder is chosen, and files of entries that left the scope are removed.
 
 **Next, in order (the next six):**
 

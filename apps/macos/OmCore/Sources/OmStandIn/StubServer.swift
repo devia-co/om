@@ -57,6 +57,8 @@ public final class StubServer: Sendable {
         /// The media type each stored file came with.
         var types: [String: String] = [:]
         var entries: [Created] = []
+        /// What the readings sent said they cost, added up.
+        var tokens = 0
     }
 
     /// One request and its answer, as they went over the network.
@@ -332,6 +334,7 @@ public final class StubServer: Sendable {
                 return ("404 Not Found", #"{"error":"not_found"}"#)
             }
             state.entries[index].description = description
+            state.tokens += sent["tokens"] as? Int ?? 0
             state.entries[index].readings += 1
             state.entries[index].isToBeReadAgain = false
             return ("204 No Content", "")
@@ -463,6 +466,22 @@ public final class StubServer: Sendable {
             let entries = recorded + (index < all.count ? all[index] : [])
             let next = index + 1 < all.count ? "\"\(index + 1)\"" : "null"
             return ("200 OK", #"{"entries":[\#(entries.joined(separator: ","))],"next":\#(next)}"#)
+        }
+        if method == "GET", path == "/usage" {
+            // The sums, with every day being the first one.
+            return uploads.withLock { state in
+                let kinds = state.entries.map(\.kind)
+                let count = { (kind: String) in kinds.filter { $0 == kind }.count }
+                let bytes = state.blobs.values.reduce(0) { $0 + $1.count }
+                let since = kinds.isEmpty ? "null" : #""2026-12-29T10:00:00Z""#
+                return (
+                    "200 OK",
+                    """
+                    {"bytes":\(bytes),"pictures":\(count("image")),"recordings":\(count("voice")),\
+                    "notes":\(count("text")),"tokens":\(state.tokens),"tokens_per_day":\(state.tokens),"since":\(since)}
+                    """
+                )
+            }
         }
         return ("404 Not Found", #"{"error":"not_found"}"#)
     }

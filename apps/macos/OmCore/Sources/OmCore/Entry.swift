@@ -215,3 +215,28 @@ extension Date {
         Int64((timeIntervalSince1970 * 1000).rounded())
     }
 }
+
+/// What an account keeps on the server and what was spent on it.
+public struct Usage: Equatable, Sendable {
+    /// The size of the files kept, in bytes.
+    public let bytes: Int64
+    public let pictures: Int64
+    public let recordings: Int64
+    public let notes: Int64
+    /// The tokens spent reading pictures, in all and for each day since
+    /// the first entry.
+    public let tokens: Int64
+    public let tokensPerDay: Int64
+    /// When the first entry reached the server, if there is one.
+    public let since: Date?
+
+    init(_ usage: OmRust.Usage) {
+        bytes = usage.bytes
+        pictures = usage.pictures
+        recordings = usage.recordings
+        notes = usage.notes
+        tokens = usage.tokens
+        tokensPerDay = usage.tokensPerDay
+        since = usage.since.map { Date(timeIntervalSince1970: Double($0) / 1000) }
+    }
+}

@@ -67,7 +67,10 @@ struct OmApp: App {
         // What is copied to this Mac's disk, and where.
         Settings {
             if let model {
-                CopySettings(model: model)
+                TabView {
+                    CopySettings(model: model)
+                    UsageSettings(model: model)
+                }
             }
         }
         // Recording without opening the window.

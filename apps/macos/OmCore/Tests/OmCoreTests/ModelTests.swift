@@ -670,6 +670,11 @@ extension AppModel {
         var shown = try #require(world.model.entries.first?.description)
         #expect(shown.text == "A kettle and a teapot.")
         #expect(shown.check == Check(matches: true, differences: [], corrections: 0))
+        // What the reading and the comparison cost went with it.
+        #expect(world.model.usage == nil)
+        await world.model.askUsage()
+        #expect(world.model.usage?.tokens == 110)
+        #expect(!world.model.isAskingUsage)
 
         // Different, then alike: read again once with what differed and the
         // earlier answer, and the second answer is the one kept.
@@ -694,6 +699,22 @@ extension AppModel {
         shown = try #require(world.model.entries.first?.description)
         #expect(shown.text == "A kettle and a teapot, read again 3.")
         #expect(shown.check == Check(matches: false, differences: ["arrow 3 points the other way"], corrections: 2))
+
+        // Every answer was paid for: 110, then 160 with one correction,
+        // then 210 with two.
+        await world.model.askUsage()
+        let usage = try #require(world.model.usage)
+        #expect(usage.tokens == 480)
+        #expect(usage.tokensPerDay == 480)
+        #expect([usage.pictures, usage.recordings, usage.notes] == [1, 0, 0])
+        #expect(usage.bytes == Int64(pngPicture.count))
+        #expect(usage.since == Date(timeIntervalSince1970: 1_798_538_400))
+
+        // The server gone: nothing to show, and what was shown is not kept
+        // as if it were still so.
+        world.stub.stop()
+        await world.model.askUsage()
+        #expect(world.model.usage == nil)
     }
 
     @Test func aReadingThatCannotBeCheckedIsKeptWithoutACheck() async throws {

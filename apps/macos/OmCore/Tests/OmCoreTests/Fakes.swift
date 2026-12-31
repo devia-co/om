@@ -126,7 +126,7 @@ final class FakeReader: PictureReader {
                         "lines":["Kettle"],"line_colours":[],"group":false,"dashed":false,"fill":"","stroke":""}],
              "links":[],"texts":[],"doubts":["the lid"]}
             """#
-        return PictureAnswer(text: answer, model: "fake reader", width: 800, height: 400)
+        return PictureAnswer(text: answer, model: "fake reader", width: 800, height: 400, tokens: 100)
     }
 
     func read(
@@ -141,7 +141,7 @@ final class FakeReader: PictureReader {
             return $0.corrected.count
         }
         if !correctsWhenAsked { return nil }
-        return PictureAnswer(text: Self.better(count), model: "fake reader", width: 800, height: 400)
+        return PictureAnswer(text: Self.better(count), model: "fake reader", width: 800, height: 400, tokens: 40)
     }
 
     func compare(_ picture: Data, with drawing: Data, asking: PictureAsking) async -> PictureAnswer? {
@@ -152,7 +152,7 @@ final class FakeReader: PictureReader {
             $0.compared.append(asked)
             return $0.verdicts.isEmpty ? #"{"same":true,"differences":[]}"# : $0.verdicts.removeFirst()
         }
-        return verdict.map { PictureAnswer(text: $0, model: "fake checker", width: 0, height: 0) }
+        return verdict.map { PictureAnswer(text: $0, model: "fake checker", width: 0, height: 0, tokens: 10) }
     }
 }
 

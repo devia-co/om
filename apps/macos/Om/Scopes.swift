@@ -85,6 +85,7 @@ struct CopySettings: View {
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
         .task { await model.loadScopes() }
+        .tabItem { Label("Copy", systemImage: "folder") }
     }
 
     /// The scopes in use, and the one chosen even when nothing is in it now.
@@ -107,5 +108,43 @@ struct CopySettings: View {
         if panel.runModal() == .OK, let folder = panel.url {
             Task { await model.copy(scope: model.copiedScope, to: folder) }
         }
+    }
+}
+
+/// What the account keeps on the server and what was spent on it.
+struct UsageSettings: View {
+    let model: AppModel
+
+    var body: some View {
+        Form {
+            if let usage = model.usage {
+                LabeledContent("Files kept", value: usage.bytes.formatted(.byteCount(style: .file)))
+                    .accessibilityIdentifier("usage.kept")
+                LabeledContent("Pictures", value: usage.pictures.formatted())
+                    .accessibilityIdentifier("usage.pictures")
+                LabeledContent("Voice notes", value: usage.recordings.formatted())
+                LabeledContent("Written notes", value: usage.notes.formatted())
+                LabeledContent("Tokens spent reading pictures", value: usage.tokens.formatted())
+                    .accessibilityIdentifier("usage.tokens")
+                LabeledContent("Tokens a day", value: usage.tokensPerDay.formatted())
+                if let since = usage.since {
+                    LabeledContent("Since", value: since.formatted(date: .abbreviated, time: .omitted))
+                }
+                Text("Tokens are counted from the day the apps began to report them.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            } else if model.isAskingUsage {
+                Text("Asking the server…")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("The server could not be asked right now.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 480)
+        .fixedSize(horizontal: false, vertical: true)
+        .task { await model.askUsage() }
+        .tabItem { Label("Usage", systemImage: "chart.bar") }
     }
 }
