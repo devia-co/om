@@ -208,7 +208,7 @@ The Android app exists first for photographs: from the phone's gallery, and take
 |---|---|
 | Offline capture | Avoids designing reconciliation now; the app requires a connection |
 | End-to-end encryption | Decided against for now; it pushes search and processing to the device |
-| Collectors (WhatsApp, Signal, Slack, email) | Later; work tools need employer authorisation |
+| Collectors (WhatsApp, Signal, Slack, email) | Later |
 | Atlas for migrations | Its free tier does not manage extensions or triggers, which this project needs |
 
 ## Done by hand for now, to automate later
