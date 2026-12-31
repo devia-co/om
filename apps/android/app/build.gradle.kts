@@ -60,13 +60,20 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            testProguardFiles("proguard-test-rules.pro")
             signingConfig = signing
         }
+        // The release build with nothing left out, for the end-to-end tests
+        // (ADR 0064). The tests run inside the app and use its libraries;
+        // in the shrunk build those are gone or renamed, and the tests died
+        // before their first step.
+        create("journey") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            isShrinkResources = false
+            matchingFallbacks += "release"
+        }
     }
-    // The end-to-end tests run against that same build, so that what is
-    // left out of it is shown not to be needed.
-    testBuildType = "release"
+    testBuildType = "journey"
 
     buildFeatures {
         compose = true
