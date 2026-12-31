@@ -89,8 +89,14 @@ jobs:
       - name: Change those lines and run the tests against each change
         if: steps.changed.outputs.any == 'true'
         # Every outcome is printed as it comes, so that a run cut short
-        # still says how far it got.
-        run: cargo mutants --in-place --caught --unviable --in-diff "$RUNNER_TEMP/changed.diff"
+        # still says how far it got. The tool ends with 3 when the only
+        # trouble was a change that made the tests hang until they were
+        # stopped; that counts as noticed (ADR 0059).
+        run: |
+          status=0
+          cargo mutants --in-place --caught --unviable --in-diff "$RUNNER_TEMP/changed.diff" || status=$?
+          [ "$status" -eq 3 ] && status=0
+          exit "$status"
       - name: Say what was found
         if: always() && steps.changed.outputs.any == 'true'
         run: |
