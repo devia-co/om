@@ -445,6 +445,11 @@ public final class StubServer: Sendable {
                     .filter { $0.localizedCaseInsensitiveContains(words) }
                 return ("200 OK", #"{"entries":[\#(found.joined(separator: ","))],"next":null}"#)
             }
+            if let scope = items.first(where: { $0.name == "scope" })?.value {
+                // Everything in one scope, on one page.
+                let inIt = uploads.withLock { $0.entries.filter { $0.scope == scope }.map(Self.entry) }
+                return ("200 OK", #"{"entries":[\#(inIt.joined(separator: ","))],"next":null}"#)
+            }
             // The cursor is simply the number of the page that comes next.
             let index = items.first { $0.name == "before" }.flatMap { Int($0.value ?? "") } ?? 0
             // What the app recorded is newer than anything prepared.

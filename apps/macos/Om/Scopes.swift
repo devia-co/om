@@ -55,6 +55,11 @@ struct CopySettings: View {
                 }
             }
             .accessibilityIdentifier("settings.scope")
+            if names.isEmpty {
+                Text("No entry is in a scope yet. Open an entry and type a name in its Scope field; the name then appears here.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
             LabeledContent("Folder") {
                 HStack {
                     if let folder = model.copyFolder {
@@ -76,7 +81,9 @@ struct CopySettings: View {
             .foregroundStyle(.secondary)
         }
         .formStyle(.grouped)
+        // As tall as what is in it, and no taller.
         .frame(width: 480)
+        .fixedSize(horizontal: false, vertical: true)
         .task { await model.loadScopes() }
     }
 
@@ -88,7 +95,7 @@ struct CopySettings: View {
     private var scope: Binding<String> {
         Binding(
             get: { model.copiedScope ?? "" },
-            set: { model.copy(scope: $0, to: model.copyFolder) }
+            set: { name in Task { await model.copy(scope: name, to: model.copyFolder) } }
         )
     }
 
@@ -98,7 +105,7 @@ struct CopySettings: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         if panel.runModal() == .OK, let folder = panel.url {
-            model.copy(scope: model.copiedScope, to: folder)
+            Task { await model.copy(scope: model.copiedScope, to: folder) }
         }
     }
 }

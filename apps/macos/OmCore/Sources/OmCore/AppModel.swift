@@ -245,11 +245,13 @@ public final class AppModel {
     public func start() async {
         await core.start()
         sync()
+        await core.copyWholeScope()
     }
 
     public func signIn(code: String) async {
         await core.signIn(code: code)
         sync()
+        await core.copyWholeScope()
     }
 
     /// Reads the newest page again, keeping older pages already on screen.
@@ -626,7 +628,10 @@ public final class AppModel {
     /// the folder they go to. From then on, entries read from the server
     /// that are in that scope are written there as plain text, and no
     /// others. Without a scope or without a folder, nothing more is written.
-    public func copy(scope: String?, to folder: URL?) {
+    ///
+    /// Everything already in the scope is written at once, whether it has
+    /// been on screen or not, and again each time the app opens.
+    public func copy(scope: String?, to folder: URL?) async {
         let name = scope?.trimmingCharacters(in: .whitespacesAndNewlines)
         copiedScope = name.flatMap { $0.isEmpty ? nil : $0 }
         copyFolder = folder
@@ -634,6 +639,7 @@ public final class AppModel {
         preferences?.keep(copiedScope, for: Self.copiedScopeKey)
         preferences?.keep(path, for: Self.copyFolderKey)
         core.copyScope(scope: copiedScope, folder: path)
+        await core.copyWholeScope()
     }
 
     /// The session ended: nothing of it stays in this window.
