@@ -1,4 +1,5 @@
 import OmCore
+import ImageIO
 import SwiftUI
 
 /// The timeline on the left, the selected entry on the right.
@@ -39,6 +40,8 @@ struct TimelineView: View {
                 Button("Refresh", systemImage: "arrow.clockwise") {
                     Task { await model.refresh() }
                 }
+                .keyboardShortcut("r")
+                .help("Look for new entries (⌘R). The timeline also looks by itself every few seconds.")
                 .accessibilityIdentifier("toolbar.refresh")
             }
             ToolbarItem {
@@ -76,13 +79,12 @@ struct TimelineView: View {
         }
         // What is playing belongs to the entry that was on screen.
         .onChange(of: model.selection) { model.stopPlaying() }
-        // While a transcript is on its way, look again every few seconds.
+        // Look again every few seconds: for a transcript on its way, and for
+        // what was added from another device.
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: refreshInterval)
-                if model.isWaitingForTranscripts {
-                    await model.refresh()
-                }
+                await model.refresh()
                 // Pictures that wait are read here, by this Mac.
                 await model.readPictures()
             }
@@ -121,10 +123,10 @@ struct TimelineView: View {
             ForEach(model.unsent) { recording in
                 UnsentRow(model: model, recording: recording)
             }
-            if model.entries.isEmpty, model.isSearching {
+            if model.rows.isEmpty, model.isSearching {
                 ContentUnavailableView.search
                     .accessibilityIdentifier("timeline.noresults")
-            } else if model.entries.isEmpty {
+            } else if model.rows.isEmpty {
                 ContentUnavailableView(
                     "No entries yet",
                     systemImage: "waveform",
@@ -133,8 +135,8 @@ struct TimelineView: View {
                 .accessibilityIdentifier("timeline.empty")
             } else {
                 List(selection: $model.selection) {
-                    ForEach(model.entries) { entry in
-                        EntryRow(entry: entry)
+                    ForEach(model.rows) { entry in
+                        EntryRow(model: model, entry: entry)
                             .tag(entry.id)
                     }
                     if model.canLoadMore {
@@ -279,55 +281,125 @@ private struct UnsentRow: View {
     }
 }
 
-/// One line of the timeline: when, how long, and how the text begins.
+/// One entry in the timeline: what it is at a glance, what it says, and
+/// when, in that order of weight.
 private struct EntryRow: View {
+    let model: AppModel
     let entry: Entry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(entry.occurredAt, format: .dateTime.day().month().year().hour().minute())
-                    .font(.headline)
-                if entry.parentID != nil {
-                    Image(systemName: "arrowshape.turn.up.left")
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Note about another entry")
-                }
-                if let scope = entry.scope {
-                    Text(scope)
+        HStack(alignment: .center, spacing: 10) {
+            EntryGlance(model: model, entry: entry)
+            VStack(alignment: .leading, spacing: 3) {
+                words
+                    .lineLimit(2)
+                HStack(spacing: 6) {
+                    Text(entry.occurredAt, format: .dateTime.day().month().year().hour().minute())
                         .font(.caption)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
-                        .background(.quaternary, in: Capsule())
-                }
-                Spacer()
-                if let length = entry.lengthText {
-                    Text(length)
-                        .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
+                    // Only among search results: a note about another entry.
+                    if entry.parentID != nil {
+                        Image(systemName: "arrowshape.turn.up.left")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Note about another entry")
+                    }
+                    if let scope = entry.scope {
+                        Text(scope)
+                            .font(.caption)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(.quaternary, in: Capsule())
+                    }
+                    Spacer()
+                    if let length = entry.lengthText {
+                        Text(length)
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
                 }
-            }
-            if entry.isPicture {
-                Label(entry.body ?? String(localized: "Picture"), systemImage: "photo")
-                    .lineLimit(2)
-                    .foregroundStyle(.secondary)
-            } else if let transcript = entry.transcript {
-                Text(transcript.text)
-                    .lineLimit(2)
-                    .foregroundStyle(.secondary)
-            } else if let body = entry.body {
-                Text(body)
-                    .lineLimit(2)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(entry.statusText)
-                    .italic()
-                    .foregroundStyle(.tertiary)
             }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("timeline.entry")
+    }
+
+    /// What was typed with it, or what was heard in it; failing both, what
+    /// it is or what it waits for.
+    @ViewBuilder private var words: some View {
+        if let body = entry.body {
+            Text(body)
+        } else if let transcript = entry.transcript {
+            Text(transcript.text)
+        } else if entry.isPicture {
+            Text("Picture")
+                .foregroundStyle(.secondary)
+        } else {
+            Text(entry.statusText)
+                .italic()
+                .foregroundStyle(.tertiary)
+        }
+    }
+}
+
+/// What kind of entry a row is, seen before it is read: the picture itself,
+/// small, or a mark for something said or written.
+private struct EntryGlance: View {
+    let model: AppModel
+    let entry: Entry
+
+    private static let side: CGFloat = 44
+
+    var body: some View {
+        Group {
+            if let hash = entry.blob?.hash, entry.isPicture, let data = model.pictures[hash],
+                let small = Thumbnails.image(for: hash, from: data, side: Self.side)
+            {
+                Image(nsImage: small)
+                    .resizable()
+                    .scaledToFill()
+                    .accessibilityIdentifier("timeline.picture")
+            } else {
+                Image(systemName: mark)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.quaternary)
+            }
+        }
+        .frame(width: Self.side, height: Self.side)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .accessibilityHidden(true)
+        // Fetched when the row comes on screen, once.
+        .task(id: entry.blob?.hash) { await model.loadPicture(of: entry) }
+    }
+
+    private var mark: String {
+        if entry.isPicture { "photo" } else if entry.kind == "voice" { "waveform" } else { "text.alignleft" }
+    }
+}
+
+/// Small versions of pictures for the timeline, made once each: a row is
+/// drawn often, and decoding a whole photograph each time is slow.
+@MainActor
+private enum Thumbnails {
+    private static let kept = NSCache<NSString, NSImage>()
+
+    static func image(for hash: String, from data: Data, side: CGFloat) -> NSImage? {
+        if let small = kept.object(forKey: hash as NSString) { return small }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            // Three times the side: sharp on a dense screen.
+            kCGImageSourceThumbnailMaxPixelSize: side * 3,
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let drawn = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { return nil }
+        let small = NSImage(cgImage: drawn, size: NSSize(width: side, height: side))
+        kept.setObject(small, forKey: hash as NSString)
+        return small
     }
 }
 

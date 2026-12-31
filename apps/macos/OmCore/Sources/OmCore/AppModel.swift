@@ -123,6 +123,9 @@ public final class AppModel {
     public private(set) var isBusy = false
     /// Newest first.
     public private(set) var entries: [Entry] = []
+    /// What the timeline lists: the entries, without the notes about another
+    /// entry, which are shown with it. The core says which.
+    public private(set) var rows: [Entry] = []
     public private(set) var canLoadMore = false
     /// The entries on screen are search results, not the whole timeline.
     public private(set) var isSearching = false
@@ -176,6 +179,7 @@ public final class AppModel {
     private let now: () -> Date
     private let dateTaken: (Data) -> Date?
     private let reader: (any PictureReader)?
+    private let drawer: (any DiagramDrawer)?
     private let preferences: (any Preferences)?
     static let copiedScopeKey = "copy.scope"
     static let copyFolderKey = "copy.folder"
@@ -192,11 +196,13 @@ public final class AppModel {
     ///   - dateTaken: when a picture says it was taken, if it says.
     ///   - reader: what reads pictures, if this device has something that
     ///     can.
+    ///   - drawer: what draws a diagram as a picture, for a reading to be
+    ///     checked by. Without one, readings are kept unchecked.
     ///   - preferences: where the choice of what to copy to disk is kept.
     public init(
         server: URL, folder: URL, sessions: any SessionStore, microphone: any Microphone, player: any Player,
         now: @escaping () -> Date, dateTaken: @escaping (Data) -> Date?, reader: (any PictureReader)? = nil,
-        preferences: (any Preferences)? = nil
+        drawer: (any DiagramDrawer)? = nil, preferences: (any Preferences)? = nil
     ) {
         let watching = Watching()
         var address = server.absoluteString
@@ -210,6 +216,7 @@ public final class AppModel {
         self.now = now
         self.dateTaken = dateTaken
         self.reader = reader
+        self.drawer = drawer
         self.preferences = preferences
         // What was chosen last time is copied this time too.
         copiedScope = preferences?.text(for: Self.copiedScopeKey)
@@ -291,14 +298,51 @@ public final class AppModel {
         defer { isReadingPictures = false }
         while let next = core.nextToRead(), let blob = next.blob {
             var answer: PictureAnswer?
+            var check: OmRust.Check?
             if let picture = await core.file(hash: blob.hash) {
                 answer = await reader.read(picture, type: blob.mime, asking: .standard)
+                if let first = answer {
+                    (answer, check) = await checked(first, of: picture, type: blob.mime, by: reader)
+                }
             }
-            await core.read(
+            await core.readChecked(
                 id: next.id, model: answer?.model ?? "", answer: answer?.text,
-                width: UInt32(answer?.width ?? 0), height: UInt32(answer?.height ?? 0))
+                width: UInt32(answer?.width ?? 0), height: UInt32(answer?.height ?? 0), check: check)
             sync()
         }
+    }
+
+    /// Checks a reader's answer about a diagram: draws the diagram from the
+    /// answer, has the drawing compared with the picture, and has the
+    /// picture read again with what differed, for as long as the core says
+    /// to (ADR 0063). Gives the answer to keep and how it held up; no check
+    /// when the picture is no diagram, nothing here draws, or the last
+    /// answer could not be compared.
+    private func checked(
+        _ first: PictureAnswer, of picture: Data, type: String, by reader: any PictureReader
+    ) async -> (PictureAnswer, OmRust.Check?) {
+        var answer = first
+        var check: OmRust.Check?
+        var corrections: UInt32 = 0
+        while let drawer,
+            let diagram = OmRust.drawing(answer: answer.text, width: UInt32(answer.width), height: UInt32(answer.height)),
+            let drawn = drawer.picture(of: Diagram(diagram)),
+            let said = await reader.compare(picture, with: drawn, asking: .checking),
+            let found = OmRust.verdict(answer: said.text)
+        {
+            check = OmRust.Check(
+                matches: found.matches, differences: found.differences, model: said.model, corrections: corrections)
+            guard
+                OmRust.corrects(found: found, corrections: corrections),
+                let better = await reader.read(
+                    picture, type: type, asking: .standard, correcting: answer.text, differences: found.differences)
+            else { break }
+            // What was found was about the earlier answer, not this one.
+            answer = better
+            check = nil
+            corrections += 1
+        }
+        return (answer, check)
     }
 
     // MARK: Recording
@@ -455,11 +499,14 @@ public final class AppModel {
 
     /// Adds the pictures being shown to the log. A picture counts as having
     /// happened when it was taken, if it says, and now otherwise.
-    public func addOffered() async {
+    /// - Parameter described: whether a reader is to say what they show.
+    ///   Otherwise they are kept and shown to no reader, until that is asked
+    ///   for, picture by picture, with `readAgain`.
+    public func addOffered(described: Bool) async {
         let files = offeredPictures
         offeredPictures = []
         for file in files {
-            await add(picture: file, words: nil)
+            await add(picture: file, words: nil, described: described)
         }
     }
 
@@ -478,10 +525,11 @@ public final class AppModel {
     }
 
     /// Adds the pasted picture to the log, with the words typed about it.
-    public func addPastedPicture(words: String) async {
+    /// - Parameter described: whether a reader is to say what it shows.
+    public func addPastedPicture(words: String, described: Bool) async {
         guard let picture = pastedPicture else { return }
         pastedPicture = nil
-        await add(picture: picture, words: words)
+        await add(picture: picture, words: words, described: described)
     }
 
     /// Lets go of the pasted picture without adding it.
@@ -489,8 +537,13 @@ public final class AppModel {
         pastedPicture = nil
     }
 
-    private func add(picture: Data, words: String?) async {
-        await core.addPicture(file: picture, takenAt: dateTaken(picture)?.milliseconds, words: words)
+    private func add(picture: Data, words: String?, described: Bool) async {
+        let takenAt = dateTaken(picture)?.milliseconds
+        if described {
+            await core.addPicture(file: picture, takenAt: takenAt, words: words)
+        } else {
+            await core.addPictureUnread(file: picture, takenAt: takenAt, words: words)
+        }
         sync()
         // Kept past the next picture, which may go well.
         if let problem = core.state().addingProblem {
@@ -586,6 +639,7 @@ public final class AppModel {
         isSearching = !search.isEmpty
 
         entries = state.entries.map(Entry.init)
+        rows = core.rows().map(Entry.init)
         unsent = state.unsent.map(Unsent.init)
         if let id = watching.arrived(in: state), let entry = entries.first(where: { $0.id == id }) {
             // An annotation leaves the entry it is about on screen, where it

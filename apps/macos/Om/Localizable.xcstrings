@@ -41,6 +41,16 @@
         }
       }
     },
+    "Look for new entries (⌘R). The timeline also looks by itself every few seconds.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procurar entradas novas (⌘R). A cronologia também procura sozinha de poucos em poucos segundos."
+          }
+        }
+      }
+    },
     "No entries yet": {
       "localizations": {
         "pt-PT": {
@@ -910,6 +920,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ainda nenhuma entrada está num âmbito. Abre uma entrada e escreve um nome no campo Âmbito; o nome passa a aparecer aqui."
+          }
+        }
+      }
+    },
+    "Add and Describe": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar e descrever"
+          }
+        }
+      }
+    },
+    "Describe": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descrever"
+          }
+        }
+      }
+    },
+    "Draw It from the Description": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desenhar a partir da descrição"
+          }
+        }
+      }
+    },
+    "Hide the Drawing": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esconder o desenho"
+          }
+        }
+      }
+    },
+    "Checked against the picture: the description matches it.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificada contra a imagem: a descrição corresponde."
+          }
+        }
+      }
+    },
+    "Checked against the picture: differences remain.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificada contra a imagem: ficaram diferenças."
+          }
+        }
+      }
+    },
+    "Differs: %@": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Difere: %@"
           }
         }
       }
