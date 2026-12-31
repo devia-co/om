@@ -267,8 +267,13 @@ final class OmUITests: XCTestCase {
         XCTAssertEqual(server.readingCount, 1)
         element("detail.readagain", in: app).click()
         // The stand-in reader takes six seconds, as the first time.
-        XCTAssertTrue(eventually(within: 20) { server.readingCount == 2 })
+        XCTAssertTrue(
+            eventually(within: 20) { server.readingCount >= 2 },
+            "the server was told what the picture shows \(server.readingCount) time(s)")
         XCTAssertTrue(element("detail.readagain", in: app).waitForExistence(timeout: 20))
+        // Once more and no oftener: the button and the timeline's own turn
+        // do not both read it.
+        XCTAssertEqual(server.readingCount, 2)
         XCTAssertTrue(element("detail.diagram", in: app).exists)
 
         // A voice note recorded afterwards sits above it; going back to the
