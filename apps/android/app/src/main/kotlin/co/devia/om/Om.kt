@@ -232,11 +232,20 @@ class Om(context: Context, server: String, sessions: SessionStore) {
         }
     }
 
-    /** Adds the pictures that were shown. */
-    fun addOffered() {
+    /**
+     * Adds the pictures that were shown. With [described], a reader is to
+     * say what they show; otherwise they are shown to no reader until that
+     * is asked for, picture by picture, with [describe].
+     */
+    fun addOffered(described: Boolean) {
         val offered = looking.value ?: return
         looking.value = null
-        addPictures(offered.pictures)
+        addPictures(offered.pictures, described)
+    }
+
+    /** Asks for a picture to be described, or described again. */
+    fun describe(id: String) {
+        work.launch { app.readAgain(id) }
     }
 
     /** Lets go of the pictures that were shown: none is added. */
@@ -246,11 +255,15 @@ class Om(context: Context, server: String, sessions: SessionStore) {
         if (offered.taken) offered.pictures.forEach(::forgetPhotograph)
     }
 
-    fun addPictures(chosen: List<Uri>) {
+    fun addPictures(chosen: List<Uri>, described: Boolean = false) {
         work.launch {
             for (picture in chosen) {
-                val file = runCatching { resolver.openInputStream(picture)?.use { it.readBytes() } }.getOrNull()
-                app.addPicture(file ?: ByteArray(0), takenAt(picture), null)
+                val file = runCatching { resolver.openInputStream(picture)?.use { it.readBytes() } }.getOrNull() ?: ByteArray(0)
+                if (described) {
+                    app.addPicture(file, takenAt(picture), null)
+                } else {
+                    app.addPictureUnread(file, takenAt(picture), null)
+                }
             }
         }
     }

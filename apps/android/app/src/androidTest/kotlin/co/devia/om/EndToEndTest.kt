@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -162,19 +163,30 @@ class EndToEndTest {
         // Added: it is sent, and shown in the timeline once fetched back.
         om.offer(listOf(Uri.fromFile(picture)), taken = false)
         waitFor("offered.picture")
+        // Two ways to add it: as it is, or to be described as well.
+        screen.onNodeWithTag("offered.adddescribed").assertIsDisplayed()
         screen.onNodeWithTag("offered.add").performClick()
         // Not by counting rows: the list only has the rows that fit on the
         // screen, and the picture takes the room of several.
         waitFor("timeline.picture")
         look()
 
-        // The picture by itself: the server reads it, and what it shows
-        // appears under it, with the diagram drawn again.
+        // The picture by itself. It was added without being described, so
+        // nothing has read it; asked to, the server reads it, and what it
+        // shows appears under it in words.
         screen.onAllNodesWithTag("timeline.entry").onFirst().performClick()
         waitFor("detail")
-        waitFor("detail.diagram")
+        waitFor("detail.describe")
+        screen.onAllNodesWithTag("detail.description").assertCountEquals(0)
+        look()
+        screen.onNodeWithTag("detail.describe").performScrollTo().performClick()
+        waitFor("detail.description")
         screen.onNodeWithText("A sketch of making tea: the kettle fills the teapot.").assertExists()
         screen.onNodeWithText("Unsure: a word under the teapot").assertExists()
+        // The diagram is drawn again only on request.
+        screen.onAllNodesWithTag("detail.diagram").assertCountEquals(0)
+        screen.onNodeWithTag("detail.compare").performScrollTo().performClick()
+        waitFor("detail.diagram")
         look()
         screen.onNodeWithTag("detail.back").performClick()
         waitFor("timeline.list")
