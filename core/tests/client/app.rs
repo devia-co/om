@@ -526,3 +526,78 @@ async fn entries_in_the_chosen_scope_are_copied_to_disk_and_no_others() {
     first.put_in_scope(id(2), Some("garden".into())).await;
     assert_eq!(first.state().timeline_problem, None);
 }
+
+#[tokio::test]
+async fn the_whole_scope_is_copied_when_asked_whether_it_was_on_screen_or_not() {
+    let server = Running::start().await;
+    let client = &server.client;
+    let token = client.sign_in(server.code()).await.unwrap();
+    // More than one page of them.
+    let many = 52;
+    for number in 1..=many {
+        client
+            .create_entry(note(number, "Prune the roses."), token.clone())
+            .await
+            .unwrap();
+    }
+    let (first, _, _) = app(&server.address, Some(&token));
+    first.start().await;
+    for number in 1..=many {
+        first.put_in_scope(id(number), Some("garden".into())).await;
+    }
+    first.put_in_scope(id(1), Some("boat".into())).await;
+
+    let place = tempfile::tempdir().unwrap();
+    let folder = place.path().join("garden");
+    let files = || {
+        let mut names: Vec<String> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|file| file.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    };
+    let (second, _, _) = app(&server.address, Some(&token));
+
+    // Nothing without a scope and a folder, or without a session.
+    second.copy_whole_scope().await;
+    second.copy_scope(Some("garden".into()), Some(folder.to_str().unwrap().into()));
+    second.copy_whole_scope().await;
+    assert!(!folder.exists());
+
+    // Reading the timeline copies what is on screen: the newest page.
+    second.start().await;
+    assert_eq!(files().len(), 50);
+
+    // In the folder already: a file of an entry that left the scope, one
+    // that only looks like it, and ones that are not the copy's at all.
+    let stray = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
+    stray(
+        &format!("{}.md", id(1)),
+        &format!("---\nid: {}\nkind: text\n---\n", id(1)),
+    );
+    stray(&format!("{}.md", id(900)), "My own notes.\n");
+    stray("notes.md", "---\nid: something-else\n---\n");
+    stray("list.txt", "Stamps.\n");
+
+    // Asked for the whole scope, the older ones are written too, and the
+    // one that left is removed; nothing else is touched.
+    second.copy_whole_scope().await;
+    let mut expected: Vec<String> = (2..=many)
+        .map(|number| format!("{}.md", id(number)))
+        .collect();
+    expected.extend([
+        format!("{}.md", id(900)),
+        "notes.md".into(),
+        "list.txt".into(),
+    ]);
+    expected.sort();
+    assert_eq!(files(), expected);
+
+    // A server that cannot be asked leaves the copy as it is.
+    let (third, _, _) = app("http://127.0.0.1:1", Some(&token));
+    third.start().await;
+    third.copy_scope(Some("garden".into()), Some(folder.to_str().unwrap().into()));
+    third.copy_whole_scope().await;
+    assert_eq!(files(), expected);
+}

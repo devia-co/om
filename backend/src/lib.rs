@@ -604,13 +604,16 @@ struct TimelineQuery {
     /// text) has every one of them come back. Accents and capitals do not
     /// matter, and a word also finds longer words that begin with it.
     q: Option<String>,
+    /// The name of a scope. Only entries that are in it now come back.
+    scope: Option<String>,
 }
 
 /// The timeline, or a search of it
 ///
 /// Entries, newest first by when they happened, in pages. Each comes with
 /// its file, its newest transcript and the state of its transcription.
-/// With `q`, only the entries that match.
+/// With `q`, only the entries that match; with `scope`, only the entries
+/// in that scope. Both can be given.
 #[utoipa::path(
     get,
     path = "/entries",
@@ -638,8 +641,21 @@ async fn list_entries(
     };
     let limit = query.limit.unwrap_or(DEFAULT_PAGE).clamp(1, LARGEST_PAGE);
     let search = query.q.as_deref().and_then(entries::search_query);
-    let page =
-        entries::timeline(&app.db, session.owner_id, before, search.as_deref(), limit).await?;
+    // Only spaces is no scope.
+    let scope = query
+        .scope
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    let page = entries::timeline(
+        &app.db,
+        session.owner_id,
+        before,
+        search.as_deref(),
+        scope,
+        limit,
+    )
+    .await?;
     Ok(Json(page).into_response())
 }
 

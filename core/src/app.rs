@@ -787,6 +787,41 @@ impl App {
 
 #[uniffi::export(async_runtime = "tokio")]
 impl App {
+    /// Brings the copy on disk in line with everything in the copied scope,
+    /// whether it has been on screen or not: every entry in it is written,
+    /// and files of entries no longer in it are removed. Does nothing
+    /// without a scope and a folder, or without a session; and leaves the
+    /// copy as it is when the server cannot be asked, which it is allowed
+    /// to be.
+    pub async fn copy_whole_scope(&self) {
+        let copying = self
+            .copying
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let token = self.inner().token.clone();
+        let (Some(copying), Some(token)) = (copying, token) else {
+            return;
+        };
+        let mut all = Vec::new();
+        let mut before = None;
+        loop {
+            let page = self
+                .client
+                .entries_in_scope(token.clone(), copying.scope.clone(), before)
+                .await;
+            let Ok(Page { entries, next }) = page else {
+                return;
+            };
+            all.extend(entries);
+            if next.is_none() {
+                break;
+            }
+            before = next;
+        }
+        copying.keep_all(&all);
+    }
+
     /// Asks for the picture `id` to be read again: it waits once more, for
     /// this device's reader or another, and shows what it showed until
     /// then. One that could not be read earlier gets another try too.

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT e.id, e.kind, e.occurred_at, e.recorded_at, e.body, e.parent_id,\n                  b.hash AS \"blob_hash?\", b.mime AS \"blob_mime?\", b.bytes AS \"blob_bytes?\",\n                  b.duration_ms AS \"blob_duration_ms?\",\n                  t.kind AS \"derived_kind?\", t.content AS \"derived_text?\",\n                  t.model AS \"derived_model?\", t.detail AS \"derived_detail?\",\n                  j.kind AS \"job_kind?\", j.status AS \"job_status?\",\n                  s.body AS \"scope?\"\n           FROM entries e\n           LEFT JOIN blobs b ON b.hash = e.blob_hash\n           LEFT JOIN LATERAL (\n               SELECT kind, content, model, detail FROM derivations\n               WHERE entry_id = e.id AND kind IN ('transcript', 'description')\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) t ON true\n           LEFT JOIN LATERAL (\n               SELECT kind, status FROM jobs\n               WHERE entry_id = e.id AND kind IN ('transcribe', 'read')\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) j ON true\n           LEFT JOIN LATERAL (\n               SELECT body FROM entries\n               WHERE parent_id = e.id AND kind = 'scope'\n               ORDER BY occurred_at DESC, id DESC LIMIT 1\n           ) s ON true\n           WHERE e.owner_id = $1\n             AND ($2::uuid IS NULL OR e.id = $2)\n             AND ($2::uuid IS NOT NULL OR e.kind <> 'scope')\n             AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))\n             AND ($6::text IS NULL\n                  OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, ''))\n                     @@ to_tsquery('om_search', $6))\n           ORDER BY e.occurred_at DESC, e.id DESC\n           LIMIT $5",
+  "query": "SELECT e.id, e.kind, e.occurred_at, e.recorded_at, e.body, e.parent_id,\n                  b.hash AS \"blob_hash?\", b.mime AS \"blob_mime?\", b.bytes AS \"blob_bytes?\",\n                  b.duration_ms AS \"blob_duration_ms?\",\n                  t.kind AS \"derived_kind?\", t.content AS \"derived_text?\",\n                  t.model AS \"derived_model?\", t.detail AS \"derived_detail?\",\n                  j.kind AS \"job_kind?\", j.status AS \"job_status?\",\n                  s.body AS \"scope?\"\n           FROM entries e\n           LEFT JOIN blobs b ON b.hash = e.blob_hash\n           LEFT JOIN LATERAL (\n               SELECT kind, content, model, detail FROM derivations\n               WHERE entry_id = e.id AND kind IN ('transcript', 'description')\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) t ON true\n           LEFT JOIN LATERAL (\n               SELECT kind, status FROM jobs\n               WHERE entry_id = e.id AND kind IN ('transcribe', 'read')\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) j ON true\n           LEFT JOIN LATERAL (\n               SELECT body FROM entries\n               WHERE parent_id = e.id AND kind = 'scope'\n               ORDER BY occurred_at DESC, id DESC LIMIT 1\n           ) s ON true\n           WHERE e.owner_id = $1\n             AND ($2::uuid IS NULL OR e.id = $2)\n             AND ($2::uuid IS NOT NULL OR e.kind <> 'scope')\n             AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))\n             AND ($6::text IS NULL\n                  OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, ''))\n                     @@ to_tsquery('om_search', $6))\n             AND ($7::text IS NULL OR s.body = $7)\n           ORDER BY e.occurred_at DESC, e.id DESC\n           LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -198,6 +198,7 @@
         "Timestamptz",
         "Uuid",
         "Int8",
+        "Text",
         "Text"
       ]
     },
@@ -221,5 +222,5 @@
       true
     ]
   },
-  "hash": "439677ecf0b9ceb7e5d69bab90a5b1c130cae30f5db3e0323a1130355016e6b4"
+  "hash": "990959b8fa6bba96b15f4e693802ededa57098c85666d3f62a7378f350432ab0"
 }

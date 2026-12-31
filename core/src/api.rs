@@ -134,6 +134,27 @@ impl Client {
             .ok_or(Error::Unexpected { status })
     }
 
+    /// One page of the entries that are in `scope` now, newest first.
+    pub async fn entries_in_scope(
+        &self,
+        token: String,
+        scope: String,
+        before: Option<String>,
+    ) -> Result<Page, Error> {
+        let mut query = vec![("scope", scope)];
+        if let Some(before) = before {
+            query.push(("before", before));
+        }
+        let request = self
+            .http
+            .get(format!("{}/entries", self.base))
+            .query(&query);
+        let (status, json) = json(request.bearer_auth(token)).await?;
+        serde_json::from_value(json)
+            .ok()
+            .ok_or(Error::Unexpected { status })
+    }
+
     /// Stores a file under the hash of its contents, and returns that hash.
     /// Storing the same file twice is harmless.
     pub async fn store(&self, file: Vec<u8>, mime: String, token: String) -> Result<String, Error> {

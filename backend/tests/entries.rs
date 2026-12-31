@@ -1358,6 +1358,17 @@ async fn an_entry_is_put_in_a_scope_by_a_mark_and_the_newest_mark_counts() {
 
     // The newest mark counts, by when it was made and not by when it
     // arrived; and a mark that names nothing takes the entry out.
+    // Asked for one scope, only what is in it comes back, in pages like
+    // the rest; it can be searched too, and only spaces is no scope.
+    assert_eq!(client.page("?scope=garden").await.0, [id(2), id(1)]);
+    let (first, next) = client.page("?scope=garden&limit=1").await;
+    assert_eq!(first, [id(2)]);
+    let older = format!("?scope=garden&limit=1&before={}", next.unwrap());
+    assert_eq!(client.page(&older).await.0, [id(1)]);
+    assert_eq!(client.page("?scope=garden&q=roses").await.0, [id(1)]);
+    assert!(client.page("?scope=shed").await.0.is_empty());
+    assert_eq!(client.page("?scope=%20").await.0, [id(3), id(2), id(1)]);
+
     client.created(mark(12, 5, 2, Some("boat"))).await;
     client.created(mark(13, 4, 2, Some("shed"))).await;
     client.created(mark(14, 6, 1, None)).await;
