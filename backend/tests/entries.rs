@@ -308,6 +308,9 @@ async fn nothing_works_without_signing_in() {
         client.create(voice_entry(&recording("1"))).await,
         client.get("/entries").await,
         client.get("/scopes").await,
+        client
+            .send("POST", &format!("/entries/{ID}/reading"), None, Vec::new())
+            .await,
     ];
 
     for reply in replies {
@@ -1065,6 +1068,87 @@ async fn an_app_that_had_a_picture_read_says_what_it_shows() {
         )
         .await;
     assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_picture_is_read_again_when_asked_and_keeps_what_it_showed_meanwhile() {
+    let client = Client::signed_in().await;
+    let picture = a_picture(&client, 1).await;
+    let voice = client.record(2, "2026-12-29T10:00:00Z").await;
+    let ask = |id: String| {
+        let client = &client;
+        async move {
+            client
+                .send("POST", &format!("/entries/{id}/reading"), None, Vec::new())
+                .await
+        }
+    };
+    let jobs = || async {
+        sqlx::query_as::<_, (String,)>(
+            "SELECT status FROM jobs WHERE kind = 'read' ORDER BY created_at, id",
+        )
+        .fetch_all(&client.database.app)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|job| job.0)
+        .collect::<Vec<_>>()
+    };
+    let shown = || async {
+        let page = client.get("/entries").await.json();
+        let entries = page["entries"].as_array().unwrap().clone();
+        entries
+            .into_iter()
+            .find(|entry| entry["id"] == picture.as_str())
+            .unwrap()
+    };
+
+    // Still waiting for its first reading: asking changes nothing.
+    assert_eq!(ask(picture.clone()).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(jobs().await, ["waiting"]);
+
+    // Read, it can be asked for again, and shows what it showed meanwhile.
+    let sent =
+        json!({ "model": "reader-1", "description": "A kettle.", "diagram": null, "doubts": [] });
+    let path = format!("/entries/{picture}/description");
+    let kept = client
+        .send(
+            "PUT",
+            &path,
+            Some("application/json"),
+            sent.to_string().into_bytes(),
+        )
+        .await;
+    assert_eq!(kept.status, StatusCode::NO_CONTENT);
+    assert_eq!(shown().await["reading"], "done");
+    assert_eq!(ask(picture.clone()).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(jobs().await, ["done", "waiting"]);
+    let entry = shown().await;
+    assert_eq!(entry["reading"], "waiting");
+    assert_eq!(entry["description"]["text"], "A kettle.");
+    // Asked twice, it still waits once.
+    assert_eq!(ask(picture.clone()).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(jobs().await, ["done", "waiting"]);
+
+    // Only the owner's own pictures: not a recording, not somebody else's
+    // picture, not one that does not exist.
+    let other = client.database.add_owner().await;
+    client.database.add_blob("theirs").await;
+    let theirs = client
+        .database
+        .add_entry(&other, "image", Some("theirs"), None)
+        .await
+        .unwrap();
+    for id in [voice, theirs, id(99)] {
+        let reply = ask(id).await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.json(), json!({ "error": "not_found" }));
+    }
+    assert_eq!(
+        ask("not-an-id".into()).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(jobs().await, ["done", "waiting"]);
 }
 
 #[tokio::test]

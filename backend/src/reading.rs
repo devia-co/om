@@ -306,6 +306,37 @@ pub async fn keep(
     Ok(kept)
 }
 
+/// Asks for one picture to be read again, whether or not it was read
+/// before. One that is already waiting is left as it is. Returns `false`
+/// when `owner_id` has no such picture.
+pub async fn read_again(db: &PgPool, owner_id: Uuid, entry_id: Uuid) -> Result<bool, sqlx::Error> {
+    let known = sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM entries
+               WHERE id = $1 AND owner_id = $2 AND kind = 'image' AND blob_hash IS NOT NULL
+           ) AS "known!""#,
+        entry_id,
+        owner_id
+    )
+    .fetch_one(db)
+    .await?;
+    if known {
+        sqlx::query!(
+            "INSERT INTO jobs (entry_id, kind)
+             SELECT $1, $2
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM jobs
+                 WHERE entry_id = $1 AND kind = $2 AND status IN ('waiting', 'running')
+             )",
+            entry_id,
+            JOB
+        )
+        .execute(db)
+        .await?;
+    }
+    Ok(known)
+}
+
 /// Asks for every picture to be read again: those already read, to be read
 /// afresh (by a better reader, say), and those never read. A picture that
 /// is already waiting is left as it is. Returns how many were asked for.

@@ -202,6 +202,17 @@ impl Client {
     }
 }
 
+impl Client {
+    /// Asks for a picture to be read again. Until it is, it shows what it
+    /// showed before.
+    pub async fn read_again(&self, id: &str, token: String) -> Result<(), Error> {
+        let request = self
+            .http
+            .post(format!("{}/entries/{id}/reading", self.base));
+        answer(request.bearer_auth(token)).await.map(|_| ())
+    }
+}
+
 /// The HTTP client, set up the same way on every platform: the certificate
 /// authorities trusted are the list Mozilla keeps, carried inside the core,
 /// not the device's own list, which each platform reaches differently.
