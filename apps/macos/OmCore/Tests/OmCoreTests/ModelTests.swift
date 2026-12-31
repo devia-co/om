@@ -1233,7 +1233,9 @@ extension AppModel {
 
         // Nothing is written until a scope and a folder are both chosen.
         #expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
-        world.model.copy(scope: " garden ", to: folder)
+        // Where the copy once wrote an entry that is not on screen.
+        let gone = folder.appending(path: "an-older-entry.md")
+        await world.model.copy(scope: " garden ", to: folder)
 
         #expect(world.model.copiedScope == "garden" && world.model.copyFolder == folder)
         let written = try String(contentsOf: file(roses), encoding: .utf8)
@@ -1246,16 +1248,28 @@ extension AppModel {
         await world.model.put(roses, in: "garden")
         #expect(isThere(roses))
 
-        // The choice is kept: the next launch copies without being told.
+        // The whole scope is brought in line, not only what is on screen:
+        // what the copy left behind for an entry no longer in it goes.
+        try "---\nid: an-older-entry\nkind: text\n---\n".write(to: gone, atomically: true, encoding: .utf8)
+        await world.model.copy(scope: "garden", to: folder)
+        #expect(!FileManager.default.fileExists(atPath: gone.path(percentEncoded: false)))
+        #expect(isThere(roses))
+
+        // The choice is kept: the next launch copies without being told,
+        // and brings the whole scope in line again.
         let again = FileManager.default.temporaryDirectory.appending(path: "copy-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: again, withIntermediateDirectories: true)
+        let left = again.appending(path: "an-older-entry.md")
+        try "---\nid: an-older-entry\nkind: text\n---\n".write(to: left, atomically: true, encoding: .utf8)
         preferences.keep(again.path(percentEncoded: false), for: AppModel.copyFolderKey)
         let later = try World(session: standInToken, preferences: preferences, stub: world.stub)
         await later.model.start()
         #expect(later.model.copiedScope == "garden")
         #expect(FileManager.default.fileExists(atPath: again.appending(path: "\(roses.id).md").path(percentEncoded: false)))
+        #expect(!FileManager.default.fileExists(atPath: left.path(percentEncoded: false)))
 
         // Choosing no scope stops it, and that is kept too.
-        later.model.copy(scope: "  ", to: again)
+        await later.model.copy(scope: "  ", to: again)
         #expect(later.model.copiedScope == nil)
         #expect(preferences.text(for: AppModel.copiedScopeKey) == nil)
         await later.model.put(stamps, in: "garden")

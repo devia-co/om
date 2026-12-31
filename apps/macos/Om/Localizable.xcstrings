@@ -903,6 +903,16 @@
           }
         }
       }
+    },
+    "No entry is in a scope yet. Open an entry and type a name in its Scope field; the name then appears here.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ainda nenhuma entrada está num âmbito. Abre uma entrada e escreve um nome no campo Âmbito; o nome passa a aparecer aqui."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

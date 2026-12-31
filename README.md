@@ -20,10 +20,10 @@ Last updated: 2026-12-31.
 
 **Done, newest first (the last four):**
 
+- [x] **Old entries in the copy on disk**: the Mac's copy of a scope holds everything in it, on screen or not. It is brought in line when the app opens and when the scope or the folder is chosen, and files of entries that left the scope are removed.
 - [x] **Read a picture again**, on request. On the Mac, a button under a picture that was read has it read once more; what it showed stays until the new reading arrives.
 - [x] **Scopes on the phone**: in Android, an entry shows the scope it is in, and is put in one or taken out.
 - [x] **Entries with a scope, and a copy of one scope on the Mac's disk** (ADR 0061). An entry is put in a scope by typing the scope's name on it, and taken out by emptying it; nothing is in a scope unless it was put there. In Settings, the Mac app is told one scope and a folder, and from then on writes the entries of that scope there as plain text files, for other tools on the Mac to read, and removes the ones taken out. Entries in no scope, or in another, are never written.
-- [x] **The Mac reads pictures** (ADR 0058). While it is open, the app has Claude Code, without a window and under the owner's sign-in, read each picture that waits, and tells the server what it shows. No API and no key. A photograph from the phone is read the next time the Mac app is open.
 
 **Next, in order (the next six):**
 
@@ -31,8 +31,8 @@ Last updated: 2026-12-31.
 - [ ] **Say why a picture was not read**, on the Mac: Claude Code missing, not signed in, or out of its allowance.
 - [ ] **Photographs from an iPhone or a recent Android** (HEIC) shown on every device.
 - [ ] **A cheaper reader behind an API**, on the server, if reading only while the Mac is open gets in the way.
-- [ ] **Old entries in the copy on disk**: the Mac's copy of a scope also holds entries that have not been on screen since the app was opened.
 - [ ] **Search within a scope**, and show only one scope in the timeline.
+- [ ] **Notes above what a picture shows**, on the Mac, so that a reading that arrives does not move what is being typed.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.
