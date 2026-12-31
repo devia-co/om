@@ -11,6 +11,7 @@ struct PictureDescription: View {
     let model: AppModel
     let entry: Entry
     @State private var showsDrawing = false
+    @State private var showsWords = false
 
     /// A reading is on its way.
     private var isBeingRead: Bool { entry.reading == .waiting || entry.reading == .running }
@@ -30,17 +31,6 @@ struct PictureDescription: View {
             }
         }
         if let description = entry.description {
-            Text("What it shows")
-                .font(.headline)
-            Text(description.text)
-                .textSelection(.enabled)
-                .accessibilityIdentifier("detail.description")
-            ForEach(description.doubts, id: \.self) { doubt in
-                Text("Unsure: \(doubt)")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("detail.doubt")
-            }
             if let check = description.check {
                 // The diagram drawn from the description was compared with
                 // the picture by a reader, not by the owner (ADR 0063).
@@ -62,17 +52,38 @@ struct PictureDescription: View {
                     }
                 }
             }
-            Text("Read by \(description.model)")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .accessibilityIdentifier("detail.reader")
-            if let diagram = description.diagram {
-                Button(showsDrawing ? "Hide the Drawing" : "Draw It from the Description") {
-                    showsDrawing.toggle()
+            // The words are kept and searched, and seldom read: folded away
+            // until asked for.
+            Button {
+                showsWords.toggle()
+            } label: {
+                Label("What it shows", systemImage: showsWords ? "chevron.down" : "chevron.right")
+                    .font(.headline)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("detail.showdescription")
+            if showsWords {
+                Text(description.text)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("detail.description")
+                ForEach(description.doubts, id: \.self) { doubt in
+                    Text("Unsure: \(doubt)")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("detail.doubt")
                 }
-                .accessibilityIdentifier("detail.compare")
-                if showsDrawing {
-                    DiagramView(diagram: diagram)
+                Text("Read by \(description.model)")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityIdentifier("detail.reader")
+                if let diagram = description.diagram {
+                    Button(showsDrawing ? "Hide the Drawing" : "Draw It from the Description") {
+                        showsDrawing.toggle()
+                    }
+                    .accessibilityIdentifier("detail.compare")
+                    if showsDrawing {
+                        DiagramView(diagram: diagram)
+                    }
                 }
             }
         } else if entry.reading == nil {

@@ -262,7 +262,11 @@ final class OmUITests: XCTestCase {
         // what the picture shows then appears under it, in words.
         element("detail.describe", in: app).click()
         XCTAssertTrue(element("detail.reading", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(element("detail.description", in: app).waitForExistence(timeout: 20))
+        // The words are folded away until asked for.
+        XCTAssertTrue(element("detail.showdescription", in: app).waitForExistence(timeout: 20))
+        XCTAssertFalse(element("detail.description", in: app).exists)
+        element("detail.showdescription", in: app).click()
+        XCTAssertTrue(element("detail.description", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(text(of: element("detail.description", in: app)).contains("the kettle fills the teapot"))
         // The app drew the diagram from the description and had it compared
         // with the picture, without being asked.
