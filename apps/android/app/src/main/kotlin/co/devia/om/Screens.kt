@@ -704,6 +704,22 @@ private fun Shown(entry: Entry, om: Om) {
             modifier = Modifier.testTag("detail.doubt"),
         )
     }
+    // The diagram drawn from the description was compared with the picture
+    // by a reader, on the Mac that had it read (ADR 0063).
+    description.check?.let { check ->
+        Text(
+            stringResource(if (check.matches) R.string.check_matches else R.string.check_differs),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.testTag("detail.check"),
+        )
+        check.differences.forEach {
+            Text(
+                stringResource(R.string.differs, it),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("detail.difference"),
+            )
+        }
+    }
     Text(description.model, style = MaterialTheme.typography.labelSmall)
     // The picture is what is looked at. The diagram drawn again from the
     // description is shown only on request, to check one against the other.
