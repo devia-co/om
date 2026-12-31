@@ -8,7 +8,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -21,8 +23,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -52,6 +56,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -168,6 +175,8 @@ private fun Timeline(state: State, om: Om) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val opened = state.entries.firstOrNull { it.id == open }
     val notes = remember(state.entries, opened?.id) { opened?.let { om.notesAbout(it.id) }.orEmpty() }
+    // What the timeline lists, which is for the core to say.
+    val rows = remember(state.entries, state.search) { om.rows() }
     BackHandler(enabled = opened != null) { open = null }
 
     // While recording, the phone shows that om is listening, with a way to
@@ -410,7 +419,7 @@ private fun Timeline(state: State, om: Om) {
                 Waiting(unsent, onSend = { om.send(unsent.id) }, onDiscard = { discarding = unsent.id })
                 HorizontalDivider()
             }
-            if (state.entries.isEmpty() && state.unsent.isEmpty() && state.timelineProblem == null) {
+            if (rows.isEmpty() && state.unsent.isEmpty() && state.timelineProblem == null) {
                 item {
                     Text(
                         stringResource(if (state.search.isEmpty()) R.string.nothing_yet else R.string.nothing_found),
@@ -418,7 +427,7 @@ private fun Timeline(state: State, om: Om) {
                     )
                 }
             }
-            items(state.entries, key = { it.id }) { entry ->
+            items(rows, key = { it.id }) { entry ->
                 val hash = entry.blob?.hash?.takeIf { entry.kind == "image" }
                 if (hash != null) LaunchedEffect(hash) { om.wantPicture(hash) }
                 Row(entry, hash?.let(pictures::get), onOpen = { open = entry.id })
@@ -695,24 +704,47 @@ private fun Shown(entry: Entry, om: Om) {
         }
         return
     }
-    Text(stringResource(R.string.what_it_shows), style = MaterialTheme.typography.titleSmall)
-    Text(description.text, modifier = Modifier.testTag("detail.description"))
-    description.doubts.forEach {
+    // The diagram drawn from the description was compared with the picture
+    // by a reader, on the Mac that had it read (ADR 0063).
+    description.check?.let { check ->
         Text(
-            stringResource(R.string.unsure_of, it),
+            stringResource(if (check.matches) R.string.check_matches else R.string.check_differs),
             style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.testTag("detail.doubt"),
+            modifier = Modifier.testTag("detail.check"),
         )
-    }
-    Text(description.model, style = MaterialTheme.typography.labelSmall)
-    // The picture is what is looked at. The diagram drawn again from the
-    // description is shown only on request, to check one against the other.
-    description.diagram?.let { diagram ->
-        var drawn by rememberSaveable(entry.id) { mutableStateOf(false) }
-        TextButton(onClick = { drawn = !drawn }, modifier = Modifier.testTag("detail.compare")) {
-            Text(stringResource(if (drawn) R.string.hide_the_drawing else R.string.draw_from_description))
+        check.differences.forEach {
+            Text(
+                stringResource(R.string.differs, it),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("detail.difference"),
+            )
         }
-        if (drawn) DiagramView(diagram, Modifier.testTag("detail.diagram"))
+    }
+    // The words are kept and searched, and seldom read: folded away until
+    // asked for.
+    var open by rememberSaveable(entry.id) { mutableStateOf(false) }
+    TextButton(onClick = { open = !open }, modifier = Modifier.testTag("detail.showdescription")) {
+        Text((if (open) "▾ " else "▸ ") + stringResource(R.string.what_it_shows))
+    }
+    if (open) {
+        Text(description.text, modifier = Modifier.testTag("detail.description"))
+        description.doubts.forEach {
+            Text(
+                stringResource(R.string.unsure_of, it),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag("detail.doubt"),
+            )
+        }
+        Text(description.model, style = MaterialTheme.typography.labelSmall)
+        // The picture is what is looked at. The diagram drawn again from the
+        // description is shown only on request, to check one against the other.
+        description.diagram?.let { diagram ->
+            var drawn by rememberSaveable(entry.id) { mutableStateOf(false) }
+            TextButton(onClick = { drawn = !drawn }, modifier = Modifier.testTag("detail.compare")) {
+                Text(stringResource(if (drawn) R.string.hide_the_drawing else R.string.draw_from_description))
+            }
+            if (drawn) DiagramView(diagram, Modifier.testTag("detail.diagram"))
+        }
     }
 }
 
@@ -741,43 +773,82 @@ private fun said(entry: Entry): String? {
     }
 }
 
+/**
+ * One entry in the timeline: what it is at a glance, what it says, and
+ * when, in that order of weight.
+ */
 @Composable
 private fun Row(entry: Entry, picture: ImageBitmap?, onOpen: () -> Unit) {
-    val words = said(entry)
-    Column(
+    val words = said(entry) ?: stringResource(R.string.picture)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
         modifier =
             Modifier.fillMaxWidth()
                 .clickable(onClick = onOpen)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
                 .testTag("timeline.entry"),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(moment(entry.occurredAt), style = MaterialTheme.typography.labelMedium)
-            if (entry.kind == "image") {
-                Text(stringResource(R.string.picture), style = MaterialTheme.typography.labelMedium)
-            }
-            if (entry.parentId != null) {
-                Text(stringResource(R.string.about_another), style = MaterialTheme.typography.labelMedium)
-            }
-            entry.scope?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.testTag("timeline.scope"),
-                )
+        Glance(entry, picture)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(words, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+                Text(moment(entry.occurredAt), style = MaterialTheme.typography.labelSmall, color = quiet)
+                entry.blob?.durationMs?.let {
+                    Text(length((it / 1000).toInt()), style = MaterialTheme.typography.labelSmall, color = quiet)
+                }
+                // Only among search results: a note about another entry.
+                if (entry.parentId != null) {
+                    Text(stringResource(R.string.about_another), style = MaterialTheme.typography.labelSmall, color = quiet)
+                }
+                entry.scope?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("timeline.scope"),
+                    )
+                }
             }
         }
-        if (picture != null) {
-            Image(
-                bitmap = picture,
-                contentDescription = entry.body ?: stringResource(R.string.picture),
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).padding(vertical = 8.dp).testTag("timeline.picture"),
-            )
-        }
-        if (words != null) {
-            Text(words, maxLines = 6, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * What kind of entry a row is, seen before it is read: the picture itself,
+ * small, or a drawn mark for something said or written.
+ */
+@Composable
+private fun Glance(entry: Entry, picture: ImageBitmap?) {
+    val shape = RoundedCornerShape(8.dp)
+    val frame = Modifier.size(56.dp).clip(shape)
+    if (picture != null) {
+        Image(
+            bitmap = picture,
+            contentDescription = stringResource(R.string.picture),
+            contentScale = ContentScale.Crop,
+            modifier = frame.testTag("timeline.picture"),
+        )
+        return
+    }
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    val voice = entry.kind == "voice"
+    Canvas(modifier = frame.background(MaterialTheme.colorScheme.surfaceVariant).testTag("timeline.mark")) {
+        val unit = size.width / 14f
+        val pen = unit * 1.2f
+        if (voice) {
+            // Sound: upright bars of uneven height.
+            listOf(2f, 4.5f, 7f, 3.5f, 5.5f, 2.5f).forEachIndexed { at, tall ->
+                val x = unit * (3.25f + at * 1.5f)
+                drawLine(ink, Offset(x, center.y - unit * tall / 2), Offset(x, center.y + unit * tall / 2), pen, StrokeCap.Round)
+            }
+        } else {
+            // Writing, and a picture not fetched yet: lines of text.
+            listOf(8f, 8f, 5f).forEachIndexed { at, wide ->
+                val y = unit * (5f + at * 2f)
+                drawLine(ink, Offset(unit * 3, y), Offset(unit * (3 + wide), y), pen, StrokeCap.Round)
+            }
         }
     }
 }

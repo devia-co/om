@@ -180,6 +180,10 @@ class EndToEndTest {
         screen.onAllNodesWithTag("detail.description").assertCountEquals(0)
         look()
         screen.onNodeWithTag("detail.describe").performScrollTo().performClick()
+        // The words are folded away until asked for.
+        waitFor("detail.showdescription")
+        screen.onAllNodesWithTag("detail.description").assertCountEquals(0)
+        screen.onNodeWithTag("detail.showdescription").performScrollTo().performClick()
         waitFor("detail.description")
         screen.onNodeWithText("A sketch of making tea: the kettle fills the teapot.").assertExists()
         screen.onNodeWithText("Unsure: a word under the teapot").assertExists()
@@ -326,6 +330,8 @@ class EndToEndTest {
         look()
         screen.onNodeWithTag("detail.back").performClick()
         waitFor("timeline.list")
+        // What is about an entry is with that entry, not in the timeline.
+        screen.onAllNodesWithText("Sobre a gravação").assertCountEquals(0)
         look()
 
         // Signing out forgets the session, here and on the server.
