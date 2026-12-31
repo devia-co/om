@@ -347,10 +347,12 @@ async fn the_words_of_a_diagram_are_sized_to_fit_where_they_were() {
     // a line as 1.25 of it tall, with a little room left over.
     let boxes = drawn(concat!(
         r##"{"size":[1000.0,500.0],"shapes":["##,
-        r##"{"id":"hall","at":[0.0,0.0,10.0,400.0],"outline":"rectangle","lines":["A very long title here"],"group":true},"##,
-        r##"{"id":"kettle","at":[0.0,0.0,100.0,20.0],"outline":"rectangle","lines":["Kettle"],"fill":"#202020"},"##,
-        r##"{"id":"teapot","at":[0.0,0.0,200.0,40.0],"outline":"rectangle","lines":["Teapot","green"],"fill":"#ffffff"},"##,
-        r##"{"id":"table","at":[0.0,0.0,400.0,300.0],"outline":"rectangle","lines":["x"]},"##,
+        r##"{"id":"hall","at":[5.0,0.0,15.0,400.0],"outline":"rectangle","lines":["A very long title here"],"group":true},"##,
+        // As large as its width allows, as its height allows, and far
+        // larger than either: the middle one of the three is the usual.
+        r##"{"id":"kettle","at":[100.0,100.0,150.0,200.0],"outline":"rectangle","lines":["Kettle"]},"##,
+        r##"{"id":"teapot","at":[100.0,100.0,300.0,140.0],"outline":"rectangle","lines":["Teapot","green"]},"##,
+        r##"{"id":"table","at":[100.0,100.0,500.0,400.0],"outline":"rectangle","lines":["x"]},"##,
         r##"{"id":"upside","at":[50.0,50.0,10.0,10.0],"outline":"rectangle","lines":["down"]}],"##,
         r##""texts":[{"at":[1.0,1.0],"width":57.0,"text":"0123456789"},"##,
         r##"{"at":[1.0,1.0],"width":500.0,"text":"ab"},"##,
@@ -359,16 +361,44 @@ async fn the_words_of_a_diagram_are_sized_to_fit_where_they_were() {
     .await;
     let sizes: Vec<f32> = boxes.shapes.iter().map(|shape| shape.text_size).collect();
     assert!(near(boxes.text_size, 13.6), "{}", boxes.text_size);
-    // A title no wider than its group; words that fill their box; words in
-    // a large box no more than a fifth larger than the rest; and none at
-    // all in a box drawn inside out.
+    // A title no wider than its group; words that fill their box across,
+    // and down; words in a large box no more than a fifth larger than the
+    // rest; and none at all in a box drawn inside out.
     assert!(near(sizes[0], 0.7177), "{sizes:?}");
-    assert!(near(sizes[1], 13.6) && near(sizes[2], 13.6), "{sizes:?}");
+    assert!(near(sizes[1], 13.158) && near(sizes[2], 13.6), "{sizes:?}");
     assert!(near(sizes[3], 16.32), "{sizes:?}");
     assert_eq!(sizes[4], 0.0);
-    // Words on a dark fill are written in white.
-    let light: Vec<bool> = boxes.shapes.iter().map(|shape| shape.light_words).collect();
-    assert_eq!(light, [false, true, false, false, false]);
+
+    // Words on a dark fill are written in white. Dark is under half as
+    // bright as white, green counting most and blue least.
+    let fills = [
+        ("#808080", false),
+        ("#7f7f7f", true),
+        ("#ff8000", false),
+        ("#00ff00", false),
+        ("#7070ff", false),
+        ("#0000ff", true),
+        ("#ff0000", true),
+    ];
+    let filled: Vec<String> = fills
+        .iter()
+        .map(|(fill, _)| {
+            format!(
+                r##"{{"id":"a","at":[0.0,0.0,1.0,1.0],"outline":"rectangle","fill":"{fill}"}}"##
+            )
+        })
+        .collect();
+    let shades = drawn(&format!(
+        r##"{{"size":[10.0,10.0],"shapes":[{}]}}"##,
+        filled.join(",")
+    ))
+    .await;
+    let light: Vec<bool> = shades
+        .shapes
+        .iter()
+        .map(|shape| shape.light_words)
+        .collect();
+    assert_eq!(light, fills.map(|(_, dark)| dark));
     // Loose words are as wide as they were in the picture, a heading at
     // most two and a half times the rest, and the usual size when the
     // reader did not say.

@@ -243,11 +243,12 @@ mod wire {
         across.min(down).max(0.0)
     }
 
-    /// Whether a colour is dark enough for white words to read on it.
+    /// Whether a colour is dark enough for white words to read on it: its
+    /// brightness, as the eye weighs red, green and blue, is under half.
     fn dark(colour: Option<u32>) -> bool {
         colour.is_some_and(|colour| {
-            let part = |shift: u32| ((colour >> shift) & 0xff) as f32;
-            0.299 * part(16) + 0.587 * part(8) + 0.114 * part(0) < 128.0
+            let part = |shift: u32| (colour >> shift) & 0xff;
+            299 * part(16) + 587 * part(8) + 114 * part(0) < 128_000
         })
     }
 
