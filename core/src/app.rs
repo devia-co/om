@@ -78,6 +78,8 @@ pub struct Unsent {
     pub parent_id: Option<String>,
     /// Typed words.
     pub body: Option<String>,
+    /// A picture that is not to be read until that is asked for.
+    pub leave_unread: bool,
     /// On its way right now.
     pub sending: bool,
     /// Why the last attempt failed.
@@ -163,6 +165,7 @@ fn waiting(id: String, kept: Kept) -> Unsent {
         mime: kept.mime,
         parent_id: kept.parent_id,
         body: kept.body,
+        leave_unread: kept.leave_unread,
         sending: false,
         problem: None,
     }
@@ -436,6 +439,29 @@ impl App {
     /// - `taken_at`: when it was taken, if the device knows, in
     ///   milliseconds since 1970. Otherwise it counts as happening now.
     pub async fn add_picture(&self, file: Vec<u8>, taken_at: Option<i64>, words: Option<String>) {
+        self.picture(file, taken_at, words, false).await;
+    }
+
+    /// Adds a picture as [`App::add_picture`] does, and leaves it unread:
+    /// nothing describes it until [`App::read_again`] asks for that.
+    pub async fn add_picture_unread(
+        &self,
+        file: Vec<u8>,
+        taken_at: Option<i64>,
+        words: Option<String>,
+    ) {
+        self.picture(file, taken_at, words, true).await;
+    }
+}
+
+impl App {
+    async fn picture(
+        &self,
+        file: Vec<u8>,
+        taken_at: Option<i64>,
+        words: Option<String>,
+        leave_unread: bool,
+    ) {
         let Some(mime) = picture_type(&file) else {
             self.change(|inner| inner.state.adding_problem = Some(Problem::NotAPicture));
             return;
@@ -446,10 +472,14 @@ impl App {
             mime: Some(mime),
             parent_id: None,
             body: tidy(words),
+            leave_unread,
         };
         self.add(kept, Some(file)).await;
     }
+}
 
+#[uniffi::export(async_runtime = "tokio")]
+impl App {
     /// Adds a voice recording (FLAC) to the log.
     /// - `started_at`: when the recording began, in milliseconds since 1970.
     /// - `about`: the entry it is said about, for an annotation.
@@ -460,6 +490,7 @@ impl App {
             mime: Some("audio/flac".to_string()),
             parent_id: about,
             body: None,
+            leave_unread: false,
         };
         self.add(kept, Some(file)).await;
     }
@@ -606,6 +637,7 @@ impl App {
             mime: None,
             parent_id: about,
             body: Some(body),
+            leave_unread: false,
         };
         self.add(kept, None).await;
     }
@@ -907,6 +939,7 @@ impl App {
             mime: Some("audio/flac".to_string()),
             parent_id: begun.about,
             body: None,
+            leave_unread: false,
         };
         let id = Uuid::now_v7().to_string();
         let _ = self.outbox.keep(&id, &kept, Some(&file));
@@ -958,7 +991,11 @@ impl App {
             body: waiting.body.clone(),
             parent_id: waiting.parent_id.clone(),
         };
-        self.client.create_entry(entry, token).await
+        if waiting.leave_unread {
+            self.client.create_picture_unread(entry, token).await
+        } else {
+            self.client.create_entry(entry, token).await
+        }
     }
 
     /// The server has it: off the disk, and to the head of the timeline,

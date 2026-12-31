@@ -382,3 +382,32 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
     .await;
     assert_eq!(app.state().phase, Phase::SignedOut);
 }
+
+#[tokio::test]
+async fn a_picture_left_unread_waits_for_no_reader_until_that_is_asked() {
+    let server = Running::start().await;
+    let (app, _, _) = app(&server.address, None);
+    app.start().await;
+    app.sign_in(server.code()).await;
+    let png = [b"\x89PNG\r\n\x1a\n".as_slice(), b"a photograph"].concat();
+
+    app.add_picture_unread(png, Some(crate::server::THEN), Some(" The harbour ".into()))
+        .await;
+
+    let picture = app.state().entries[0].clone();
+    assert_eq!(
+        (picture.kind.as_str(), picture.body.as_deref()),
+        ("image", Some("The harbour"))
+    );
+    assert_eq!((picture.reading.clone(), picture.description), (None, None));
+    assert!(app.state().unsent.is_empty());
+    assert_eq!(app.next_to_read(), None);
+
+    // Asked for, it waits like any other.
+    app.read_again(picture.id.clone()).await;
+    let waiting = app.next_to_read().unwrap();
+    assert_eq!(
+        (waiting.id, waiting.reading.as_deref()),
+        (picture.id, Some("waiting"))
+    );
+}
