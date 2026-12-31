@@ -40,6 +40,10 @@ public final class StubServer: Sendable {
         var parentID: String?
         /// The scope it was last put in.
         var scope: String?
+        /// How many times a reader has said what it shows.
+        var readings = 0
+        /// Asked to be read again, and not read since.
+        var isToBeReadAgain = false
     }
 
     private struct Uploads {
@@ -138,6 +142,9 @@ public final class StubServer: Sendable {
     public var storedTypes: [String] { uploads.withLock { Array($0.types.values) } }
     /// The kinds of the entries the app created, newest first.
     public var createdKinds: [String] { uploads.withLock { $0.entries.map(\.kind) } }
+    /// How many times the app has said what a picture shows, over all
+    /// pictures.
+    public var readingCount: Int { uploads.withLock { $0.entries.map(\.readings).reduce(0, +) } }
     /// The scopes the entries the app created are in now, in order.
     public var scopesInUse: [String] { uploads.withLock { Set($0.entries.compactMap(\.scope)).sorted() } }
     /// The words of the entries the app created, newest first.
@@ -322,6 +329,19 @@ public final class StubServer: Sendable {
                 return ("404 Not Found", #"{"error":"not_found"}"#)
             }
             state.entries[index].description = description
+            state.entries[index].readings += 1
+            state.entries[index].isToBeReadAgain = false
+            return ("204 No Content", "")
+        }
+    }
+
+    /// `POST /entries/{id}/reading`: the picture waits to be read again.
+    private func readAgain(_ id: String) -> (String, String) {
+        uploads.withLock { state in
+            guard let index = state.entries.firstIndex(where: { $0.id == id && $0.kind == "image" }) else {
+                return ("404 Not Found", #"{"error":"not_found"}"#)
+            }
+            state.entries[index].isToBeReadAgain = true
             return ("204 No Content", "")
         }
     }
@@ -404,6 +424,9 @@ public final class StubServer: Sendable {
         if method == "PUT", path.hasPrefix("/entries/"), path.hasSuffix("/description") {
             return describe(String(path.dropFirst("/entries/".count).dropLast("/description".count)), with: body)
         }
+        if method == "POST", path.hasPrefix("/entries/"), path.hasSuffix("/reading") {
+            return readAgain(String(path.dropFirst("/entries/".count).dropLast("/reading".count)))
+        }
         if method == "GET", path == "/scopes" {
             let names = scopesInUse
             return ("200 OK", #"{"scopes":\#(String(decoding: try! JSONEncoder().encode(names), as: UTF8.self))}"#)
@@ -453,7 +476,7 @@ public final class StubServer: Sendable {
             return start + #"""
                 "blob":{"hash":"\#(entry.hash)","mime":"\#(entry.mime)","bytes":1000,"duration_ms":null},
                 "transcript":null,"transcription":null,
-                "description":\#(entry.description ?? "null"),"reading":"\#(entry.description == nil ? "waiting" : "done")"}
+                "description":\#(entry.description ?? "null"),"reading":"\#(entry.description == nil || entry.isToBeReadAgain ? "waiting" : "done")"}
                 """#
         }
         let transcript =

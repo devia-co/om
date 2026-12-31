@@ -4,9 +4,26 @@ import SwiftUI
 /// What a reader saw in a picture: the diagram drawn again when it is one,
 /// the description in prose, and what the reader was unsure of.
 struct PictureDescription: View {
+    let model: AppModel
     let entry: Entry
 
+    /// A reading is on its way.
+    private var isBeingRead: Bool { entry.reading == .waiting || entry.reading == .running }
+
     var body: some View {
+        if entry.description != nil || entry.reading == .failed {
+            if isBeingRead {
+                Text("Being read again…")
+                    .italic()
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("detail.readingagain")
+            } else {
+                Button("Read Again", systemImage: "arrow.clockwise") {
+                    Task { await model.readAgain(entry) }
+                }
+                .accessibilityIdentifier("detail.readagain")
+            }
+        }
         if let description = entry.description {
             Text("What it shows")
                 .font(.headline)
@@ -26,7 +43,7 @@ struct PictureDescription: View {
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .accessibilityIdentifier("detail.reader")
-        } else if entry.reading == .waiting || entry.reading == .running {
+        } else if isBeingRead {
             // True for as long as it takes, and for good on a server that
             // has no reader.
             Text("Waiting to be read.")

@@ -594,6 +594,14 @@ public final class AppModel {
         }
     }
 
+    /// Has a picture read again, by this Mac's reader if it has one. Until
+    /// the new reading arrives, the picture shows what it showed.
+    public func readAgain(_ entry: Entry) async {
+        await core.readAgain(id: entry.id)
+        sync()
+        await readPictures()
+    }
+
     // MARK: Scopes
 
     /// Reads the names of the scopes in use.
