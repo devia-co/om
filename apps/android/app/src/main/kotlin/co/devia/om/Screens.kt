@@ -462,8 +462,17 @@ private fun Timeline(state: State, om: Om) {
                 }
             },
             confirmButton = {
-                Button(onClick = om::addOffered, modifier = Modifier.testTag("offered.add")) {
-                    Text(stringResource(R.string.add))
+                // Shown to a reader only when that is asked for.
+                Column(horizontalAlignment = Alignment.End) {
+                    Button(onClick = { om.addOffered(described = false) }, modifier = Modifier.testTag("offered.add")) {
+                        Text(stringResource(R.string.add))
+                    }
+                    TextButton(
+                        onClick = { om.addOffered(described = true) },
+                        modifier = Modifier.testTag("offered.adddescribed"),
+                    ) {
+                        Text(stringResource(R.string.add_and_describe))
+                    }
                 }
             },
             dismissButton = {
@@ -605,7 +614,7 @@ private fun Detail(
                 said(entry)?.let { Text(it, modifier = Modifier.testTag("detail.words")) }
                 Listen(entry, playing, om)
                 entry.transcript?.let { Text(it.model, style = MaterialTheme.typography.labelSmall) }
-                Shown(entry)
+                Shown(entry, om)
                 problem?.let {
                     Text(
                         stringResource(it),
@@ -659,8 +668,15 @@ private fun Detail(
 
 /** For a picture: what a reader saw in it, or that this is still to come. */
 @Composable
-private fun Shown(entry: Entry) {
+private fun Shown(entry: Entry, om: Om) {
     val description = entry.description
+    if (description == null && entry.reading == null) {
+        // Added without being described: shown to no reader until asked.
+        TextButton(onClick = { om.describe(entry.id) }, modifier = Modifier.testTag("detail.describe")) {
+            Text(stringResource(R.string.describe))
+        }
+        return
+    }
     if (description == null) {
         // "Waiting" is true for as long as it takes, and for good on a
         // server that has no reader.
@@ -680,7 +696,6 @@ private fun Shown(entry: Entry) {
         return
     }
     Text(stringResource(R.string.what_it_shows), style = MaterialTheme.typography.titleSmall)
-    description.diagram?.let { DiagramView(it, Modifier.testTag("detail.diagram")) }
     Text(description.text, modifier = Modifier.testTag("detail.description"))
     description.doubts.forEach {
         Text(
@@ -690,6 +705,15 @@ private fun Shown(entry: Entry) {
         )
     }
     Text(description.model, style = MaterialTheme.typography.labelSmall)
+    // The picture is what is looked at. The diagram drawn again from the
+    // description is shown only on request, to check one against the other.
+    description.diagram?.let { diagram ->
+        var drawn by rememberSaveable(entry.id) { mutableStateOf(false) }
+        TextButton(onClick = { drawn = !drawn }, modifier = Modifier.testTag("detail.compare")) {
+            Text(stringResource(if (drawn) R.string.hide_the_drawing else R.string.draw_from_description))
+        }
+        if (drawn) DiagramView(diagram, Modifier.testTag("detail.diagram"))
+    }
 }
 
 /** For a recording: a way to hear it, and to stop hearing it. */

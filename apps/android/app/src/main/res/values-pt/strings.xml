@@ -63,4 +63,8 @@
         <item quantity="many">Adicionar %d imagens?</item>
         <item quantity="other">Adicionar %d imagens?</item>
     </plurals>
+    <string name="add_and_describe">Adicionar e descrever</string>
+    <string name="describe">Descrever</string>
+    <string name="draw_from_description">Desenhar a partir da descrição</string>
+    <string name="hide_the_drawing">Esconder o desenho</string>
 </resources>

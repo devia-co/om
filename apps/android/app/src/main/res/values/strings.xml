@@ -63,4 +63,8 @@
         <item quantity="one">Add %d picture?</item>
         <item quantity="other">Add %d pictures?</item>
     </plurals>
+    <string name="add_and_describe">Add and describe</string>
+    <string name="describe">Describe</string>
+    <string name="draw_from_description">Draw it from the description</string>
+    <string name="hide_the_drawing">Hide the drawing</string>
 </resources>
