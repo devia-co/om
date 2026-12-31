@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT newest.body AS \"name!\"\n           FROM (\n               SELECT DISTINCT ON (parent_id) body FROM entries\n               WHERE owner_id = $1 AND kind = 'scope'\n               ORDER BY parent_id, occurred_at DESC, id DESC\n           ) newest\n           WHERE newest.body IS NOT NULL\n           ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "entries",
+            "name": "body"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "3882210dbbab4696afddeba922897b4ddfeed65f36646f0ca1a220e5c10dce49"
+}

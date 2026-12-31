@@ -10,6 +10,8 @@ use uuid::Uuid;
 const VOICE: &str = "voice";
 const IMAGE: &str = "image";
 const TEXT: &str = "text";
+/// A mark that puts an earlier entry in a scope (ADR 0061).
+const SCOPE: &str = "scope";
 /// The type of file a voice entry takes.
 const FLAC: &str = "audio/flac";
 /// The job that turns a voice entry into text (ADR 0011).
@@ -78,7 +80,9 @@ pub struct NewEntry {
     /// Chosen by the client, so that sending the same entry twice cannot
     /// create two.
     pub id: Uuid,
-    /// `voice`, `image` or `text`.
+    /// `voice`, `image`, `text`, or `scope`: a mark that puts the entry it
+    /// annotates in the scope named by `body`, or in none when there is no
+    /// `body`.
     #[schema(example = "voice")]
     pub kind: String,
     /// When it happened, which may be well before it reaches the server.
@@ -109,6 +113,8 @@ pub struct Entry {
     pub body: Option<String>,
     /// The entry this one annotates, if any.
     pub parent_id: Option<Uuid>,
+    /// The scope it was last marked with, if it is in one.
+    pub scope: Option<String>,
     pub blob: Option<Blob>,
     /// The newest transcript, once there is one.
     pub transcript: Option<Transcript>,
@@ -243,7 +249,8 @@ async fn fetch(
                   b.duration_ms AS "blob_duration_ms?",
                   t.kind AS "derived_kind?", t.content AS "derived_text?",
                   t.model AS "derived_model?", t.detail AS "derived_detail?",
-                  j.kind AS "job_kind?", j.status AS "job_status?"
+                  j.kind AS "job_kind?", j.status AS "job_status?",
+                  s.body AS "scope?"
            FROM entries e
            LEFT JOIN blobs b ON b.hash = e.blob_hash
            LEFT JOIN LATERAL (
@@ -256,8 +263,14 @@ async fn fetch(
                WHERE entry_id = e.id AND kind IN ('transcribe', 'read')
                ORDER BY created_at DESC, id DESC LIMIT 1
            ) j ON true
+           LEFT JOIN LATERAL (
+               SELECT body FROM entries
+               WHERE parent_id = e.id AND kind = 'scope'
+               ORDER BY occurred_at DESC, id DESC LIMIT 1
+           ) s ON true
            WHERE e.owner_id = $1
              AND ($2::uuid IS NULL OR e.id = $2)
+             AND ($2::uuid IS NOT NULL OR e.kind <> 'scope')
              AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))
              AND ($6::text IS NULL
                   OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, ''))
@@ -314,6 +327,7 @@ async fn fetch(
             recorded_at: row.recorded_at,
             body: row.body,
             parent_id: row.parent_id,
+            scope: row.scope,
             blob,
             transcript,
             transcription,
@@ -322,6 +336,23 @@ async fn fetch(
         });
     }
     Ok(entries)
+}
+
+/// The scopes the owner's entries are in now, in alphabetical order.
+pub async fn scopes(db: &PgPool, owner_id: Uuid) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT DISTINCT newest.body AS "name!"
+           FROM (
+               SELECT DISTINCT ON (parent_id) body FROM entries
+               WHERE owner_id = $1 AND kind = 'scope'
+               ORDER BY parent_id, occurred_at DESC, id DESC
+           ) newest
+           WHERE newest.body IS NOT NULL
+           ORDER BY 1"#,
+        owner_id
+    )
+    .fetch_all(db)
+    .await
 }
 
 /// One page of the timeline.
@@ -381,8 +412,13 @@ pub enum Created {
 /// Creates an entry for `owner_id`. A voice entry also gets its
 /// transcription queued.
 pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Created, sqlx::Error> {
-    // Text of nothing but spaces is no text.
+    // Text of nothing but spaces is no text. The name of a scope is kept
+    // without the spaces around it, so that one name is one scope.
     let body = new.body.as_deref().filter(|text| !text.trim().is_empty());
+    let body = match new.kind.as_str() {
+        SCOPE => body.map(str::trim),
+        _ => body,
+    };
     let mime = match &new.blob_hash {
         Some(hash) => match blob_mime(db, hash).await? {
             Some(mime) => Some(mime),
@@ -396,7 +432,10 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
         (IMAGE, Some(mime)) if !mime.starts_with("image/") => return Ok(Created::WrongBlobType),
         (TEXT, Some(_)) => return Ok(Created::WrongBlobType),
         (TEXT, None) if body.is_none() => return Ok(Created::EmptyText),
-        (VOICE | IMAGE | TEXT, _) => {}
+        (SCOPE, Some(_)) => return Ok(Created::WrongBlobType),
+        // A mark is about an entry, or it is about nothing.
+        (SCOPE, None) if new.parent_id.is_none() => return Ok(Created::UnknownParent),
+        (VOICE | IMAGE | TEXT | SCOPE, _) => {}
         _ => return Ok(Created::UnsupportedKind),
     }
     if let Some(parent_id) = new.parent_id {

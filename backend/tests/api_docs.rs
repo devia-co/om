@@ -101,6 +101,7 @@ fn it_describes_exactly_the_routes_that_exist() {
             "GET /blobs/{hash}",
             "GET /entries",
             "GET /health",
+            "GET /scopes",
             "GET /session",
             "POST /entries",
             "POST /session",

@@ -414,3 +414,115 @@ async fn a_fault_in_the_server_is_unexpected_and_clears_once_it_answers() {
     assert_eq!(app.state().timeline_problem, Some(Problem::Unexpected));
     assert_eq!(kept.token().as_deref(), Some("a session"));
 }
+
+#[tokio::test]
+async fn entries_in_the_chosen_scope_are_copied_to_disk_and_no_others() {
+    let server = Running::start().await;
+    let client = &server.client;
+    let token = client.sign_in(server.code()).await.unwrap();
+    for (number, text) in [
+        (1, "Prune the roses."),
+        (2, "Varnish the hull."),
+        (3, "Buy stamps."),
+    ] {
+        client
+            .create_entry(note(number, text), token.clone())
+            .await
+            .unwrap();
+    }
+    let place = tempfile::tempdir().unwrap();
+    let folder = place.path().join("copies").join("garden");
+    let file = |number: u32| folder.join(format!("{}.md", id(number)));
+    let scope_of = |app: &App, number: u32| {
+        let entries = app.state().entries;
+        entries
+            .iter()
+            .find(|entry| entry.id == id(number))
+            .unwrap()
+            .scope
+            .clone()
+    };
+    let (first, _, _) = app(&server.address, Some(&token));
+
+    // Signed out, nothing is asked of the server.
+    assert!(first.scopes().await.is_empty());
+    first.put_in_scope(id(1), Some("garden".into())).await;
+    first.start().await;
+    assert!(first.scopes().await.is_empty());
+
+    // An entry is in a scope only once it is put there; marks are not rows.
+    first.put_in_scope(id(1), Some("  garden ".into())).await;
+    assert_eq!(scope_of(&first, 1).as_deref(), Some("garden"));
+    assert_eq!(scope_of(&first, 2), None);
+    assert_eq!(first.state().entries.len(), 3);
+    assert_eq!(first.scopes().await, ["garden"]);
+
+    // Nothing is written until a scope and a folder are chosen. Then the
+    // entries in that scope are, as plain text, and no others.
+    assert!(!folder.exists());
+    first.copy_scope(Some("garden".into()), Some(folder.to_str().unwrap().into()));
+    assert_eq!(
+        std::fs::read_to_string(file(1)).unwrap(),
+        format!(
+            "---\nid: {}\nkind: text\noccurred_at: 2026-12-29T15:00:00.251Z\nscope: garden\n---\n\nPrune the roses.\n",
+            id(1)
+        )
+    );
+    assert!(!file(2).exists() && !file(3).exists());
+
+    // Putting another in writes it; another scope is not this one; and an
+    // entry taken out has its file removed.
+    first.put_in_scope(id(2), Some("garden".into())).await;
+    first.put_in_scope(id(3), Some("boat".into())).await;
+    assert!(file(2).exists() && !file(3).exists());
+    first.put_in_scope(id(1), None).await;
+    assert!(!file(1).exists());
+    assert_eq!(first.scopes().await, ["boat", "garden"]);
+
+    // Reading the timeline again leaves a file that has not changed alone.
+    let written = std::fs::metadata(file(2)).unwrap().modified().unwrap();
+    first.refresh().await;
+    assert_eq!(
+        std::fs::metadata(file(2)).unwrap().modified().unwrap(),
+        written
+    );
+
+    // Another device with the same choice writes what it reads from the
+    // server, and removes what is no longer in the scope.
+    let elsewhere = place.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join(format!("{}.md", id(1))), "stale").unwrap();
+    let (second, _, _) = app(&server.address, Some(&token));
+    second.copy_scope(
+        Some("garden".into()),
+        Some(elsewhere.to_str().unwrap().into()),
+    );
+    second.start().await;
+    let names: Vec<String> = std::fs::read_dir(&elsewhere)
+        .unwrap()
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(names, [format!("{}.md", id(2))]);
+
+    // With no scope chosen, or no folder, nothing more is written; and a
+    // folder that cannot be written to is no more than a copy left behind.
+    first.copy_scope(None, Some(folder.to_str().unwrap().into()));
+    first.put_in_scope(id(3), Some("garden".into())).await;
+    assert!(!file(3).exists());
+    first.copy_scope(Some("garden".into()), Some("  ".into()));
+    first.refresh().await;
+    assert!(!file(3).exists());
+    let blocked = file(2).join("inside");
+    first.copy_scope(
+        Some("garden".into()),
+        Some(blocked.to_str().unwrap().into()),
+    );
+    first.refresh().await;
+    assert!(!blocked.exists());
+
+    // A mark the server refuses is said, and changes nothing here.
+    first.put_in_scope(id(99), Some("garden".into())).await;
+    assert!(first.state().timeline_problem.is_some());
+    first.put_in_scope(id(2), Some("garden".into())).await;
+    assert_eq!(first.state().timeline_problem, None);
+}

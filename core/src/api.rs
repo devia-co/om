@@ -162,6 +162,20 @@ impl Client {
         }
     }
 
+    /// The names of the scopes entries are in, in alphabetical order.
+    pub async fn scopes(&self, token: String) -> Result<Vec<String>, Error> {
+        #[derive(serde::Deserialize)]
+        struct Scopes {
+            scopes: Vec<String>,
+        }
+        let request = self.http.get(format!("{}/scopes", self.base));
+        let (status, json) = json(request.bearer_auth(token)).await?;
+        serde_json::from_value(json)
+            .map(|answer: Scopes| answer.scopes)
+            .ok()
+            .ok_or(Error::Unexpected { status })
+    }
+
     /// Creates an entry. Asking twice with the same entry gives the same
     /// entry, not two.
     pub async fn create_entry(&self, entry: NewEntry, token: String) -> Result<Entry, Error> {

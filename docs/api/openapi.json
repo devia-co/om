@@ -492,6 +492,43 @@
         }
       }
     },
+    "/scopes": {
+      "get": {
+        "tags": [
+          "entries"
+        ],
+        "summary": "The scopes entries are in",
+        "description": "An entry is put in a scope by a later entry of kind `scope` that\nannotates it, and the newest such mark counts. These are the names in\nuse now.",
+        "operationId": "list_scopes",
+        "responses": {
+          "200": {
+            "description": "The names",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Scopes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/session": {
       "get": {
         "tags": [
@@ -782,6 +819,13 @@
             "type": "string",
             "format": "date-time"
           },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The scope it was last marked with, if it is in one."
+          },
           "transcript": {
             "oneOf": [
               {
@@ -977,7 +1021,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`voice`, `image` or `text`.",
+            "description": "`voice`, `image`, `text`, or `scope`: a mark that puts the entry it\nannotates in the scope named by `body`, or in none when there is no\n`body`.",
             "example": "voice"
           },
           "occurred_at": {
@@ -1027,6 +1071,22 @@
           "error": {
             "type": "string",
             "description": "A short, stable reason, such as `wrong_code` or `not_signed_in`."
+          }
+        }
+      },
+      "Scopes": {
+        "type": "object",
+        "description": "The scopes in use.",
+        "required": [
+          "scopes"
+        ],
+        "properties": {
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Their names, in alphabetical order."
           }
         }
       },

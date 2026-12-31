@@ -19,6 +19,7 @@ use uuid::Uuid;
 pub use crate::foreign::{SessionStore, Watcher};
 use crate::{
     api::{Client, Error},
+    copy::Copying,
     entry::{Entry, NewEntry, Page},
     outbox::{Kept, Outbox},
     picture::picture_type,
@@ -257,6 +258,8 @@ pub struct App {
     outbox: Outbox,
     /// Where the recording under way is written down as it is heard.
     folder: PathBuf,
+    /// The scope copied to disk, when one is.
+    copying: Mutex<Option<Copying>>,
     inner: Mutex<Inner>,
     /// Held while something is on its way to the server.
     turn: tokio::sync::Mutex<()>,
@@ -282,6 +285,7 @@ impl App {
             watcher,
             outbox: Outbox::new(folder.clone()),
             folder: PathBuf::from(folder),
+            copying: Mutex::new(None),
             inner: Mutex::new(inner),
             turn: tokio::sync::Mutex::new(()),
         }
@@ -385,6 +389,7 @@ impl App {
             }),
             Err(error) => self.failed(error),
         }
+        self.copy();
     }
 
     /// Fetches the next, older page.
@@ -413,6 +418,7 @@ impl App {
             }),
             Err(error) => self.failed(error),
         }
+        self.copy();
     }
 
     /// Ends the session here whatever the server says: a session that could
@@ -638,6 +644,69 @@ impl App {
         }
         self.outbox.remove(&id);
         self.change(|inner| inner.state.unsent.retain(|unsent| unsent.id != id));
+    }
+
+    /// Puts an entry in a scope, or in none. The server is told with a
+    /// mark, a new entry about this one; the entry itself is not changed.
+    pub async fn put_in_scope(&self, id: String, scope: Option<String>) {
+        let _turn = self.turn.lock().await;
+        let Some(token) = self.inner().token.clone() else {
+            return;
+        };
+        let scope = tidy(scope);
+        let mark = NewEntry {
+            id: Uuid::now_v7().to_string(),
+            kind: "scope".to_string(),
+            occurred_at: now(),
+            blob_hash: None,
+            body: scope.clone(),
+            parent_id: Some(id.clone()),
+        };
+        match self.client.create_entry(mark, token).await {
+            Ok(_) => {
+                self.change(|inner| {
+                    for entry in inner
+                        .state
+                        .entries
+                        .iter_mut()
+                        .filter(|entry| entry.id == id)
+                    {
+                        entry.scope = scope.clone();
+                    }
+                    inner.state.timeline_problem = None;
+                });
+                self.copy();
+            }
+            Err(error) => self.failed(error),
+        }
+    }
+
+    /// The names of the scopes entries are in. None when they cannot be
+    /// had right now.
+    pub async fn scopes(&self) -> Vec<String> {
+        let Some(token) = self.inner().token.clone() else {
+            return Vec::new();
+        };
+        self.client.scopes(token).await.unwrap_or_default()
+    }
+
+    /// Says which scope is copied to disk and into which folder: from now
+    /// on, entries read from the server that are in it are written there as
+    /// plain text, and ones no longer in it are removed from there. With no
+    /// scope, or no folder, nothing more is written.
+    pub fn copy_scope(&self, scope: Option<String>, folder: Option<String>) {
+        let copying = match (tidy(scope), tidy(folder)) {
+            (Some(scope), Some(folder)) => Some(Copying {
+                scope,
+                folder: PathBuf::from(folder),
+            }),
+            _ => None,
+        };
+        *self
+            .copying
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = copying;
+        self.copy();
     }
 
     /// What has been written or said about an entry, oldest first, among
@@ -876,6 +945,19 @@ impl App {
         });
     }
 
+    /// Brings the copy on disk in line with the entries on screen.
+    fn copy(&self) {
+        let copying = self
+            .copying
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(copying) = copying {
+            let entries = self.inner().state.entries.clone();
+            copying.keep(&entries);
+        }
+    }
+
     async fn read_newest(&self) {
         let (token, search) = {
             let inner = self.inner();
@@ -898,6 +980,7 @@ impl App {
             }),
             Err(error) => self.failed(error),
         }
+        self.copy();
     }
 
     fn failed(&self, error: Error) {
