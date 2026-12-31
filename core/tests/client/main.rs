@@ -6,6 +6,7 @@
 
 mod answers;
 mod app;
+mod reading;
 mod recording;
 mod sending;
 mod server;

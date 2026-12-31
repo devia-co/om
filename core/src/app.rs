@@ -22,6 +22,7 @@ use crate::{
     entry::{Entry, NewEntry, Page},
     outbox::{Kept, Outbox},
     picture::picture_type,
+    reading::understood,
     recording::Recorder,
     take::{self, Begun, Journal},
 };
@@ -216,6 +217,9 @@ struct Inner {
     next: Option<String>,
     /// The search asked for last, which may not be on screen yet.
     wanted: String,
+    /// Pictures a reading was tried for and not kept, since the app
+    /// started: not tried again until it starts again.
+    unread: std::collections::HashSet<String>,
 }
 
 impl Inner {
@@ -240,6 +244,7 @@ impl Inner {
             token: None,
             next: None,
             wanted: String::new(),
+            unread: std::collections::HashSet::new(),
         }
     }
 }
@@ -663,6 +668,51 @@ impl App {
     /// The file of something that is waiting, such as a picture to show.
     pub fn unsent_file(&self, id: String) -> Option<Vec<u8>> {
         self.outbox.contents(&id).ok()
+    }
+
+    /// The picture to have read next, for an app that has a reader: the
+    /// newest on screen that still waits. Nothing when none does. One whose
+    /// reading was tried and not kept is left out until the app starts
+    /// again, so that a picture no reader can read is not tried for ever.
+    pub fn next_to_read(&self) -> Option<Entry> {
+        let inner = self.inner();
+        let waits = |entry: &&Entry| {
+            entry.kind == "image"
+                && entry.blob.is_some()
+                && entry.reading.as_deref() == Some("waiting")
+                && !inner.unread.contains(&entry.id)
+        };
+        inner.state.entries.iter().find(waits).cloned()
+    }
+
+    /// Takes what a reader answered about the picture `id`, which is
+    /// `width` by `height` pixels, and tells the server what it shows.
+    /// - `model`: what read it.
+    /// - `answer`: the reader's answer in the shape asked for, or nothing
+    ///   when it gave none.
+    pub async fn read(
+        &self,
+        id: String,
+        model: String,
+        answer: Option<String>,
+        width: u32,
+        height: u32,
+    ) {
+        let reading = answer.and_then(|answer| understood(&answer, model, width, height));
+        let token = self.inner().token.clone();
+        let kept = match (reading, token) {
+            (Some(reading), Some(token)) => self.client.describe(&id, &reading, token).await,
+            _ => Err(Error::Unreachable),
+        };
+        match kept {
+            Ok(()) => self.refresh().await,
+            Err(error) => {
+                self.inner().unread.insert(id);
+                if error == Error::NotSignedIn {
+                    self.forget_session();
+                }
+            }
+        }
     }
 }
 
