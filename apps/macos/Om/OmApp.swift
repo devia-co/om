@@ -30,6 +30,8 @@ struct OmApp: App {
                     isReal
                     ? URL.applicationSupportDirectory.appending(path: "Waiting")
                     : FileManager.default.temporaryDirectory.appending(path: "waiting-\(UUID().uuidString)")
+                let reader: (any PictureReader)? =
+                    if !environment.readsPictures { nil } else if isReal { ClaudeReader() } else { StandInReader() }
                 return AppModel(
                     server: environment.serverURL,
                     folder: waiting,
@@ -38,7 +40,7 @@ struct OmApp: App {
                     player: isReal ? SpeakerPlayer() : SilentPlayer(),
                     now: Date.init,
                     dateTaken: dateTaken(of:),
-                    reader: isReal ? ClaudeReader() : StandInReader(),
+                    reader: reader,
                     preferences: isReal ? DefaultsPreferences() : MemoryPreferences()
                 )
             }

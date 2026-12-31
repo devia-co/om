@@ -31,6 +31,11 @@ public struct AppEnvironment: Equatable, Sendable {
     /// which end-to-end tests should not depend on.
     public static let picturesVariable = "OM_PICTURES"
 
+    /// Whether this Mac reads the pictures that wait. Set to `none` and it
+    /// leaves them waiting, for end-to-end tests in which what a picture
+    /// shows arriving would move what is being clicked.
+    public static let readerVariable = "OM_READER"
+
     public enum Audio: Equatable, Sendable {
         case microphone, fixture, refused
     }
@@ -38,6 +43,7 @@ public struct AppEnvironment: Equatable, Sendable {
     public let serverURL: URL
     public let audio: Audio
     public let addsPreparedPicture: Bool
+    public let readsPictures: Bool
     public let keepsSessionInMemory: Bool
     public let refreshInterval: Duration
 
@@ -59,6 +65,7 @@ public struct AppEnvironment: Equatable, Sendable {
             default: .microphone
             }
         addsPreparedPicture = variables[Self.picturesVariable] == "fixture"
+        readsPictures = variables[Self.readerVariable] != "none"
         let seconds = variables[Self.refreshVariable].flatMap(Int.init) ?? 10
         refreshInterval = .seconds(max(1, seconds))
         guard let override = variables[Self.serverURLVariable] else {
