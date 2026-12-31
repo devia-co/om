@@ -20,15 +20,17 @@ Last updated: 2026-12-29.
 
 **Done, newest first (the last four):**
 
+- [x] **The server keeps what a picture shows** (ADR 0057). Every picture waits to be read, as recordings wait to be transcribed. A reading is prose plus, for a diagram, the diagram as data: every box, line and word, where it was drawn. Search finds a picture by a word written in it. No reader is connected yet.
 - [x] **Record without opening the window** (Mac). An item in the menu bar, and Control-Option-Command-R from any app, start and stop a voice note; stopped, it waits to be listened to and added, there or in the window.
 - [x] **Looked at, or listened to, before it is added** (ADR 0053, issue 55), on the Mac and on Android. A voice note that was stopped waits, with Play, Discard and Add; pictures are shown first. Only adding puts something in the log, which keeps everything.
 - [x] **Android: updates without downloading by hand** (ADR 0054). Each build of `main` is published as a GitHub release with a rising build number, and the phone follows them with Obtainium.
-- [x] **Paste a picture, and type what it says as it is added** (Mac). The toolbar's paste button shows the picture on the clipboard, where screenshots usually are, and asks for its words before adding it.
 
 **Next, in order (the next six):**
 
-- [ ] **The hand-drawn diagram**: photograph a drawing and keep it as a fact, with its description as a derivation.
-- [ ] **A vision model that reads what pictures say**, as a derivation, so that pictures are found by their words.
+- [ ] **A reader for pictures**: a vision model behind an API (Claude), given the picture and asked for the prose and the diagram. Needs a key from the owner and a line in Terraform.
+- [ ] **The description on screen** (Mac and Android): what the picture shows, under it, and what the reader was unsure of.
+- [ ] **The diagram drawn again** (Mac and Android), from the data, in the arrangement it was drawn in. No diagram language is kept; one can be written from the data later.
+- [ ] **Read every picture again**, on request, when a better reader arrives.
 - [ ] **Semantic search**, once keyword search is what limits finding things.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE jobs\n         SET status = 'running', attempts = attempts + 1, updated_at = now()\n         WHERE id = (\n             SELECT id FROM jobs\n             WHERE kind = 'transcribe' AND status = 'waiting'\n             ORDER BY created_at, id\n             LIMIT 1\n             FOR UPDATE SKIP LOCKED\n         )\n         RETURNING id, entry_id",
+  "query": "UPDATE jobs\n         SET status = 'running', attempts = attempts + 1, updated_at = now()\n         WHERE id = (\n             SELECT id FROM jobs\n             WHERE kind = $1 AND status = 'waiting'\n             ORDER BY created_at, id\n             LIMIT 1\n             FOR UPDATE SKIP LOCKED\n         )\n         RETURNING id, entry_id",
   "describe": {
     "columns": [
       {
@@ -27,12 +27,14 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Text"
+      ]
     },
     "nullable": [
       false,
       false
     ]
   },
-  "hash": "079fa7aaf0b1ef892cbb513f7ef7eb4e831071abd3743a933035c764c3cf701e"
+  "hash": "c6ade1fc0ef46c60b954c31fac7280131fe97a205e060ce5ab6f127df4210064"
 }

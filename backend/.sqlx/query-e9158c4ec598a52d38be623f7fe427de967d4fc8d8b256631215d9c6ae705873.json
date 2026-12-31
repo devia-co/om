@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs (entry_id, kind)\n         SELECT e.id, $1 FROM entries e\n         WHERE e.kind = 'image' AND e.blob_hash IS NOT NULL\n           AND NOT EXISTS (\n               SELECT 1 FROM jobs j\n               WHERE j.entry_id = e.id AND j.kind = $1 AND j.status IN ('waiting', 'running')\n           )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e9158c4ec598a52d38be623f7fe427de967d4fc8d8b256631215d9c6ae705873"
+}

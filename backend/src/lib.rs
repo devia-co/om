@@ -7,6 +7,8 @@ pub mod db;
 pub mod entries;
 pub mod flac;
 pub mod image;
+pub mod jobs;
+pub mod reading;
 pub mod transcription;
 pub mod whisper;
 

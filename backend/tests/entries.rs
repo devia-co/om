@@ -839,8 +839,151 @@ async fn a_picture_of_each_accepted_type_is_stored_and_comes_back_as_that_type()
         assert_eq!(fetched.content_type.as_deref(), Some(mime));
         assert_eq!(fetched.bytes, file);
     }
-    // A picture is not transcribed.
-    assert_eq!(count(&client.database.owner, "jobs").await, 0);
+    // A picture is not transcribed: each waits to be read instead.
+    let kinds: Vec<String> = sqlx::query_scalar("SELECT kind FROM jobs")
+        .fetch_all(&client.database.owner)
+        .await
+        .unwrap();
+    assert_eq!(kinds, ["read"; 4]);
+}
+
+/// Stores a description of entry `id` as a reader would have left it.
+async fn describe(client: &Client, id: &str, model: &str, searched: &str, detail: Value) {
+    sqlx::query(
+        "INSERT INTO derivations (entry_id, kind, model, content, detail)
+         VALUES ($1::uuid, 'description', $2, $3, $4)",
+    )
+    .bind(id)
+    .bind(model)
+    .bind(searched)
+    .bind(detail)
+    .execute(&client.database.app)
+    .await
+    .unwrap();
+}
+
+async fn a_picture(client: &Client, number: u32) -> String {
+    let file = picture("image/png", &format!("picture {number}"));
+    assert_eq!(
+        client.upload_as("image/png", &file).await.status,
+        StatusCode::CREATED
+    );
+    let entry = client
+        .created(json!({
+            "id": id(number), "kind": "image",
+            "occurred_at": "2026-12-30T10:00:00Z", "blob_hash": sha256(&file),
+        }))
+        .await;
+    // Not read yet, and never transcribed.
+    assert_eq!(entry["reading"], "waiting");
+    assert_eq!(entry["description"], Value::Null);
+    assert_eq!(entry["transcription"], Value::Null);
+    assert_eq!(entry["transcript"], Value::Null);
+    id(number)
+}
+
+#[tokio::test]
+async fn a_picture_that_was_read_comes_back_with_what_it_shows() {
+    let client = Client::signed_in().await;
+    let picture = a_picture(&client, 1).await;
+    let diagram = json!({
+        "size": [800.0, 600.0],
+        "shapes": [
+            { "id": "app", "at": [40.0, 40.0, 240.0, 120.0], "outline": "rectangle",
+              "lines": ["App"], "group": false, "dashed": false, "fill": null, "stroke": null },
+            { "id": "db", "at": [440.0, 40.0, 640.0, 120.0], "outline": "cylinder",
+              "lines": ["Quokka store"], "group": false, "dashed": true,
+              "fill": "#e7f3e8", "stroke": "#2e7d32" },
+        ],
+        "links": [
+            { "from": "app", "to": "db", "route": [[240.0, 80.0], [440.0, 80.0]],
+              "arrow": "end", "dashed": false, "text": "HTTPS", "stroke": null },
+        ],
+        "texts": [{ "at": [400.0, 300.0], "text": "draft", "colour": null }],
+    });
+    describe(
+        &client,
+        &picture,
+        "reader-1",
+        "A sketch of two boxes.\nApp\nQuokka store\nHTTPS\ndraft",
+        json!({ "description": "A sketch of two boxes.", "diagram": diagram, "doubts": ["a smudge"] }),
+    )
+    .await;
+    sqlx::query("UPDATE jobs SET status = 'done'")
+        .execute(&client.database.app)
+        .await
+        .unwrap();
+
+    let entry = client.get("/entries").await.json()["entries"][0].clone();
+
+    assert_eq!(entry["reading"], "done");
+    assert_eq!(
+        entry["description"],
+        json!({ "text": "A sketch of two boxes.", "model": "reader-1", "diagram": diagram, "doubts": ["a smudge"] })
+    );
+    assert_eq!(entry["transcript"], Value::Null);
+    assert_eq!(entry["transcription"], Value::Null);
+
+    // A word written on a box finds the picture, though the prose left it out.
+    let found = [picture];
+    assert_eq!(client.page("?q=quokka").await.0, found);
+    assert_eq!(client.page("?q=sketch").await.0, found);
+    assert!(client.page("?q=wombat").await.0.is_empty());
+}
+
+#[tokio::test]
+async fn a_description_stored_in_another_shape_still_comes_back() {
+    // Derivations can be rewritten by a later version: one whose detail has
+    // no prose, a diagram that no longer fits, or doubts that are not a
+    // list, is shown with what can be made of it.
+    let client = Client::signed_in().await;
+    let picture = a_picture(&client, 1).await;
+    describe(
+        &client,
+        &picture,
+        "reader-0",
+        "A cat on a sofa.",
+        json!({ "diagram": { "boxes": "many" }, "doubts": "none" }),
+    )
+    .await;
+
+    let entry = client.get("/entries").await.json()["entries"][0].clone();
+
+    assert_eq!(
+        entry["description"],
+        json!({ "text": "A cat on a sofa.", "model": "reader-0", "diagram": null, "doubts": [] })
+    );
+}
+
+#[tokio::test]
+async fn the_newest_description_of_a_picture_is_the_one_shown() {
+    let client = Client::signed_in().await;
+    let picture = a_picture(&client, 1).await;
+    describe(
+        &client,
+        &picture,
+        "reader-1",
+        "Blurry.",
+        json!({ "description": "Blurry." }),
+    )
+    .await;
+    sqlx::query("UPDATE derivations SET created_at = now() - interval '1 minute'")
+        .execute(&client.database.owner)
+        .await
+        .unwrap();
+    describe(
+        &client,
+        &picture,
+        "reader-2",
+        "A whiteboard.",
+        json!({ "description": "A whiteboard." }),
+    )
+    .await;
+
+    let entry = client.get("/entries").await.json()["entries"][0].clone();
+
+    assert_eq!(entry["description"]["text"], "A whiteboard.");
+    assert_eq!(entry["description"]["model"], "reader-2");
 }
 
 #[tokio::test]
@@ -946,7 +1089,8 @@ async fn an_entry_can_annotate_an_earlier_one_by_text_or_by_voice() {
     assert_eq!(spoken["parent_id"], id(1));
     // The spoken one is transcribed like any recording.
     assert_eq!(spoken["transcription"], "waiting");
-    assert_eq!(count(&client.database.owner, "jobs").await, 1);
+    // Two jobs: this transcription, and the reading of the picture annotated.
+    assert_eq!(count(&client.database.owner, "jobs").await, 2);
     // All three are in the timeline, each a fact of its own.
     assert_eq!(client.page("").await.0, [id(3), id(2), id(1)]);
 }

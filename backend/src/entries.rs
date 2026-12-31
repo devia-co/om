@@ -14,6 +14,7 @@ const TEXT: &str = "text";
 const FLAC: &str = "audio/flac";
 /// The job that turns a voice entry into text (ADR 0011).
 const TRANSCRIBE: &str = "transcribe";
+const READ: &str = crate::reading::JOB;
 
 /// Whether a file with this hash has been stored.
 pub async fn blob_is_known(db: &PgPool, hash: &str) -> Result<bool, sqlx::Error> {
@@ -114,6 +115,49 @@ pub struct Entry {
     /// Where the transcription job stands: `waiting`, `running`, `done` or
     /// `failed`. Absent for entries that are not transcribed.
     pub transcription: Option<String>,
+    /// What the picture shows, in the newest reading of it, once there is
+    /// one.
+    pub description: Option<Description>,
+    /// Where the reading of the picture stands: `waiting`, `running`, `done`
+    /// or `failed`. Absent for entries that are not pictures.
+    pub reading: Option<String>,
+}
+
+/// What a picture shows, as a reader wrote it down.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Description {
+    /// Everything the picture shows, in prose.
+    pub text: String,
+    /// The reader that wrote it.
+    pub model: String,
+    /// The picture as a diagram, when it is one.
+    pub diagram: Option<crate::reading::Diagram>,
+    /// What the reader could not make out, or was unsure of.
+    pub doubts: Vec<String>,
+}
+
+impl Description {
+    /// From a stored derivation: `searched` is the text search looks in,
+    /// and `detail` holds the prose, the diagram and the doubts.
+    fn from_stored(searched: String, model: String, detail: serde_json::Value) -> Description {
+        let text = match detail.get("description").and_then(|prose| prose.as_str()) {
+            Some(prose) => prose.to_string(),
+            None => searched,
+        };
+        let diagram = detail
+            .get("diagram")
+            .and_then(|diagram| serde_json::from_value(diagram.clone()).ok());
+        let doubts = detail
+            .get("doubts")
+            .and_then(|doubts| serde_json::from_value(doubts.clone()).ok())
+            .unwrap_or_default();
+        Description {
+            text,
+            model,
+            diagram,
+            doubts,
+        }
+    }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -197,19 +241,19 @@ async fn fetch(
         r#"SELECT e.id, e.kind, e.occurred_at, e.recorded_at, e.body, e.parent_id,
                   b.hash AS "blob_hash?", b.mime AS "blob_mime?", b.bytes AS "blob_bytes?",
                   b.duration_ms AS "blob_duration_ms?",
-                  t.content AS "transcript_text?", t.model AS "transcript_model?",
-                  t.detail AS "transcript_detail?",
-                  j.status AS "transcription?"
+                  t.kind AS "derived_kind?", t.content AS "derived_text?",
+                  t.model AS "derived_model?", t.detail AS "derived_detail?",
+                  j.kind AS "job_kind?", j.status AS "job_status?"
            FROM entries e
            LEFT JOIN blobs b ON b.hash = e.blob_hash
            LEFT JOIN LATERAL (
-               SELECT content, model, detail FROM derivations
-               WHERE entry_id = e.id AND kind = 'transcript'
+               SELECT kind, content, model, detail FROM derivations
+               WHERE entry_id = e.id AND kind IN ('transcript', 'description')
                ORDER BY created_at DESC, id DESC LIMIT 1
            ) t ON true
            LEFT JOIN LATERAL (
-               SELECT status FROM jobs
-               WHERE entry_id = e.id AND kind = 'transcribe'
+               SELECT kind, status FROM jobs
+               WHERE entry_id = e.id AND kind IN ('transcribe', 'read')
                ORDER BY created_at DESC, id DESC LIMIT 1
            ) j ON true
            WHERE e.owner_id = $1
@@ -241,13 +285,27 @@ async fn fetch(
             }),
             _ => None,
         };
-        let transcript = match (row.transcript_text, row.transcript_model) {
-            (Some(text), Some(model)) => Some(Transcript {
-                text,
-                model,
-                detail: row.transcript_detail.unwrap_or_default(),
-            }),
-            _ => None,
+        // A recording has a transcript and a picture has a description:
+        // an entry has one file, so it has at most one of the two.
+        let mut transcript = None;
+        let mut description = None;
+        if let (Some(kind), Some(text), Some(model)) =
+            (row.derived_kind, row.derived_text, row.derived_model)
+        {
+            let detail = row.derived_detail.unwrap_or_default();
+            if kind == crate::reading::DERIVATION {
+                description = Some(Description::from_stored(text, model, detail));
+            } else {
+                transcript = Some(Transcript {
+                    text,
+                    model,
+                    detail,
+                });
+            }
+        }
+        let (transcription, reading) = match row.job_kind.as_deref() {
+            Some(READ) => (None, row.job_status),
+            _ => (row.job_status, None),
         };
         entries.push(Entry {
             id: row.id,
@@ -258,7 +316,9 @@ async fn fetch(
             parent_id: row.parent_id,
             blob,
             transcript,
-            transcription: row.transcription,
+            transcription,
+            description,
+            reading,
         });
     }
     Ok(entries)
@@ -370,11 +430,16 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
     .await?
     .rows_affected()
         == 1;
-    if inserted && new.kind == VOICE {
+    let job = match new.kind.as_str() {
+        VOICE => Some(TRANSCRIBE),
+        IMAGE => Some(READ),
+        _ => None,
+    };
+    if let (true, Some(job)) = (inserted, job) {
         sqlx::query!(
             "INSERT INTO jobs (entry_id, kind) VALUES ($1, $2)",
             new.id,
-            TRANSCRIBE
+            job
         )
         .execute(&mut *transaction)
         .await?;
