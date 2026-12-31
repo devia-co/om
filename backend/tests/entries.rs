@@ -1133,10 +1133,11 @@ async fn a_picture_is_read_again_when_asked_and_keeps_what_it_showed_meanwhile()
     // Only the owner's own pictures: not a recording, not somebody else's
     // picture, not one that does not exist.
     let other = client.database.add_owner().await;
-    client.database.add_blob("theirs").await;
+    let their_hash = sha256(b"their picture");
+    client.database.add_blob(&their_hash).await;
     let theirs = client
         .database
-        .add_entry(&other, "image", Some("theirs"), None)
+        .add_entry(&other, "image", Some(&their_hash), None)
         .await
         .unwrap();
     for id in [voice, theirs, id(99)] {
