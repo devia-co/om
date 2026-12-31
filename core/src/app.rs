@@ -20,7 +20,7 @@ pub use crate::foreign::{SessionStore, Watcher};
 use crate::{
     api::{Client, Error},
     copy::Copying,
-    entry::{Entry, NewEntry, Page},
+    entry::{Entry, NewEntry, Page, Usage},
     outbox::{Kept, Outbox},
     picture::picture_type,
     reading::{Reading, understood},
@@ -722,6 +722,13 @@ impl App {
         self.client.scopes(token).await.unwrap_or_default()
     }
 
+    /// What the account keeps and what was spent on it, as the server adds
+    /// it up. Nothing when it cannot be had right now.
+    pub async fn usage(&self) -> Option<Usage> {
+        let token = self.inner().token.clone()?;
+        self.client.usage(token).await.ok()
+    }
+
     /// Says which scope is copied to disk and into which folder: from now
     /// on, entries read from the server that are in it are written there as
     /// plain text, and ones no longer in it are removed from there. With no
@@ -825,9 +832,30 @@ impl App {
         height: u32,
         check: Option<crate::entry::Check>,
     ) {
+        self.read_counted(id, model, answer, width, height, check, None)
+            .await;
+    }
+
+    /// As `read_checked`, with the tokens the reading cost, checking and
+    /// correcting included, when the reader said. The server adds them up.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn read_counted(
+        &self,
+        id: String,
+        model: String,
+        answer: Option<String>,
+        width: u32,
+        height: u32,
+        check: Option<crate::entry::Check>,
+        tokens: Option<u32>,
+    ) {
         let reading = answer
             .and_then(|answer| understood(&answer, model, width, height))
-            .map(|reading| Reading { check, ..reading });
+            .map(|reading| Reading {
+                check,
+                tokens,
+                ..reading
+            });
         let token = self.inner().token.clone();
         let kept = match (reading, token) {
             (Some(reading), Some(token)) => self.client.describe(&id, &reading, token).await,

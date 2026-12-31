@@ -709,6 +709,43 @@
           }
         ]
       }
+    },
+    "/usage": {
+      "get": {
+        "tags": [
+          "entries"
+        ],
+        "summary": "What the account keeps and what was spent on it",
+        "description": "The size of the files kept, how many pictures, voice notes and written\nnotes there are, and the tokens spent reading pictures: in all, and for\neach day since the first entry.",
+        "operationId": "usage",
+        "responses": {
+          "200": {
+            "description": "The sums",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1247,6 +1284,15 @@
           "model": {
             "type": "string",
             "description": "What read the picture, such as the name of a model."
+          },
+          "tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The tokens the reading cost, checking and correcting included,\nwhen the app knows.",
+            "minimum": 0
           }
         }
       },
@@ -1358,6 +1404,58 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "Usage": {
+        "type": "object",
+        "description": "What an account keeps and what was spent on it.",
+        "required": [
+          "bytes",
+          "pictures",
+          "recordings",
+          "notes",
+          "tokens",
+          "tokens_per_day"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The size of the files kept, in bytes. A file used by several\nentries counts once."
+          },
+          "notes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many notes were written, those written about an entry too."
+          },
+          "pictures": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many pictures were added."
+          },
+          "recordings": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many voice notes were added, those said about an entry too."
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the first entry reached the server. Absent before there is one."
+          },
+          "tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The tokens spent reading pictures, as the apps that had them read\nreported. A reading that was replaced by a newer one still counts."
+          },
+          "tokens_per_day": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`tokens` divided by the days since the first entry, today included."
           }
         }
       }

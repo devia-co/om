@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n               (SELECT COALESCE(SUM(b.bytes), 0)::bigint FROM blobs b\n                WHERE b.hash IN (SELECT blob_hash FROM entries WHERE owner_id = $1)) AS \"bytes!\",\n               COUNT(*) FILTER (WHERE kind = 'image') AS \"pictures!\",\n               COUNT(*) FILTER (WHERE kind = 'voice') AS \"recordings!\",\n               COUNT(*) FILTER (WHERE kind = 'text') AS \"notes!\",\n               (SELECT COALESCE(SUM((d.detail->>'tokens')::bigint), 0)::bigint\n                FROM derivations d JOIN entries e ON e.id = d.entry_id\n                WHERE e.owner_id = $1) AS \"tokens!\",\n               MIN(recorded_at) AS since,\n               GREATEST(1, CEIL(EXTRACT(EPOCH FROM now() - MIN(recorded_at)) / 86400))::bigint\n                   AS days\n           FROM entries WHERE owner_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "pictures!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "recordings!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "notes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "tokens!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "since",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "days",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c1068108cec82927392599a81ccc88f4f677aaa26ec9c455614d53a9aa28b272"
+}
