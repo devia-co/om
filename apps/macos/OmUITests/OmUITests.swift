@@ -242,6 +242,9 @@ final class OmUITests: XCTestCase {
         XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))
         XCTAssertTrue(text(of: rows.element(boundBy: 0)).contains("Picture"))
         XCTAssertTrue(element("detail.picture", in: app).waitForExistence(timeout: 5))
+        // Nothing has read it yet, and the screen says so. Looked at first:
+        // the app's reader (a stand-in here) takes only a few seconds.
+        XCTAssertTrue(element("detail.reading", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(element("picture.problem", in: app).exists)
         XCTAssertFalse(element("unsent.status", in: app).exists)
         // A picture is looked at, not played, and has no transcript.
@@ -251,11 +254,9 @@ final class OmUITests: XCTestCase {
         XCTAssertEqual(server.storedTypes, ["image/png"])
         XCTAssertEqual(server.createdKinds, ["image"])
 
-        // Nothing has read it yet, and the screen says so. The app has it
-        // read by its own reader (a stand-in here) and tells the server;
-        // what the picture shows then appears under it, with the diagram
-        // drawn again.
-        XCTAssertTrue(element("detail.reading", in: app).waitForExistence(timeout: 5))
+        // The app has it read by its own reader and tells the server; what
+        // the picture shows then appears under it, with the diagram drawn
+        // again.
         XCTAssertTrue(element("detail.diagram", in: app).waitForExistence(timeout: 20))
         XCTAssertTrue(text(of: element("detail.description", in: app)).contains("the kettle fills the teapot"))
         XCTAssertTrue(text(of: element("detail.doubt", in: app)).contains("a word under the teapot"))
