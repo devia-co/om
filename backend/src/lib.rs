@@ -106,6 +106,7 @@ fn routes() -> OpenApiRouter<App> {
         .routes(routes!(put_blob, get_blob).layer(DefaultBodyLimit::max(MAX_BLOB_BYTES)))
         .routes(routes!(create_entry, list_entries))
         .routes(routes!(describe_entry))
+        .routes(routes!(list_scopes))
 }
 
 /// Builds the HTTP routes. Kept separate from `serve` so tests can call the
@@ -609,6 +610,33 @@ async fn list_entries(
     let page =
         entries::timeline(&app.db, session.owner_id, before, search.as_deref(), limit).await?;
     Ok(Json(page).into_response())
+}
+
+/// The scopes in use.
+#[derive(Serialize, ToSchema)]
+struct Scopes {
+    /// Their names, in alphabetical order.
+    scopes: Vec<String>,
+}
+
+/// The scopes entries are in
+///
+/// An entry is put in a scope by a later entry of kind `scope` that
+/// annotates it, and the newest such mark counts. These are the names in
+/// use now.
+#[utoipa::path(
+    get,
+    path = "/scopes",
+    tag = "entries",
+    security(("session" = [])),
+    responses(
+        (status = 200, description = "The names", body = Scopes),
+        (status = 401, description = "`not_signed_in`", body = Refusal),
+    )
+)]
+async fn list_scopes(State(app): State<App>, session: SignedIn) -> Result<Response, Failure> {
+    let scopes = entries::scopes(&app.db, session.owner_id).await?;
+    Ok(Json(Scopes { scopes }).into_response())
 }
 
 /// Serves requests on `listener` until `shutdown` completes, then lets

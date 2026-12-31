@@ -13,6 +13,7 @@
 
 pub mod api;
 pub mod app;
+pub mod copy;
 pub mod entry;
 pub mod foreign;
 pub mod outbox;

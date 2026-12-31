@@ -8,6 +8,9 @@ pub struct Entry {
     pub id: String,
     /// `voice`, `image` or `text`.
     pub kind: String,
+    /// The scope the owner has put it in, if any (ADR 0061).
+    #[serde(default)]
+    pub scope: Option<String>,
     /// When it happened, as the client said, in milliseconds since 1970.
     #[serde(with = "moment")]
     pub occurred_at: i64,
@@ -419,15 +422,19 @@ pub mod moment {
     const FIRST: i64 = -62_167_219_200_000;
     const LAST: i64 = 253_402_300_799_999;
 
-    /// A moment outside the years 0 to 9999 is written as the nearest one
-    /// inside: nothing real is out there, and this cannot fail.
-    pub fn serialize<S: Serializer>(milliseconds: &i64, to: S) -> Result<S::Ok, S::Error> {
-        let nanoseconds = i128::from((*milliseconds).clamp(FIRST, LAST)) * 1_000_000;
-        let text = OffsetDateTime::from_unix_timestamp_nanos(nanoseconds)
+    /// A moment as text. One outside the years 0 to 9999 is written as
+    /// the nearest one inside: nothing real is out there, and this cannot
+    /// fail.
+    pub fn written(milliseconds: i64) -> String {
+        let nanoseconds = i128::from(milliseconds.clamp(FIRST, LAST)) * 1_000_000;
+        OffsetDateTime::from_unix_timestamp_nanos(nanoseconds)
             .expect("within the years 0 to 9999")
             .format(&Rfc3339)
-            .expect("a year the format can write");
-        to.serialize_str(&text)
+            .expect("a year the format can write")
+    }
+
+    pub fn serialize<S: Serializer>(milliseconds: &i64, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(&written(*milliseconds))
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<i64, D::Error> {

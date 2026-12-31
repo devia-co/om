@@ -307,6 +307,7 @@ async fn nothing_works_without_signing_in() {
         client.get(&format!("/blobs/{hash}")).await,
         client.create(voice_entry(&recording("1"))).await,
         client.get("/entries").await,
+        client.get("/scopes").await,
     ];
 
     for reply in replies {
@@ -1228,6 +1229,117 @@ async fn an_entry_can_annotate_an_earlier_one_by_text_or_by_voice() {
     assert_eq!(count(&client.database.owner, "jobs").await, 2);
     // All three are in the timeline, each a fact of its own.
     assert_eq!(client.page("").await.0, [id(3), id(2), id(1)]);
+}
+
+#[tokio::test]
+async fn an_entry_is_put_in_a_scope_by_a_mark_and_the_newest_mark_counts() {
+    let client = Client::signed_in().await;
+    let note = |number: u32, minute: u32, body: &str| json!({ "id": id(number), "kind": "text", "occurred_at": format!("2026-12-29T15:{minute:02}:00Z"), "body": body });
+    let mark = |number: u32, minute: u32, about: u32, name: Option<&str>| {
+        json!({
+            "id": id(number), "kind": "scope", "occurred_at": format!("2026-12-29T16:{minute:02}:00Z"),
+            "parent_id": id(about), "body": name,
+        })
+    };
+    let scope_of = |page: &Value, number: u32| {
+        let entries = page["entries"].as_array().unwrap();
+        entries
+            .iter()
+            .find(|entry| entry["id"] == id(number))
+            .unwrap()["scope"]
+            .clone()
+    };
+    client.created(note(1, 1, "Prune the roses.")).await;
+    client.created(note(2, 2, "Varnish the hull.")).await;
+    client.created(note(3, 3, "Buy stamps.")).await;
+    assert_eq!(client.get("/scopes").await.json(), json!({ "scopes": [] }));
+
+    // The mark comes back as what it is, and says nothing about itself.
+    let marked = client.created(mark(10, 1, 1, Some("  garden "))).await;
+    assert_eq!(
+        (&marked["kind"], &marked["body"]),
+        (&json!("scope"), &json!("garden"))
+    );
+    assert_eq!(marked["parent_id"], id(1));
+    client.created(mark(11, 2, 2, Some("garden"))).await;
+
+    let page = client.get("/entries").await.json();
+    assert_eq!(scope_of(&page, 1), "garden");
+    assert_eq!(scope_of(&page, 2), "garden");
+    assert_eq!(scope_of(&page, 3), Value::Null);
+    // Marks are not rows of the timeline, and are not found by their name.
+    assert_eq!(client.page("").await.0, [id(3), id(2), id(1)]);
+    assert!(client.page("?q=garden").await.0.is_empty());
+
+    // The newest mark counts, by when it was made and not by when it
+    // arrived; and a mark that names nothing takes the entry out.
+    client.created(mark(12, 5, 2, Some("boat"))).await;
+    client.created(mark(13, 4, 2, Some("shed"))).await;
+    client.created(mark(14, 6, 1, None)).await;
+    let page = client.get("/entries").await.json();
+    assert_eq!(scope_of(&page, 2), "boat");
+    assert_eq!(scope_of(&page, 1), Value::Null);
+    client.created(mark(15, 7, 3, Some("attic"))).await;
+    // Only the names in use now, in order: not "garden" or "shed", which
+    // no entry is in any more.
+    assert_eq!(
+        client.get("/scopes").await.json(),
+        json!({ "scopes": ["attic", "boat"] })
+    );
+
+    // Somebody else's scopes are theirs.
+    let other = client.database.add_owner().await;
+    let theirs = client
+        .database
+        .add_entry(&other, "text", None, None)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO entries (id, owner_id, occurred_at, kind, body, parent_id) VALUES (uuidv7(), $1::uuid, now(), 'scope', 'cellar', $2::uuid)")
+        .bind(&other)
+        .bind(&theirs)
+        .execute(&client.database.app)
+        .await
+        .unwrap();
+    assert_eq!(
+        client.get("/scopes").await.json(),
+        json!({ "scopes": ["attic", "boat"] })
+    );
+}
+
+#[tokio::test]
+async fn a_mark_that_is_about_nothing_or_carries_a_file_is_refused() {
+    let client = Client::signed_in().await;
+    client.upload(ONE_SECOND).await;
+    let at = "2026-12-29T15:00:00Z";
+    client
+        .created(
+            json!({ "id": id(1), "kind": "text", "occurred_at": at, "body": "Prune the roses." }),
+        )
+        .await;
+
+    let cases = [
+        (
+            json!({ "id": id(2), "kind": "scope", "occurred_at": at, "body": "garden" }),
+            "unknown_parent",
+        ),
+        (
+            json!({ "id": id(2), "kind": "scope", "occurred_at": at, "body": "garden", "parent_id": id(9) }),
+            "unknown_parent",
+        ),
+        (
+            json!({
+                "id": id(2), "kind": "scope", "occurred_at": at, "body": "garden", "parent_id": id(1),
+                "blob_hash": sha256(ONE_SECOND),
+            }),
+            "wrong_blob_type",
+        ),
+    ];
+    for (entry, error) in cases {
+        let reply = client.create(entry).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(reply.json(), json!({ "error": error }));
+    }
+    assert_eq!(count(&client.database.owner, "entries").await, 1);
 }
 
 #[tokio::test]
