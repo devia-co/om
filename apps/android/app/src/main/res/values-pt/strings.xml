@@ -51,6 +51,8 @@
     <string name="play">Ouvir</string>
     <string name="notes_about">Notas sobre isto</string>
     <string name="note_about">Escrever uma nota sobre isto</string>
+    <string name="scope">Âmbito</string>
+    <string name="scope_set">Guardar</string>
     <string name="record_about">Gravar uma nota sobre isto</string>
     <string name="problem_play">Este telemóvel não conseguiu reproduzir a gravação.</string>
     <string name="problem_fetch">Não foi possível ir buscar a gravação. Tenta de novo.</string>

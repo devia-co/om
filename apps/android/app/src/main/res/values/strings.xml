@@ -52,6 +52,8 @@
     <string name="play">Play</string>
     <string name="notes_about">Notes about this</string>
     <string name="note_about">Write a note about this</string>
+    <string name="scope">Scope</string>
+    <string name="scope_set">Set</string>
     <string name="record_about">Record a note about this</string>
     <string name="problem_play">This phone could not play the recording.</string>
     <string name="problem_fetch">The recording could not be fetched. Try again.</string>
