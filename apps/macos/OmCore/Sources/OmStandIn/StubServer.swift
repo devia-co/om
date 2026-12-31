@@ -177,7 +177,7 @@ public final class StubServer: Sendable {
            {"id":"kettle","at":[40.0,90.0,160.0,160.0],"outline":"rectangle","lines":["Kettle"],"group":false,"dashed":false,"fill":"#fff3c4","stroke":null},
            {"id":"teapot","at":[250.0,90.0,360.0,160.0],"outline":"ellipse","lines":["Teapot"],"group":false,"dashed":false,"fill":"#fff3c4","stroke":null}],
           "links":[{"from":"kettle","to":"teapot","route":[[160.0,125.0],[250.0,125.0]],"arrow":"end","dashed":false,"text":"fills","stroke":null}],
-          "texts":[{"at":[200.0,205.0],"text":"5 minutes","colour":"#cc0000"}]}}
+          "texts":[{"at":[200.0,205.0],"width":60.0,"text":"5 minutes","colour":"#cc0000"}]}}
         """#
 
     // MARK: Reading a request

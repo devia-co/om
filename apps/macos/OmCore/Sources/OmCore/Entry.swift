@@ -95,6 +95,9 @@ public struct Diagram: Equatable, Sendable {
     public let links: [Link]
     /// Words that stand on their own, placed by their middle.
     public let labels: [Label]
+    /// How tall the letters of words along a link are, in the diagram's
+    /// units.
+    public let textSize: Double
 
     public struct Shape: Equatable, Sendable {
         public let frame: CGRect
@@ -107,6 +110,11 @@ public struct Diagram: Equatable, Sendable {
         /// Colours are `0xRRGGBB`; `nil` means the usual.
         public let fill: UInt32?
         public let stroke: UInt32?
+        /// How tall its letters are, in the diagram's units, for its words
+        /// to fit inside it.
+        public let textSize: Double
+        /// Its fill is dark: words on it are written in white.
+        public let hasLightWords: Bool
     }
 
     public struct Link: Equatable, Sendable {
@@ -123,6 +131,8 @@ public struct Diagram: Equatable, Sendable {
         public let at: CGPoint
         public let text: String
         public let colour: UInt32?
+        /// How tall its letters are, in the diagram's units.
+        public let size: Double
     }
 
     init(_ diagram: OmRust.Diagram) {
@@ -134,12 +144,13 @@ public struct Diagram: Equatable, Sendable {
                     x: Double($0.left), y: Double($0.top), width: Double($0.right - $0.left),
                     height: Double($0.bottom - $0.top)),
                 outline: $0.outline, lines: $0.lines, isGroup: $0.group, isDashed: $0.dashed, fill: $0.fill,
-                stroke: $0.stroke)
+                stroke: $0.stroke, textSize: Double($0.textSize), hasLightWords: $0.lightWords)
         }
+        textSize = Double(diagram.textSize)
         links = diagram.links.map {
             Link(route: $0.route.map(point), arrow: $0.arrow, isDashed: $0.dashed, text: $0.text, stroke: $0.stroke)
         }
-        labels = diagram.texts.map { Label(at: point($0.at), text: $0.text, colour: $0.colour) }
+        labels = diagram.texts.map { Label(at: point($0.at), text: $0.text, colour: $0.colour, size: Double($0.size)) }
     }
 }
 

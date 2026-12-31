@@ -30,8 +30,8 @@ fn answer() -> Value {
             { "from": "", "to": "", "route": [], "arrow": "none", "dashed": false, "text": "", "stroke": "" },
         ],
         "texts": [
-            { "x": 500, "y": 900, "text": "5 minutes", "colour": "#cc0000" },
-            { "x": 1, "y": 2, "text": "x", "colour": "" },
+            { "left": 440, "right": 560, "y": 900, "text": "5 minutes", "colour": "#cc0000" },
+            { "left": 2, "right": 0, "y": 2, "text": "x", "colour": "" },
         ],
         "doubts": ["a word under the kettle", "  "],
     })
@@ -135,11 +135,14 @@ fn an_answer_becomes_a_diagram_with_the_proportions_of_the_picture() {
                 texts: vec![
                     Label {
                         at: [500.0, 450.0],
+                        width: 120.0,
                         text: "5 minutes".into(),
                         colour: Some("#cc0000".into()),
                     },
                     Label {
+                        // Ends before it begins: no width at all.
                         at: [1.0, 1.0],
+                        width: 0.0,
                         text: "x".into(),
                         colour: None,
                     },

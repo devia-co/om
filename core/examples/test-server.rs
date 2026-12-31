@@ -86,6 +86,7 @@ impl PictureReader for Sketch {
                 }],
                 texts: vec![Label {
                     at: [200.0, 205.0],
+                    width: Some(60.0),
                     text: "5 minutes".to_string(),
                     colour: Some("#cc0000".to_string()),
                 }],

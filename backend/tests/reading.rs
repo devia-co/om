@@ -83,6 +83,7 @@ fn two_boxes() -> Diagram {
         ],
         texts: vec![Label {
             at: [400.0, 500.0],
+            width: Some(90.0),
             text: "draft 2".to_string(),
             colour: None,
         }],

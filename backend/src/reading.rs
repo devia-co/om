@@ -115,6 +115,10 @@ fn end() -> String {
 pub struct Label {
     /// The middle of the words.
     pub at: [f32; 2],
+    /// How wide the words are in the picture, when the reader said.
+    /// Readings kept before readers said it have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f32>,
     pub text: String,
     /// The colour, as `#rrggbb`, when it is not the usual ink.
     #[serde(default)]

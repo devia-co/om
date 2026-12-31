@@ -124,7 +124,7 @@ struct StandInReader: PictureReader {
               {"id":"kettle","left":100,"top":375,"right":400,"bottom":667,"outline":"rectangle","lines":["Kettle"],"group":false,"dashed":false,"fill":"#fff3c4","stroke":""},
               {"id":"teapot","left":625,"top":375,"right":900,"bottom":667,"outline":"ellipse","lines":["Teapot"],"group":false,"dashed":false,"fill":"#fff3c4","stroke":""}],
              "links":[{"from":"kettle","to":"teapot","route":[{"x":400,"y":521},{"x":625,"y":521}],"arrow":"end","dashed":false,"text":"fills","stroke":""}],
-             "texts":[{"x":500,"y":854,"text":"5 minutes","colour":"#cc0000"}],
+             "texts":[{"left":425,"right":575,"y":854,"text":"5 minutes","colour":"#cc0000"}],
              "doubts":["a word under the teapot"]}
             """#
         return PictureAnswer(text: seen, model: "stand-in reader", width: 400, height: 240)

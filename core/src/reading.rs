@@ -46,7 +46,8 @@ start to end, corners included. `arrow` says where it has arrowheads: none, \
 end, start or both. `text` is what is written along it, empty when nothing.
 
 `texts`: words that stand on their own, outside any shape and along no \
-link, placed by their middle.
+link, one item for each line of them. `left` and `right` are where the \
+line begins and ends, and `y` is its middle.
 
 `doubts`: each thing you could not make out or were unsure of, one per \
 item. Empty when you are sure of everything.";
@@ -95,9 +96,9 @@ const SCHEMA: &str = r##"{
     "texts": {"type": "array", "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["x", "y", "text", "colour"],
+      "required": ["left", "right", "y", "text", "colour"],
       "properties": {
-        "x": {"type": "integer"}, "y": {"type": "integer"},
+        "left": {"type": "integer"}, "right": {"type": "integer"}, "y": {"type": "integer"},
         "text": {"type": "string"},
         "colour": {"type": "string"}
       }
@@ -166,6 +167,8 @@ pub struct Link {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Label {
     pub at: [f32; 2],
+    /// How wide the words are in the picture.
+    pub width: f32,
     pub text: String,
     pub colour: Option<String>,
 }
@@ -215,7 +218,8 @@ struct SeenPoint {
 
 #[derive(Deserialize)]
 struct SeenText {
-    x: f32,
+    left: f32,
+    right: f32,
     y: f32,
     text: String,
     colour: String,
@@ -276,7 +280,8 @@ pub fn understood(answer: &str, model: String, width: u32, height: u32) -> Optio
             .texts
             .into_iter()
             .map(|label| Label {
-                at: [label.x, down(label.y)],
+                at: [(label.left + label.right) / 2.0, down(label.y)],
+                width: (label.right - label.left).max(0.0),
                 text: label.text,
                 colour: some(label.colour),
             })

@@ -317,6 +317,90 @@ async fn the_language_a_transcript_was_heard_in_is_read_when_the_model_says() {
     assert_eq!(page.entries[0].transcript.as_ref().unwrap().text, "Olá");
 }
 
+/// The diagram of the one picture a server answers with.
+async fn drawn(diagram: &str) -> Diagram {
+    let body = format!(
+        concat!(
+            r#"{{"entries":[{{"id":"019b0000-0000-7000-8000-000000000001","kind":"image","#,
+            r#""occurred_at":"1970-01-01T00:00:00Z","recorded_at":"1970-01-01T00:00:10Z","#,
+            r#""blob":null,"transcript":null,"transcription":null,"reading":"done","#,
+            r#""description":{{"text":"A sketch.","model":"reader-1","diagram":{}}}}}],"next":null}}"#
+        ),
+        diagram
+    );
+    let answer = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let (client, _) = saying(answer.leak()).await;
+    let page = client.entries("t".into(), None, None).await.unwrap();
+    let description = page.entries[0].description.clone().unwrap();
+    description.diagram.unwrap()
+}
+
+#[tokio::test]
+async fn the_words_of_a_diagram_are_sized_to_fit_where_they_were() {
+    let near = |size: f32, wanted: f32| (size - wanted).abs() < 0.01;
+
+    // Boxes with words say how large words are: the size that fits the
+    // middle one of them. A letter is taken as 0.57 of its height wide and
+    // a line as 1.25 of it tall, with a little room left over.
+    let boxes = drawn(concat!(
+        r##"{"size":[1000.0,500.0],"shapes":["##,
+        r##"{"id":"hall","at":[0.0,0.0,10.0,400.0],"outline":"rectangle","lines":["A very long title here"],"group":true},"##,
+        r##"{"id":"kettle","at":[0.0,0.0,100.0,20.0],"outline":"rectangle","lines":["Kettle"],"fill":"#202020"},"##,
+        r##"{"id":"teapot","at":[0.0,0.0,200.0,40.0],"outline":"rectangle","lines":["Teapot","green"],"fill":"#ffffff"},"##,
+        r##"{"id":"table","at":[0.0,0.0,400.0,300.0],"outline":"rectangle","lines":["x"]},"##,
+        r##"{"id":"upside","at":[50.0,50.0,10.0,10.0],"outline":"rectangle","lines":["down"]}],"##,
+        r##""texts":[{"at":[1.0,1.0],"width":57.0,"text":"0123456789"},"##,
+        r##"{"at":[1.0,1.0],"width":500.0,"text":"ab"},"##,
+        r##"{"at":[1.0,1.0],"text":"loose"}]}"##,
+    ))
+    .await;
+    let sizes: Vec<f32> = boxes.shapes.iter().map(|shape| shape.text_size).collect();
+    assert!(near(boxes.text_size, 13.6), "{}", boxes.text_size);
+    // A title no wider than its group; words that fill their box; words in
+    // a large box no more than a fifth larger than the rest; and none at
+    // all in a box drawn inside out.
+    assert!(near(sizes[0], 0.7177), "{sizes:?}");
+    assert!(near(sizes[1], 13.6) && near(sizes[2], 13.6), "{sizes:?}");
+    assert!(near(sizes[3], 16.32), "{sizes:?}");
+    assert_eq!(sizes[4], 0.0);
+    // Words on a dark fill are written in white.
+    let light: Vec<bool> = boxes.shapes.iter().map(|shape| shape.light_words).collect();
+    assert_eq!(light, [false, true, false, false, false]);
+    // Loose words are as wide as they were in the picture, a heading at
+    // most two and a half times the rest, and the usual size when the
+    // reader did not say.
+    let loose: Vec<f32> = boxes.texts.iter().map(|label| label.size).collect();
+    assert!(
+        near(loose[0], 10.0) && near(loose[1], 34.0) && near(loose[2], 13.6),
+        "{loose:?}"
+    );
+
+    // With no words in boxes, loose words that were measured say it.
+    let measured = drawn(concat!(
+        r##"{"size":[100.0,100.0],"texts":[{"at":[1.0,1.0],"width":5.7,"text":"0123456789"},"##,
+        r##"{"at":[1.0,1.0],"text":"unmeasured"}]}"##,
+    ))
+    .await;
+    assert!(near(measured.text_size, 1.0), "{}", measured.text_size);
+    assert!(near(measured.texts[1].size, 1.0));
+
+    // Never so small or so large that the drawing cannot be read: between
+    // a hundred-and-sixtieth and a thirtieth of its width.
+    let tiny = drawn(
+        r##"{"size":[1600.0,100.0],"texts":[{"at":[1.0,1.0],"width":0.57,"text":"0123456789"}]}"##,
+    )
+    .await;
+    assert!(near(tiny.text_size, 10.0), "{}", tiny.text_size);
+    let huge = drawn(
+        r##"{"size":[300.0,100.0],"texts":[{"at":[1.0,1.0],"width":570.0,"text":"0123456789"}]}"##,
+    )
+    .await;
+    assert!(near(huge.text_size, 10.0), "{}", huge.text_size);
+}
+
 #[tokio::test]
 async fn what_a_picture_shows_is_read_with_its_diagram() {
     let entry = |number: u8, description: &str, reading: &str| {
@@ -376,6 +460,7 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
     assert_eq!(sketch.doubts, ["a smudge"]);
     let none = || None::<String>;
     let usual = None::<u32>;
+    let got = sketch.diagram.clone().unwrap();
     assert_eq!(
         sketch.diagram,
         Some(Diagram {
@@ -394,6 +479,10 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
                     dashed: true,
                     fill: Some(0xe7f3e8),
                     stroke: usual,
+                    // Nothing here says how large words are, so they take
+                    // a size that reads on a drawing this wide.
+                    text_size: 16.0,
+                    light_words: false,
                 },
                 Shape {
                     id: "b".into(),
@@ -407,6 +496,8 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
                     dashed: false,
                     fill: usual,
                     stroke: usual,
+                    text_size: got.shapes[1].text_size,
+                    light_words: false,
                 },
             ],
             links: vec![
@@ -434,13 +525,16 @@ async fn what_a_picture_shows_is_read_with_its_diagram() {
                     at: Point { x: 400.0, y: 300.0 },
                     text: "draft".into(),
                     colour: Some(0xcc0000),
+                    size: 16.0,
                 },
                 Label {
                     at: Point { x: 1.0, y: 2.0 },
                     text: "x".into(),
                     colour: usual,
+                    size: 16.0,
                 },
             ],
+            text_size: 16.0,
         })
     );
 

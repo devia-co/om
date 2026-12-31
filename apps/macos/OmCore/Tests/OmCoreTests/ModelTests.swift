@@ -659,18 +659,28 @@ extension AppModel {
         // The diagram in the screens' own types, every part where it was.
         let diagram = try #require(shown.diagram)
         #expect(diagram.size == CGSize(width: 400, height: 240))
+        // How tall letters are comes from the core, sized so that words fit
+        // where they were: a group's title, two boxes, and the loose words.
+        let tenths = { (size: Double) in (size * 10).rounded() / 10 }
+        let letters = diagram.shapes.map(\.textSize)
+        #expect(letters.map(tenths) == [13.3, 16, 16])
+        #expect(tenths(diagram.textSize) == 13.3)
+        #expect(diagram.labels.map { tenths($0.size) } == [11.7])
         #expect(
             diagram.shapes
                 == [
                     Diagram.Shape(
                         frame: CGRect(x: 10, y: 10, width: 380, height: 220), outline: "rounded", lines: ["Kitchen"],
-                        isGroup: true, isDashed: true, fill: nil, stroke: nil),
+                        isGroup: true, isDashed: true, fill: nil, stroke: nil, textSize: letters[0],
+                        hasLightWords: false),
                     Diagram.Shape(
                         frame: CGRect(x: 40, y: 90, width: 120, height: 70), outline: "rectangle", lines: ["Kettle"],
-                        isGroup: false, isDashed: false, fill: 0xFFF3C4, stroke: nil),
+                        isGroup: false, isDashed: false, fill: 0xFFF3C4, stroke: nil, textSize: letters[1],
+                        hasLightWords: false),
                     Diagram.Shape(
                         frame: CGRect(x: 250, y: 90, width: 110, height: 70), outline: "ellipse", lines: ["Teapot"],
-                        isGroup: false, isDashed: false, fill: 0xFFF3C4, stroke: nil),
+                        isGroup: false, isDashed: false, fill: 0xFFF3C4, stroke: nil, textSize: letters[2],
+                        hasLightWords: false),
                 ])
         #expect(
             diagram.links
@@ -679,7 +689,12 @@ extension AppModel {
                         route: [CGPoint(x: 160, y: 125), CGPoint(x: 250, y: 125)], arrow: "end", isDashed: false,
                         text: "fills", stroke: nil)
                 ])
-        #expect(diagram.labels == [Diagram.Label(at: CGPoint(x: 200, y: 205), text: "5 minutes", colour: 0xCC0000)])
+        #expect(
+            diagram.labels
+                == [
+                    Diagram.Label(
+                        at: CGPoint(x: 200, y: 205), text: "5 minutes", colour: 0xCC0000, size: diagram.labels[0].size)
+                ])
     }
 
     @Test func notesAboutAnEntryStayWithItTypedOrSaid() async throws {
