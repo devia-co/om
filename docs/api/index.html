@@ -264,7 +264,7 @@
           "entries"
         ],
         "summary": "The timeline, or a search of it",
-        "description": "Entries, newest first by when they happened, in pages. Each comes with\nits file, its newest transcript and the state of its transcription.\nWith `q`, only the entries that match.",
+        "description": "Entries, newest first by when they happened, in pages. Each comes with\nits file, its newest transcript and the state of its transcription.\nWith `q`, only the entries that match; with `scope`, only the entries\nin that scope. Both can be given.",
         "operationId": "list_entries",
         "parameters": [
           {
@@ -290,6 +290,15 @@
             "name": "q",
             "in": "query",
             "description": "Words to search for. Only entries whose newest transcript (or typed\ntext) has every one of them come back. Accents and capitals do not\nmatter, and a word also finds longer words that begin with it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "The name of a scope. Only entries that are in it now come back.",
             "required": false,
             "schema": {
               "type": "string"

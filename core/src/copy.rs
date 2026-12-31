@@ -36,6 +36,27 @@ impl Copying {
     }
 }
 
+impl Copying {
+    /// Brings the folder in line with the whole scope: `entries` is
+    /// everything in it. Each is written, and a file this copy wrote
+    /// earlier for an entry that is no longer among them is removed. Files
+    /// that are not this copy's are left alone.
+    pub fn keep_all(&self, entries: &[Entry]) {
+        self.keep(entries);
+        for file in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
+            let name = file.file_name().to_string_lossy().into_owned();
+            let left_behind = name.strip_suffix(".md").is_some_and(|id| {
+                !entries.iter().any(|entry| entry.id == id)
+                    && fs::read_to_string(file.path())
+                        .is_ok_and(|text| text.starts_with(&format!("---\nid: {id}\n")))
+            });
+            if left_behind {
+                let _ = fs::remove_file(file.path());
+            }
+        }
+    }
+}
+
 /// Writes a file only when it would change, so that tools watching the
 /// folder are not told of changes that are none.
 fn write(file: &Path, text: &str) {

@@ -239,6 +239,7 @@ async fn fetch(
     only: Option<Uuid>,
     before: Option<Cursor>,
     search: Option<&str>,
+    scope: Option<&str>,
     limit: i64,
 ) -> Result<Vec<Entry>, sqlx::Error> {
     let before_time = before.map(|cursor| cursor.occurred_at);
@@ -275,6 +276,7 @@ async fn fetch(
              AND ($6::text IS NULL
                   OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, ''))
                      @@ to_tsquery('om_search', $6))
+             AND ($7::text IS NULL OR s.body = $7)
            ORDER BY e.occurred_at DESC, e.id DESC
            LIMIT $5"#,
         owner_id,
@@ -282,7 +284,8 @@ async fn fetch(
         before_time,
         before_id,
         limit,
-        search
+        search,
+        scope
     )
     .fetch_all(db)
     .await?;
@@ -371,10 +374,11 @@ pub async fn timeline(
     owner_id: Uuid,
     before: Option<Cursor>,
     search: Option<&str>,
+    scope: Option<&str>,
     limit: i64,
 ) -> Result<Page, sqlx::Error> {
     // One more than asked for, to learn whether there is a next page.
-    let mut entries = fetch(db, owner_id, None, before, search, limit + 1).await?;
+    let mut entries = fetch(db, owner_id, None, before, search, scope, limit + 1).await?;
     let next = if entries.len() as i64 > limit {
         entries.truncate(limit as usize);
         entries.last().map(|last| {
@@ -508,7 +512,7 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
     if !same {
         return Ok(Created::IdTaken);
     }
-    let entry = fetch(db, owner_id, Some(new.id), None, None, 1)
+    let entry = fetch(db, owner_id, Some(new.id), None, None, None, 1)
         .await?
         .remove(0);
     Ok(if inserted {
