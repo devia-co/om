@@ -1052,6 +1052,27 @@ async fn an_app_that_had_a_picture_read_says_what_it_shows() {
         entry["description"],
         json!({ "text": "A sketch of making tea.", "model": "reader on the Mac", "diagram": diagram, "doubts": ["a smudge"] })
     );
+    // Sent with how it held up against the picture, that comes back too.
+    let check = json!({
+        "matches": false, "differences": ["the arrow from the kettle is missing"],
+        "model": "checker on the Mac", "corrections": 2,
+    });
+    let mut checked = sent.clone();
+    checked["check"] = check.clone();
+    assert_eq!(
+        put(path.clone(), checked).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let entry = client.get("/entries").await.json()["entries"][0].clone();
+    assert_eq!(entry["description"]["check"], check);
+    assert_eq!(entry["description"]["text"], "A sketch of making tea.");
+    // Sent again without, the newest says nothing of a check.
+    assert_eq!(
+        put(path.clone(), sent.clone()).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let entry = client.get("/entries").await.json()["entries"][0].clone();
+    assert_eq!(entry["description"].get("check"), None);
     // The picture no longer waits; the recording's own job is untouched.
     assert_eq!(
         jobs().await,
@@ -1081,7 +1102,8 @@ async fn an_app_that_had_a_picture_read_says_what_it_shows() {
         entry["description"],
         json!({ "text": "A kettle.", "model": "reader-2", "diagram": null, "doubts": [] })
     );
-    assert_eq!(count(&client.database.app, "derivations").await, 2);
+    // Every one sent is kept: the first, the two around the check, this.
+    assert_eq!(count(&client.database.app, "derivations").await, 4);
 
     // Not a picture, no such entry, not an id, not a reading: nothing kept.
     for (path, status) in [
@@ -1106,7 +1128,7 @@ async fn an_app_that_had_a_picture_read_says_what_it_shows() {
             .status,
         StatusCode::UNPROCESSABLE_ENTITY
     );
-    assert_eq!(count(&client.database.app, "derivations").await, 2);
+    assert_eq!(count(&client.database.app, "derivations").await, 4);
 
     // And nobody signed in.
     let stranger = Client {

@@ -522,6 +522,10 @@ struct SentReading {
     /// What the reader could not make out, or was unsure of.
     #[serde(default)]
     doubts: Vec<String>,
+    /// How the description held up when the diagram drawn again from it
+    /// was compared with the picture, when the app did that.
+    #[serde(default)]
+    check: Option<reading::Check>,
 }
 
 /// Say what a picture shows
@@ -556,7 +560,8 @@ async fn describe_entry(
         diagram: sent.diagram,
         doubts: sent.doubts,
     };
-    if reading::keep(&app.db, session.owner_id, id, &sent.model, &reading).await? {
+    let check = sent.check.as_ref();
+    if reading::keep(&app.db, session.owner_id, id, &sent.model, &reading, check).await? {
         Ok(StatusCode::NO_CONTENT.into_response())
     } else {
         Ok(refusal(StatusCode::NOT_FOUND, "not_found"))

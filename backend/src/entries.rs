@@ -145,6 +145,10 @@ pub struct Description {
     pub diagram: Option<crate::reading::Diagram>,
     /// What the reader could not make out, or was unsure of.
     pub doubts: Vec<String>,
+    /// How the description held up when the diagram drawn again from it
+    /// was compared with the picture. Absent when nothing compared them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check: Option<crate::reading::Check>,
 }
 
 impl Description {
@@ -162,11 +166,15 @@ impl Description {
             .get("doubts")
             .and_then(|doubts| serde_json::from_value(doubts.clone()).ok())
             .unwrap_or_default();
+        let check = detail
+            .get("check")
+            .and_then(|check| serde_json::from_value(check.clone()).ok());
         Description {
             text,
             model,
             diagram,
             doubts,
+            check,
         }
     }
 }

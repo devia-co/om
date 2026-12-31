@@ -69,3 +69,4 @@ One file per decision, numbered, never renumbered.
 | 0059 | Mutation testing does not hold a merge; what it finds is fixed on main | accepted |
 | 0060 | A diagram is drawn on white paper, with words sized to fit where they were | accepted |
 | 0061 | An entry is put in a scope by a mark; the Mac copies one scope to disk | accepted |
+| 0063 | A description of a diagram is checked by drawing it and comparing the drawing with the picture | accepted |

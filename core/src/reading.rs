@@ -130,6 +130,125 @@ pub fn question(path: String) -> String {
     format!("Read the picture in the file {path} and write down what it shows.")
 }
 
+const CHECK_INSTRUCTIONS: &str = "\
+You check a description of a diagram against the picture it was made from. \
+You are given two pictures: the original, and a plain drawing that a \
+program made from the description alone. Whatever the drawing lacks or has \
+wrong, the description lacks or has wrong.
+
+The drawing is always plainer than the original. Do not report differences \
+of style: typefaces, letter sizes, line thickness, exact shades, exact \
+sizes, small shifts in position, or words that overlap or are cut short \
+because of how the program draws.
+
+Report every difference of content or arrangement: a box, word, arrow, \
+number or label that is in one and not in the other; words that differ, \
+even by one letter; an arrow that joins other things or points the other \
+way; a number or label on a different arrow; a colour of another family; \
+a thing that is clearly somewhere else relative to its neighbours, or \
+inside another group.
+
+`differences`: one short sentence for each, saying what the original shows \
+and what the drawing shows instead, naming things by the words on them so \
+that they can be found. `same`: true only when there are none.";
+
+const CHECK_SCHEMA: &str = r##"{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["same", "differences"],
+  "properties": {
+    "same": {"type": "boolean"},
+    "differences": {"type": "array", "items": {"type": "string"}}
+  }
+}"##;
+
+/// What a reader is given to check a description: it compares the picture
+/// with the diagram drawn again from the description (ADR 0063).
+#[uniffi::export]
+pub fn checking() -> Asking {
+    Asking {
+        instructions: CHECK_INSTRUCTIONS.to_string(),
+        schema: CHECK_SCHEMA.to_string(),
+    }
+}
+
+/// What to ask about the picture kept in the file at `original` and the
+/// drawing made from its description, kept at `drawn`.
+#[uniffi::export]
+pub fn comparison(original: String, drawn: String) -> String {
+    format!(
+        "Compare the original picture in the file {original} with the drawing made from its description in the file {drawn}."
+    )
+}
+
+/// What to ask to have the picture at `path` read again, now that a check
+/// found `differences` between it and what was drawn from the earlier
+/// answer, which is kept in the file at `earlier`.
+#[uniffi::export]
+pub fn correction(path: String, earlier: String, differences: Vec<String>) -> String {
+    let found: String = differences
+        .iter()
+        .map(|difference| format!("\n- {difference}"))
+        .collect();
+    format!(
+        "Read the picture in the file {path} again and write down what it shows. \
+         Your earlier answer is in the file {earlier}. A drawing made from it was \
+         compared with the picture, and these differences were found:{found}\n\
+         Put them right, look again at everything else, and give the whole answer anew."
+    )
+}
+
+/// How many times a picture is read again with the differences a check
+/// found, before the description is kept as it is, differences and all.
+#[uniffi::export]
+pub fn corrections_allowed() -> u32 {
+    2
+}
+
+/// Whether to have the picture read again after a check found `found`,
+/// `corrections` having been made already: only when there is something
+/// to put right, and the allowance is not used up.
+#[uniffi::export]
+pub fn corrects(found: Verdict, corrections: u32) -> bool {
+    !found.matches && !found.differences.is_empty() && corrections < corrections_allowed()
+}
+
+/// What a check found.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Verdict {
+    /// The drawing shows what the picture shows.
+    pub matches: bool,
+    pub differences: Vec<String>,
+}
+
+/// What is made of a checker's answer. Nothing when it is not in the shape
+/// asked for. An answer that names differences does not match, whatever
+/// else it says.
+#[uniffi::export]
+pub fn verdict(answer: String) -> Option<Verdict> {
+    #[derive(Deserialize)]
+    struct Found {
+        same: bool,
+        differences: Vec<String>,
+    }
+    let found: Found = serde_json::from_str(&answer).ok()?;
+    let differences: Vec<String> = found.differences.into_iter().filter_map(some).collect();
+    Some(Verdict {
+        matches: found.same && differences.is_empty(),
+        differences,
+    })
+}
+
+/// The diagram to draw from a reader's answer about a picture `width` by
+/// `height` pixels, in the shape the apps draw. Nothing when the answer is
+/// not understood, or the picture is no diagram: then there is nothing to
+/// check it by.
+#[uniffi::export]
+pub fn drawing(answer: String, width: u32, height: u32) -> Option<crate::entry::Diagram> {
+    let diagram = understood(&answer, String::new(), width, height)?.diagram?;
+    serde_json::from_value(serde_json::json!(diagram)).ok()
+}
+
 /// A reading as the server takes it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Reading {
@@ -137,6 +256,9 @@ pub struct Reading {
     pub description: String,
     pub diagram: Option<Diagram>,
     pub doubts: Vec<String>,
+    /// How it held up when checked against the picture, when it was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub check: Option<crate::entry::Check>,
 }
 
 /// A diagram in the shape the server keeps: positions as lists of numbers,
@@ -322,5 +444,6 @@ pub fn understood(answer: &str, model: String, width: u32, height: u32) -> Optio
         description,
         diagram,
         doubts: seen.doubts.into_iter().filter_map(some).collect(),
+        check: None,
     })
 }

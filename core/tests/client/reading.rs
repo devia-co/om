@@ -3,8 +3,11 @@
 
 use om_core::{
     app::Phase,
-    entry::NewEntry,
-    reading::{Diagram, Label, Link, Reading, Shape, asking, question, understood},
+    entry::{Check, NewEntry},
+    reading::{
+        Diagram, Label, Link, Reading, Shape, Verdict, asking, checking, comparison, correction,
+        corrections_allowed, corrects, drawing, question, understood, verdict,
+    },
 };
 use serde_json::{Value, json};
 
@@ -159,6 +162,7 @@ fn an_answer_becomes_a_diagram_with_the_proportions_of_the_picture() {
                 ],
             }),
             doubts: vec!["a word under the kettle".into()],
+            check: None,
         }
     );
     // As the server takes it: the reader's name beside what it saw.
@@ -252,7 +256,7 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         app.next_to_read().map(|entry| entry.id),
         Some(newer.clone())
     );
-    app.read(newer.clone(), "reader-1".into(), None, 800, 400)
+    app.read(newer.clone(), "reader-1".into(), None, 800, 400, None)
         .await;
     assert_eq!(
         app.next_to_read().map(|entry| entry.id),
@@ -264,6 +268,7 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         Some("no idea".into()),
         800,
         400,
+        None,
     )
     .await;
     assert_eq!(app.next_to_read(), None);
@@ -281,6 +286,7 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         Some(answer().to_string()),
         800,
         400,
+        None,
     )
     .await;
     let state = app.state();
@@ -291,6 +297,8 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         .unwrap();
     assert_eq!(read.reading.as_deref(), Some("done"));
     let shown = read.description.clone().unwrap();
+    // Nothing compared it with the picture, and nothing says so.
+    assert_eq!(shown.check, None);
     assert_eq!(
         (shown.text.as_str(), shown.model.as_str()),
         ("A sketch of making tea.", "reader-1")
@@ -327,8 +335,30 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         Some(answer().to_string()),
         800,
         400,
+        Some(Check {
+            matches: false,
+            differences: vec!["the lid is missing".into()],
+            model: "checker-1".into(),
+            corrections: 2,
+        }),
     )
     .await;
+    let checked = app
+        .state()
+        .entries
+        .iter()
+        .find(|entry| entry.id == older)
+        .unwrap()
+        .clone();
+    assert_eq!(
+        checked.description.unwrap().check,
+        Some(Check {
+            matches: false,
+            differences: vec!["the lid is missing".into()],
+            model: "checker-1".into(),
+            corrections: 2,
+        })
+    );
     let state = app.state();
     let again = state
         .entries
@@ -343,7 +373,7 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
     assert!(app.state().timeline_problem.is_some());
     app.refresh().await;
     assert_eq!(app.state().timeline_problem, None);
-    app.read(newer.clone(), "reader-1".into(), None, 800, 400)
+    app.read(newer.clone(), "reader-1".into(), None, 800, 400, None)
         .await;
 
     // A picture the server does not know: said no, and nothing changes.
@@ -353,6 +383,7 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         Some(answer().to_string()),
         800,
         400,
+        None,
     )
     .await;
     assert_eq!(app.state().phase, Phase::SignedIn);
@@ -366,6 +397,7 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         Some(answer().to_string()),
         800,
         400,
+        None,
     )
     .await;
     assert_eq!(app.state().phase, Phase::SignedOut);
@@ -378,6 +410,7 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         Some(answer().to_string()),
         800,
         400,
+        None,
     )
     .await;
     assert_eq!(app.state().phase, Phase::SignedOut);
@@ -410,4 +443,126 @@ async fn a_picture_left_unread_waits_for_no_reader_until_that_is_asked() {
         (waiting.id, waiting.reading.as_deref()),
         (picture.id, Some("waiting"))
     );
+}
+
+#[test]
+fn a_checker_is_asked_to_compare_the_picture_with_the_drawing_and_answers_in_one_shape() {
+    let asked = checking();
+    assert!(
+        asked
+            .instructions
+            .contains("Do not report differences of style")
+    );
+    assert!(asked.instructions.contains("even by one letter"));
+    let schema: Value = serde_json::from_str(&asked.schema).unwrap();
+    assert_eq!(schema["required"], json!(["same", "differences"]));
+    assert_eq!(schema["additionalProperties"], false);
+    // It is not what a reader is asked.
+    assert_ne!(asked, asking());
+
+    assert_eq!(
+        comparison("/tmp/picture.png".into(), "/tmp/drawn.png".into()),
+        "Compare the original picture in the file /tmp/picture.png with the drawing made from its description in the file /tmp/drawn.png."
+    );
+    let again = correction(
+        "/tmp/picture.png".into(),
+        "/tmp/earlier.json".into(),
+        vec![
+            "the lid is missing".into(),
+            "arrow 3 points the other way".into(),
+        ],
+    );
+    assert!(again.starts_with("Read the picture in the file /tmp/picture.png again"));
+    assert!(again.contains("Your earlier answer is in the file /tmp/earlier.json."));
+    assert!(again.contains(
+        "were found:\n- the lid is missing\n- arrow 3 points the other way\nPut them right"
+    ));
+    assert_eq!(corrections_allowed(), 2);
+}
+
+#[test]
+fn a_checkers_answer_matches_only_when_it_says_so_and_names_no_difference() {
+    let said = |answer: Value| verdict(answer.to_string());
+    assert_eq!(
+        said(json!({ "same": true, "differences": [] })),
+        Some(Verdict {
+            matches: true,
+            differences: vec![]
+        })
+    );
+    // Blank differences are none.
+    assert_eq!(
+        said(json!({ "same": true, "differences": ["  "] })),
+        Some(Verdict {
+            matches: true,
+            differences: vec![]
+        })
+    );
+    assert_eq!(
+        said(json!({ "same": false, "differences": ["the lid is missing"] })),
+        Some(Verdict {
+            matches: false,
+            differences: vec!["the lid is missing".into()]
+        })
+    );
+    // Saying "same" while naming a difference is not a match.
+    assert_eq!(
+        said(json!({ "same": true, "differences": ["the lid is missing"] })),
+        Some(Verdict {
+            matches: false,
+            differences: vec!["the lid is missing".into()]
+        })
+    );
+    assert_eq!(
+        said(json!({ "same": false, "differences": [] })),
+        Some(Verdict {
+            matches: false,
+            differences: vec![]
+        })
+    );
+    // Read again only with something to put right, and twice at most.
+    let differing = Verdict {
+        matches: false,
+        differences: vec!["the lid is missing".into()],
+    };
+    assert!(corrects(differing.clone(), 0));
+    assert!(corrects(differing.clone(), 1));
+    assert!(!corrects(differing, 2));
+    assert!(!corrects(
+        Verdict {
+            matches: true,
+            differences: vec![]
+        },
+        0
+    ));
+    assert!(!corrects(
+        Verdict {
+            matches: false,
+            differences: vec![]
+        },
+        0
+    ));
+    assert_eq!(verdict("They look alike.".into()), None);
+    assert_eq!(said(json!({ "same": true })), None);
+}
+
+#[test]
+fn the_drawing_to_check_by_is_the_answers_diagram_as_the_apps_draw_it() {
+    let drawn = drawing(answer().to_string(), 800, 400).unwrap();
+    assert_eq!((drawn.width, drawn.height), (1000.0, 500.0));
+    assert_eq!(
+        drawn
+            .shapes
+            .iter()
+            .map(|shape| shape.id.as_str())
+            .collect::<Vec<_>>(),
+        ["kitchen", "kettle"]
+    );
+    assert_eq!(drawn.links[0].text.as_deref(), Some("fills"));
+
+    // No diagram, or no answer to speak of: nothing to check by.
+    let mut photograph = answer();
+    photograph["is_diagram"] = json!(false);
+    assert_eq!(drawing(photograph.to_string(), 800, 400), None);
+    assert_eq!(drawing("no idea".into(), 800, 400), None);
 }

@@ -23,7 +23,7 @@ use crate::{
     entry::{Entry, NewEntry, Page},
     outbox::{Kept, Outbox},
     picture::picture_type,
-    reading::understood,
+    reading::{Reading, understood},
     recording::Recorder,
     take::{self, Begun, Journal},
 };
@@ -791,6 +791,8 @@ impl App {
     /// - `model`: what read it.
     /// - `answer`: the reader's answer in the shape asked for, or nothing
     ///   when it gave none.
+    /// - `check`: how the answer held up when the diagram drawn from it was
+    ///   compared with the picture, when that was done.
     pub async fn read(
         &self,
         id: String,
@@ -798,8 +800,11 @@ impl App {
         answer: Option<String>,
         width: u32,
         height: u32,
+        check: Option<crate::entry::Check>,
     ) {
-        let reading = answer.and_then(|answer| understood(&answer, model, width, height));
+        let reading = answer
+            .and_then(|answer| understood(&answer, model, width, height))
+            .map(|reading| Reading { check, ..reading });
         let token = self.inner().token.clone();
         let kept = match (reading, token) {
             (Some(reading), Some(token)) => self.client.describe(&id, &reading, token).await,

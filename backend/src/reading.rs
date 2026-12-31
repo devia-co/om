@@ -150,6 +150,24 @@ impl Diagram {
     }
 }
 
+/// How a description held up when the diagram drawn again from it was put
+/// beside the picture and the two were compared.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct Check {
+    /// Whether the two showed the same things in the same arrangement.
+    pub matches: bool,
+    /// What was found to differ, in the checker's words. Empty when they
+    /// match.
+    #[serde(default)]
+    pub differences: Vec<String>,
+    /// What compared them, such as the name of a model.
+    pub model: String,
+    /// How many times the picture was read again, with the differences
+    /// found, before this description was kept.
+    #[serde(default)]
+    pub corrections: u32,
+}
+
 impl Reading {
     /// The text that search looks in: the prose, then every word of the
     /// diagram, so that a word on a box is found even if the prose left it
@@ -262,6 +280,8 @@ pub async fn run(
 /// Keeps a reading made outside the server, by an app that asked a reader
 /// of its own: stored like any other, and the picture no longer waits.
 /// Sent again, it is stored again, and the newest is the one shown.
+/// `check` is how the description held up when it was checked against the
+/// picture, when the app did that.
 /// Returns `false`, keeping nothing, when `owner_id` has no such picture.
 pub async fn keep(
     db: &PgPool,
@@ -269,7 +289,16 @@ pub async fn keep(
     entry_id: Uuid,
     model: &str,
     reading: &Reading,
+    check: Option<&Check>,
 ) -> Result<bool, sqlx::Error> {
+    let mut detail = serde_json::json!({
+        "description": reading.description,
+        "diagram": reading.diagram,
+        "doubts": reading.doubts,
+    });
+    if let Some(check) = check {
+        detail["check"] = serde_json::json!(check);
+    }
     // The derivation and the job's new status are saved together, as when
     // the server's own worker reads.
     let mut saving = db.begin().await?;
@@ -282,11 +311,7 @@ pub async fn keep(
         DERIVATION,
         model,
         reading.searched(),
-        serde_json::json!({
-            "description": reading.description,
-            "diagram": reading.diagram,
-            "doubts": reading.doubts,
-        })
+        detail
     )
     .execute(&mut *saving)
     .await?
