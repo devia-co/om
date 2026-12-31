@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n               SELECT 1 FROM entries\n               WHERE id = $1 AND owner_id = $2 AND kind = 'image' AND blob_hash IS NOT NULL\n           ) AS \"known!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "known!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e30142ab4c78393c8e0b0f23539fcc4a119a51b0144b4e1ea455b768b56e8d49"
+}

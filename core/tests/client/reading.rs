@@ -301,6 +301,51 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
     assert_eq!(diagram.shapes[1].fill, Some(0xfff3c4));
     assert_eq!(app.next_to_read(), None);
 
+    // Asked to be read again, it waits once more and shows what it showed
+    // until then. The one that no reader could read gets another try too.
+    app.read_again(older.clone()).await;
+    let state = app.state();
+    let waiting = state
+        .entries
+        .iter()
+        .find(|entry| entry.id == older)
+        .unwrap();
+    assert_eq!(waiting.reading.as_deref(), Some("waiting"));
+    assert_eq!(waiting.description.as_ref().unwrap().model, "reader-1");
+    assert_eq!(
+        app.next_to_read().map(|entry| entry.id),
+        Some(older.clone())
+    );
+    app.read_again(newer.clone()).await;
+    assert_eq!(
+        app.next_to_read().map(|entry| entry.id),
+        Some(newer.clone())
+    );
+    app.read(
+        older.clone(),
+        "reader-2".into(),
+        Some(answer().to_string()),
+        800,
+        400,
+    )
+    .await;
+    let state = app.state();
+    let again = state
+        .entries
+        .iter()
+        .find(|entry| entry.id == older)
+        .unwrap();
+    assert_eq!(again.reading.as_deref(), Some("done"));
+    assert_eq!(again.description.as_ref().unwrap().model, "reader-2");
+    // One the server does not know is said, and the next reading of the
+    // timeline clears it.
+    app.read_again(crate::server::id(77)).await;
+    assert!(app.state().timeline_problem.is_some());
+    app.refresh().await;
+    assert_eq!(app.state().timeline_problem, None);
+    app.read(newer.clone(), "reader-1".into(), None, 800, 400)
+        .await;
+
     // A picture the server does not know: said no, and nothing changes.
     app.read(
         crate::server::id(77),
@@ -325,6 +370,8 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
     .await;
     assert_eq!(app.state().phase, Phase::SignedOut);
     assert_eq!(kept.token(), None);
+    // Signed out, nothing is asked.
+    app.read_again(newer.clone()).await;
     app.read(
         newer,
         "reader-1".into(),

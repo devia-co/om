@@ -490,6 +490,61 @@
         ]
       }
     },
+    "/entries/{id}/reading": {
+      "post": {
+        "tags": [
+          "entries"
+        ],
+        "summary": "Ask for a picture to be read again",
+        "description": "The picture waits to be read once more, by the server's reader or by\nan app's. What it was said to show stays until the new reading arrives.\nAsked while it already waits, nothing changes.",
+        "operationId": "read_entry_again",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The picture's entry",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "It waits to be read"
+          },
+          "400": {
+            "description": "The id is not one"
+          },
+          "401": {
+            "description": "`not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: the owner has no such picture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/health": {
       "get": {
         "tags": [

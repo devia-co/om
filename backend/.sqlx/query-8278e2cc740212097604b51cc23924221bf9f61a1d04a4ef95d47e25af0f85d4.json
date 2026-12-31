@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO jobs (entry_id, kind)\n             SELECT $1, $2\n             WHERE NOT EXISTS (\n                 SELECT 1 FROM jobs\n                 WHERE entry_id = $1 AND kind = $2 AND status IN ('waiting', 'running')\n             )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8278e2cc740212097604b51cc23924221bf9f61a1d04a4ef95d47e25af0f85d4"
+}

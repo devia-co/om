@@ -785,6 +785,25 @@ impl App {
     }
 }
 
+#[uniffi::export(async_runtime = "tokio")]
+impl App {
+    /// Asks for the picture `id` to be read again: it waits once more, for
+    /// this device's reader or another, and shows what it showed until
+    /// then. One that could not be read earlier gets another try too.
+    pub async fn read_again(&self, id: String) {
+        let Some(token) = self.inner().token.clone() else {
+            return;
+        };
+        match self.client.read_again(&id, token).await {
+            Ok(()) => {
+                self.inner().unread.remove(&id);
+                self.refresh().await;
+            }
+            Err(error) => self.failed(error),
+        }
+    }
+}
+
 impl App {
     fn inner(&self) -> std::sync::MutexGuard<'_, Inner> {
         // A panic while holding it would be a bug of ours; the state itself

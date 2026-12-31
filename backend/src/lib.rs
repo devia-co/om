@@ -106,6 +106,7 @@ fn routes() -> OpenApiRouter<App> {
         .routes(routes!(put_blob, get_blob).layer(DefaultBodyLimit::max(MAX_BLOB_BYTES)))
         .routes(routes!(create_entry, list_entries))
         .routes(routes!(describe_entry))
+        .routes(routes!(read_entry_again))
         .routes(routes!(list_scopes))
 }
 
@@ -556,6 +557,36 @@ async fn describe_entry(
         doubts: sent.doubts,
     };
     if reading::keep(&app.db, session.owner_id, id, &sent.model, &reading).await? {
+        Ok(StatusCode::NO_CONTENT.into_response())
+    } else {
+        Ok(refusal(StatusCode::NOT_FOUND, "not_found"))
+    }
+}
+
+/// Ask for a picture to be read again
+///
+/// The picture waits to be read once more, by the server's reader or by
+/// an app's. What it was said to show stays until the new reading arrives.
+/// Asked while it already waits, nothing changes.
+#[utoipa::path(
+    post,
+    path = "/entries/{id}/reading",
+    tag = "entries",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "The picture's entry")),
+    responses(
+        (status = 204, description = "It waits to be read"),
+        (status = 401, description = "`not_signed_in`", body = Refusal),
+        (status = 404, description = "`not_found`: the owner has no such picture", body = Refusal),
+        (status = 400, description = "The id is not one"),
+    )
+)]
+async fn read_entry_again(
+    State(app): State<App>,
+    session: SignedIn,
+    Path(id): Path<Uuid>,
+) -> Result<Response, Failure> {
+    if reading::read_again(&app.db, session.owner_id, id).await? {
         Ok(StatusCode::NO_CONTENT.into_response())
     } else {
         Ok(refusal(StatusCode::NOT_FOUND, "not_found"))
