@@ -3,6 +3,7 @@ package co.devia.om
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.text.format.Formatter
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -78,6 +79,7 @@ import co.devia.om.core.Problem
 import co.devia.om.core.State
 import co.devia.om.core.Unsent
 import co.devia.om.core.isPlausible
+import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -175,6 +177,9 @@ private fun Timeline(state: State, om: Om) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val opened = state.entries.firstOrNull { it.id == open }
     val notes = remember(state.entries, opened?.id) { opened?.let { om.notesAbout(it.id) }.orEmpty() }
+    var menu by remember { mutableStateOf(false) }
+    var showsUsage by rememberSaveable { mutableStateOf(false) }
+    if (showsUsage) UsageShown(om, onClose = { showsUsage = false })
     // What the timeline lists, which is for the core to say.
     val rows = remember(state.entries, state.search) { om.rows() }
     BackHandler(enabled = opened != null) { open = null }
@@ -243,8 +248,30 @@ private fun Timeline(state: State, om: Om) {
                     TextButton(onClick = om::refresh, modifier = Modifier.testTag("timeline.refresh")) {
                         Text(stringResource(R.string.refresh))
                     }
-                    TextButton(onClick = om::signOut, modifier = Modifier.testTag("timeline.signout")) {
-                        Text(stringResource(R.string.sign_out))
+                    // What is seldom wanted is behind one button.
+                    Box {
+                        TextButton(onClick = { menu = true }, modifier = Modifier.testTag("timeline.menu")) {
+                            Text(stringResource(R.string.more))
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.usage)) },
+                                onClick = {
+                                    menu = false
+                                    showsUsage = true
+                                    om.askUsage()
+                                },
+                                modifier = Modifier.testTag("timeline.usage"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.sign_out)) },
+                                onClick = {
+                                    menu = false
+                                    om.signOut()
+                                },
+                                modifier = Modifier.testTag("timeline.signout"),
+                            )
+                        }
                     }
                 },
             )
@@ -521,6 +548,64 @@ private fun Timeline(state: State, om: Om) {
             dismissButton = { TextButton(onClick = { discarding = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+}
+
+/** What the account keeps on the server and what was spent on it. */
+@Composable
+private fun UsageShown(om: Om, onClose: () -> Unit) {
+    val usage by om.usage.collectAsStateWithLifecycle()
+    val asking by om.askingUsage.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val count = remember { NumberFormat.getIntegerInstance() }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(R.string.usage)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("usage")) {
+                val known = usage
+                if (known == null) {
+                    Text(
+                        stringResource(if (asking) R.string.usage_asking else R.string.usage_unknown),
+                        modifier = Modifier.testTag("usage.waiting"),
+                    )
+                } else {
+                    Text(
+                        stringResource(R.string.usage_kept, Formatter.formatShortFileSize(context, known.bytes)),
+                        modifier = Modifier.testTag("usage.kept"),
+                    )
+                    Text(
+                        stringResource(
+                            R.string.usage_counts,
+                            count.format(known.pictures),
+                            count.format(known.recordings),
+                            count.format(known.notes),
+                        ),
+                        modifier = Modifier.testTag("usage.counts"),
+                    )
+                    Text(
+                        stringResource(
+                            R.string.usage_tokens,
+                            count.format(known.tokens),
+                            count.format(known.tokensPerDay),
+                        ),
+                        modifier = Modifier.testTag("usage.tokens"),
+                    )
+                    known.since?.let {
+                        Text(
+                            stringResource(R.string.usage_since, moment(it)),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Text(stringResource(R.string.usage_tokens_note), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose, modifier = Modifier.testTag("usage.close")) {
+                Text(stringResource(R.string.close))
+            }
+        },
+    )
 }
 
 @Composable

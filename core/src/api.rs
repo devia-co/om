@@ -7,7 +7,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::{
-    entry::{Entry, NewEntry, Page},
+    entry::{Entry, NewEntry, Page, Usage},
     reading::Reading,
 };
 
@@ -193,6 +193,15 @@ impl Client {
         let (status, json) = json(request.bearer_auth(token)).await?;
         serde_json::from_value(json)
             .map(|answer: Scopes| answer.scopes)
+            .ok()
+            .ok_or(Error::Unexpected { status })
+    }
+
+    /// What the account keeps and what was spent on it.
+    pub async fn usage(&self, token: String) -> Result<Usage, Error> {
+        let request = self.http.get(format!("{}/usage", self.base));
+        let (status, json) = json(request.bearer_auth(token)).await?;
+        serde_json::from_value(json)
             .ok()
             .ok_or(Error::Unexpected { status })
     }

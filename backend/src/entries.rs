@@ -371,6 +371,60 @@ pub async fn scopes(db: &PgPool, owner_id: Uuid) -> Result<Vec<String>, sqlx::Er
     .await
 }
 
+/// What an account keeps and what was spent on it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Usage {
+    /// The size of the files kept, in bytes. A file used by several
+    /// entries counts once.
+    pub bytes: i64,
+    /// How many pictures were added.
+    pub pictures: i64,
+    /// How many voice notes were added, those said about an entry too.
+    pub recordings: i64,
+    /// How many notes were written, those written about an entry too.
+    pub notes: i64,
+    /// The tokens spent reading pictures, as the apps that had them read
+    /// reported. A reading that was replaced by a newer one still counts.
+    pub tokens: i64,
+    /// `tokens` divided by the days since the first entry, today included.
+    pub tokens_per_day: i64,
+    /// When the first entry reached the server. Absent before there is one.
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub since: Option<OffsetDateTime>,
+}
+
+/// Adds up what the owner's account keeps and what was spent on it.
+pub async fn usage(db: &PgPool, owner_id: Uuid) -> Result<Usage, sqlx::Error> {
+    let row = sqlx::query!(
+        r#"SELECT
+               (SELECT COALESCE(SUM(b.bytes), 0)::bigint FROM blobs b
+                WHERE b.hash IN (SELECT blob_hash FROM entries WHERE owner_id = $1)) AS "bytes!",
+               COUNT(*) FILTER (WHERE kind = 'image') AS "pictures!",
+               COUNT(*) FILTER (WHERE kind = 'voice') AS "recordings!",
+               COUNT(*) FILTER (WHERE kind = 'text') AS "notes!",
+               (SELECT COALESCE(SUM((d.detail->>'tokens')::bigint), 0)::bigint
+                FROM derivations d JOIN entries e ON e.id = d.entry_id
+                WHERE e.owner_id = $1) AS "tokens!",
+               MIN(recorded_at) AS since,
+               GREATEST(1, CEIL(EXTRACT(EPOCH FROM now() - MIN(recorded_at)) / 86400))::bigint
+                   AS days
+           FROM entries WHERE owner_id = $1"#,
+        owner_id
+    )
+    .fetch_one(db)
+    .await?;
+    Ok(Usage {
+        bytes: row.bytes,
+        pictures: row.pictures,
+        recordings: row.recordings,
+        notes: row.notes,
+        tokens: row.tokens,
+        // No entry yet: no day to divide by, and nothing spent.
+        tokens_per_day: row.tokens / row.days.unwrap_or(1),
+        since: row.since,
+    })
+}
+
 /// One page of the timeline.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Page {

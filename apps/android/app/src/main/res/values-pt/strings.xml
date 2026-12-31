@@ -70,4 +70,14 @@
     <string name="check_matches">Verificada contra a imagem: a descrição corresponde.</string>
     <string name="check_differs">Verificada contra a imagem: ficaram diferenças.</string>
     <string name="differs">Difere: %1$s</string>
+    <string name="more">Mais</string>
+    <string name="usage">Utilização</string>
+    <string name="usage_asking">A perguntar ao servidor…</string>
+    <string name="usage_unknown">Não foi possível perguntar ao servidor agora.</string>
+    <string name="usage_kept">Ficheiros guardados: %1$s</string>
+    <string name="usage_counts">%1$s imagens, %2$s notas de voz, %3$s notas escritas</string>
+    <string name="usage_tokens">Tokens gastos a ler imagens: %1$s (%2$s por dia)</string>
+    <string name="usage_since">Desde %1$s</string>
+    <string name="usage_tokens_note">Os tokens contam desde o dia em que as apps começaram a comunicá-los.</string>
+    <string name="close">Fechar</string>
 </resources>

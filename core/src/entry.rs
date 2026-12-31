@@ -71,6 +71,25 @@ pub struct Description {
     pub check: Option<Check>,
 }
 
+/// What an account keeps and what was spent on it, as the server adds
+/// it up.
+#[derive(Debug, Clone, PartialEq, Deserialize, uniffi::Record)]
+pub struct Usage {
+    /// The size of the files kept, in bytes.
+    pub bytes: i64,
+    /// How many pictures, voice notes and written notes were added.
+    pub pictures: i64,
+    pub recordings: i64,
+    pub notes: i64,
+    /// The tokens spent reading pictures, in all and for each day since
+    /// the first entry.
+    pub tokens: i64,
+    pub tokens_per_day: i64,
+    /// When the first entry reached the server, if there is one.
+    #[serde(deserialize_with = "moment::maybe")]
+    pub since: Option<i64>,
+}
+
 /// How a description held up when the diagram drawn again from it was put
 /// beside the picture and the two were compared (ADR 0063).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
@@ -460,9 +479,19 @@ pub mod moment {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<i64, D::Error> {
         let text = String::deserialize(from)?;
-        match OffsetDateTime::parse(&text, &Rfc3339) {
+        read(&text)
+    }
+
+    /// As `deserialize`, for a moment that may be absent.
+    pub fn maybe<'de, D: Deserializer<'de>>(from: D) -> Result<Option<i64>, D::Error> {
+        let text = Option::<String>::deserialize(from)?;
+        text.map(|text| read(&text)).transpose()
+    }
+
+    fn read<E: Error>(text: &str) -> Result<i64, E> {
+        match OffsetDateTime::parse(text, &Rfc3339) {
             Ok(moment) => Ok((moment.unix_timestamp_nanos() / 1_000_000) as i64),
-            Err(_) => Err(D::Error::custom("not a moment")),
+            Err(_) => Err(E::custom("not a moment")),
         }
     }
 }

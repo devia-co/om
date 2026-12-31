@@ -103,6 +103,7 @@ fn it_describes_exactly_the_routes_that_exist() {
             "GET /health",
             "GET /scopes",
             "GET /session",
+            "GET /usage",
             "POST /entries",
             "POST /entries/{id}/reading",
             "POST /session",

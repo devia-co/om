@@ -290,6 +290,7 @@ pub async fn keep(
     model: &str,
     reading: &Reading,
     check: Option<&Check>,
+    tokens: Option<u32>,
 ) -> Result<bool, sqlx::Error> {
     let mut detail = serde_json::json!({
         "description": reading.description,
@@ -298,6 +299,10 @@ pub async fn keep(
     });
     if let Some(check) = check {
         detail["check"] = serde_json::json!(check);
+    }
+    // What the reading cost, kept with it so that it can be added up.
+    if let Some(tokens) = tokens {
+        detail["tokens"] = serde_json::json!(tokens);
     }
     // The derivation and the job's new status are saved together, as when
     // the server's own worker reads.
