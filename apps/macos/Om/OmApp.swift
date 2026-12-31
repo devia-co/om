@@ -41,6 +41,7 @@ struct OmApp: App {
                     now: Date.init,
                     dateTaken: dateTaken(of:),
                     reader: reader,
+                    drawer: CanvasDrawer(),
                     preferences: isReal ? DefaultsPreferences() : MemoryPreferences()
                 )
             }

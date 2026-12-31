@@ -170,9 +170,16 @@ struct PastedPictureSheet: View {
                 Button("Cancel", role: .cancel) { model.cancelPaste() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("paste.cancel")
+                // Shown to a reader only when that is asked for.
+                Button("Add and Describe") {
+                    isAdding = true
+                    Task { await model.addPastedPicture(words: words, described: true) }
+                }
+                .disabled(isAdding)
+                .accessibilityIdentifier("paste.adddescribed")
                 Button("Add Picture") {
                     isAdding = true
-                    Task { await model.addPastedPicture(words: words) }
+                    Task { await model.addPastedPicture(words: words, described: false) }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(isAdding)
@@ -256,9 +263,16 @@ struct OfferedPicturesSheet: View {
                 Button("Discard", role: .cancel) { model.discardOffered() }
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("offered.discard")
+                // Shown to a reader only when that is asked for.
+                Button("Add and Describe") {
+                    isAdding = true
+                    Task { await model.addOffered(described: true) }
+                }
+                .disabled(isAdding)
+                .accessibilityIdentifier("offered.adddescribed")
                 Button(pictures.count == 1 ? "Add Picture" : "Add Pictures") {
                     isAdding = true
-                    Task { await model.addOffered() }
+                    Task { await model.addOffered(described: false) }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(isAdding)

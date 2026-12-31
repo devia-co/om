@@ -44,7 +44,11 @@ public struct Entry: Identifiable, Equatable, Sendable {
         transcript = entry.transcript.map { Transcript(text: $0.text, model: $0.model, language: $0.language) }
         transcription = entry.transcription.map(Transcription.init)
         description = entry.description.map {
-            Description(text: $0.text, model: $0.model, diagram: $0.diagram.map(Diagram.init), doubts: $0.doubts)
+            Description(
+                text: $0.text, model: $0.model, diagram: $0.diagram.map(Diagram.init), doubts: $0.doubts,
+                check: $0.check.map {
+                    Check(matches: $0.matches, differences: $0.differences, corrections: Int($0.corrections))
+                })
         }
         reading = entry.reading.map(Transcription.init)
     }
@@ -87,6 +91,19 @@ public struct Description: Equatable, Sendable {
     public let diagram: Diagram?
     /// What the reader could not make out, or was unsure of.
     public let doubts: [String]
+    /// How the description held up when the diagram drawn again from it
+    /// was compared with the picture. Nothing when nothing compared them.
+    public let check: Check?
+}
+
+/// How a description held up when it was checked against its picture.
+public struct Check: Equatable, Sendable {
+    /// The drawing made from the description shows what the picture shows.
+    public let matches: Bool
+    /// What still differed, in the checker's words.
+    public let differences: [String]
+    /// How many times the picture was read again to put differences right.
+    public let corrections: Int
 }
 
 /// A diagram as data: what was drawn and where, enough to draw it again in
