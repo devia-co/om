@@ -251,6 +251,16 @@ final class OmUITests: XCTestCase {
         XCTAssertEqual(server.storedTypes, ["image/png"])
         XCTAssertEqual(server.createdKinds, ["image"])
 
+        // Nothing has read it yet, and the screen says so. The app has it
+        // read by its own reader (a stand-in here) and tells the server;
+        // what the picture shows then appears under it, with the diagram
+        // drawn again.
+        XCTAssertTrue(element("detail.reading", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("detail.diagram", in: app).waitForExistence(timeout: 20))
+        XCTAssertTrue(text(of: element("detail.description", in: app)).contains("the kettle fills the teapot"))
+        XCTAssertTrue(text(of: element("detail.doubt", in: app)).contains("a word under the teapot"))
+        XCTAssertFalse(element("detail.reading", in: app).exists)
+
         // A voice note recorded afterwards sits above it; going back to the
         // picture shows it again.
         element("toolbar.record", in: app).click()

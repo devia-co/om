@@ -37,7 +37,8 @@ struct OmApp: App {
                     microphone: microphone,
                     player: isReal ? SpeakerPlayer() : SilentPlayer(),
                     now: Date.init,
-                    dateTaken: dateTaken(of:)
+                    dateTaken: dateTaken(of:),
+                    reader: isReal ? ClaudeReader() : StandInReader()
                 )
             }
         _model = State(initialValue: model)

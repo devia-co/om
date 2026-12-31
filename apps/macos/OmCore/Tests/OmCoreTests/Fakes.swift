@@ -60,6 +60,40 @@ final class Gate: Sendable {
     }
 }
 
+/// Sees a kettle in every picture, and remembers what it was shown.
+final class FakeReader: PictureReader {
+    struct Shown {
+        let picture: Data
+        let type: String
+        let instructions: String
+        let schema: String
+        let question: String
+    }
+
+    private let state = Mutex((shown: [Shown](), isBlind: false))
+    var shown: [Shown] { state.withLock { $0.shown } }
+    /// Makes it unable to read anything.
+    var isBlind: Bool {
+        get { state.withLock { $0.isBlind } }
+        set { state.withLock { $0.isBlind = newValue } }
+    }
+
+    func read(_ picture: Data, type: String, asking: PictureAsking) async -> PictureAnswer? {
+        let seen = Shown(
+            picture: picture, type: type, instructions: asking.instructions, schema: asking.schema,
+            question: asking.question(about: "/somewhere/picture.png"))
+        state.withLock { $0.shown.append(seen) }
+        if isBlind { return nil }
+        let answer = #"""
+            {"description":"A kettle and a teapot.","is_diagram":true,
+             "shapes":[{"id":"kettle","left":100,"top":400,"right":400,"bottom":600,"outline":"rectangle",
+                        "lines":["Kettle"],"group":false,"dashed":false,"fill":"","stroke":""}],
+             "links":[],"texts":[],"doubts":["the lid"]}
+            """#
+        return PictureAnswer(text: answer, model: "fake reader", width: 800, height: 400)
+    }
+}
+
 /// A second of a steady tone, as the microphone would hand it over.
 let aSecondOfTone: [Int16] = (0..<48_000).map { Int16(12_000 * sin(Double($0) * 2 * .pi * 440 / 48_000)) }
 

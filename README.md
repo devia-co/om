@@ -16,21 +16,22 @@ A personal, chronological, append-only log of facts (voice notes, annotated imag
 
 Updated by every pull request that finishes or adds a step (rule 14 in `CLAUDE.md`). The full order of work and its reasoning are in `docs/design.md`.
 
-Last updated: 2026-12-29.
+Last updated: 2026-12-30.
 
 **Done, newest first (the last four):**
 
-- [x] **The server keeps what a picture shows** (ADR 0057). Every picture waits to be read, as recordings wait to be transcribed. A reading is prose plus, for a diagram, the diagram as data: every box, line and word, where it was drawn. Search finds a picture by a word written in it. No reader is connected yet.
+- [x] **The Mac reads pictures** (ADR 0058). While it is open, the app has Claude Code, without a window and under the owner's sign-in, read each picture that waits, and tells the server what it shows. No API and no key. A photograph from the phone is read the next time the Mac app is open.
+- [x] **What a picture shows, on screen** (Mac and Android): the description under the picture, what the reader was unsure of, and a diagram drawn again from the data, in the arrangement it was drawn in.
+- [x] **The server keeps what a picture shows** (ADR 0057). Every picture waits to be read, as recordings wait to be transcribed. A reading is prose plus, for a diagram, the diagram as data: every box, line and word, where it was drawn. Search finds a picture by a word written in it.
 - [x] **Record without opening the window** (Mac). An item in the menu bar, and Control-Option-Command-R from any app, start and stop a voice note; stopped, it waits to be listened to and added, there or in the window.
-- [x] **Looked at, or listened to, before it is added** (ADR 0053, issue 55), on the Mac and on Android. A voice note that was stopped waits, with Play, Discard and Add; pictures are shown first. Only adding puts something in the log, which keeps everything.
-- [x] **Android: updates without downloading by hand** (ADR 0054). Each build of `main` is published as a GitHub release with a rising build number, and the phone follows them with Obtainium.
 
 **Next, in order (the next six):**
 
-- [ ] **The Mac reads pictures** (ADR 0058): while it is open, the app has Claude Code, without a window and under the owner's sign-in, read each picture that waits, and sends the server what it shows. No API, no key. The server's side, a route that takes a reading, is done.
-- [ ] **The description on screen** (Mac and Android): what the picture shows, under it, and what the reader was unsure of.
-- [ ] **The diagram drawn again** (Mac and Android), from the data, in the arrangement it was drawn in. No diagram language is kept; one can be written from the data later.
-- [ ] **Read every picture again**, on request, when a better reader arrives.
+- [ ] **Five real drawings**: the owner photographs five of his own, and the instructions given to the reader, and the model it uses, are tuned on what comes back.
+- [ ] **Read a picture again**, on request, from the Mac: one picture, or all of them when a better reader arrives.
+- [ ] **Say why a picture was not read**, on the Mac: Claude Code missing, not signed in, or out of its allowance.
+- [ ] **Photographs from an iPhone or a recent Android** (HEIC) shown on every device.
+- [ ] **A cheaper reader behind an API**, on the server, if reading only while the Mac is open gets in the way.
 - [ ] **Semantic search**, once keyword search is what limits finding things.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.

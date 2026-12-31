@@ -23,20 +23,22 @@ private struct World {
     static let now = Date(timeIntervalSince1970: 1_798_538_400)
 
     init(
-        session: String? = nil, folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil }
+        session: String? = nil, folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil },
+        reader: (any PictureReader)? = nil
     ) throws {
         stub = try StubServer()
         sessions = FakeSessions(session)
         model = AppModel(
             server: stub.url, folder: folder, sessions: sessions, microphone: microphone, player: player,
-            now: { World.now }, dateTaken: dateTaken)
+            now: { World.now }, dateTaken: dateTaken, reader: reader)
     }
 
     /// A model that has signed in.
     static func signedIn(
-        folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil }
+        folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil },
+        reader: (any PictureReader)? = nil
     ) async throws -> World {
-        let world = try World(folder: folder, dateTaken: dateTaken)
+        let world = try World(folder: folder, dateTaken: dateTaken, reader: reader)
         await world.model.start()
         await world.model.signIn(code: StubServer.rightCode)
         return world
@@ -581,6 +583,103 @@ extension AppModel {
 
         #expect(told.withLock { $0 })
         #expect(world.model.annotations(of: picture).map(\.body) == ["The error shows after login."])
+    }
+
+    @Test func aMacWithAReaderReadsThePicturesThatWaitAndTellsTheServer() async throws {
+        let reader = FakeReader()
+        let world = try await World.signedIn(reader: reader)
+        await world.model.offerAndAdd([pngPicture, jpegPicture])
+        #expect(world.model.entries.map(\.reading) == [.waiting, .waiting])
+
+        await world.model.readPictures()
+
+        // Each was fetched and shown to the reader with the core's words.
+        #expect(reader.shown.map(\.type).sorted() == ["image/jpeg", "image/png"])
+        #expect(Set(reader.shown.map(\.picture)) == [pngPicture, jpegPicture])
+        let asked = try #require(reader.shown.first)
+        #expect(asked.instructions.contains("exactly as written"))
+        #expect(asked.schema.contains("is_diagram"))
+        #expect(asked.question.contains("/somewhere/picture.png"))
+        // The server was told, and the screen shows what it now says.
+        for entry in world.model.entries {
+            #expect(entry.reading == .done)
+            let shown = try #require(entry.description)
+            #expect(shown.text == "A kettle and a teapot.")
+            #expect(shown.model == "fake reader")
+            #expect(shown.doubts == ["the lid"])
+            let diagram = try #require(shown.diagram)
+            // Twice as wide as tall: a thousandth down is half a unit.
+            #expect(diagram.size == CGSize(width: 1000, height: 500))
+            #expect(diagram.shapes.map(\.frame) == [CGRect(x: 100, y: 200, width: 300, height: 100)])
+        }
+        #expect(!world.model.isWaitingForTranscripts)
+
+        // Nothing waits any more: the reader is not asked again.
+        await world.model.readPictures()
+        #expect(reader.shown.count == 2)
+    }
+
+    @Test func aPictureThatCouldNotBeReadIsLeftUntilTheAppStartsAgain() async throws {
+        let reader = FakeReader()
+        reader.isBlind = true
+        let world = try await World.signedIn(reader: reader)
+        await world.model.offerAndAdd([pngPicture])
+
+        await world.model.readPictures()
+        await world.model.readPictures()
+
+        #expect(reader.shown.count == 1)
+        #expect(world.model.entries.map(\.reading) == [.waiting])
+
+        // And a Mac with no reader asks nobody.
+        let plain = try await World.signedIn()
+        await plain.model.offerAndAdd([pngPicture])
+        await plain.model.readPictures()
+        #expect(plain.model.entries.map(\.reading) == [.waiting])
+    }
+
+    @Test func whatAPictureShowsArrivesOnceTheServerHasReadIt() async throws {
+        let world = try await World.signedIn()
+        await world.model.offerAndAdd([pngPicture])
+        let waiting = try #require(world.model.selectedEntry)
+        #expect(waiting.reading == .waiting && waiting.description == nil)
+        // The app asks again while it waits, as it does for a transcript.
+        #expect(world.model.isWaitingForTranscripts)
+
+        world.stub.finishReadings()
+        await world.model.refresh()
+
+        let read = try #require(world.model.selectedEntry)
+        #expect(read.reading == .done)
+        #expect(!world.model.isWaitingForTranscripts)
+        let shown = try #require(read.description)
+        #expect(shown.text == StubServer.seen)
+        #expect(shown.model == "stand-in reader")
+        #expect(shown.doubts == [StubServer.doubt])
+        // The diagram in the screens' own types, every part where it was.
+        let diagram = try #require(shown.diagram)
+        #expect(diagram.size == CGSize(width: 400, height: 240))
+        #expect(
+            diagram.shapes
+                == [
+                    Diagram.Shape(
+                        frame: CGRect(x: 10, y: 10, width: 380, height: 220), outline: "rounded", lines: ["Kitchen"],
+                        isGroup: true, isDashed: true, fill: nil, stroke: nil),
+                    Diagram.Shape(
+                        frame: CGRect(x: 40, y: 90, width: 120, height: 70), outline: "rectangle", lines: ["Kettle"],
+                        isGroup: false, isDashed: false, fill: 0xFFF3C4, stroke: nil),
+                    Diagram.Shape(
+                        frame: CGRect(x: 250, y: 90, width: 110, height: 70), outline: "ellipse", lines: ["Teapot"],
+                        isGroup: false, isDashed: false, fill: 0xFFF3C4, stroke: nil),
+                ])
+        #expect(
+            diagram.links
+                == [
+                    Diagram.Link(
+                        route: [CGPoint(x: 160, y: 125), CGPoint(x: 250, y: 125)], arrow: "end", isDashed: false,
+                        text: "fills", stroke: nil)
+                ])
+        #expect(diagram.labels == [Diagram.Label(at: CGPoint(x: 200, y: 205), text: "5 minutes", colour: 0xCC0000)])
     }
 
     @Test func notesAboutAnEntryStayWithItTypedOrSaid() async throws {

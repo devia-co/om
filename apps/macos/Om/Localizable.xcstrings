@@ -743,6 +743,66 @@
           }
         }
       }
+    },
+    "What it shows": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O que mostra"
+          }
+        }
+      }
+    },
+    "Unsure: %@": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Com dúvida: %@"
+          }
+        }
+      }
+    },
+    "Read by %@": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lida por %@"
+          }
+        }
+      }
+    },
+    "Waiting to be read.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À espera de ser lida."
+          }
+        }
+      }
+    },
+    "The picture could not be read.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível ler a imagem."
+          }
+        }
+      }
+    },
+    "Diagram": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagrama"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
