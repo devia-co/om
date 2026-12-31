@@ -242,9 +242,10 @@ final class OmUITests: XCTestCase {
         XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))
         XCTAssertTrue(text(of: rows.element(boundBy: 0)).contains("Picture"))
         XCTAssertTrue(element("detail.picture", in: app).waitForExistence(timeout: 5))
-        // Nothing has read it yet, and the screen says so. Looked at first:
-        // the app's reader (a stand-in here) takes only a few seconds.
-        XCTAssertTrue(element("detail.reading", in: app).waitForExistence(timeout: 5))
+        // It was added without being described: nothing reads it, and the
+        // screen offers to.
+        XCTAssertTrue(element("detail.describe", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(element("detail.reading", in: app).exists)
         XCTAssertFalse(element("picture.problem", in: app).exists)
         XCTAssertFalse(element("unsent.status", in: app).exists)
         // A picture is looked at, not played, and has no transcript.
@@ -254,13 +255,22 @@ final class OmUITests: XCTestCase {
         XCTAssertEqual(server.storedTypes, ["image/png"])
         XCTAssertEqual(server.createdKinds, ["image"])
 
-        // The app has it read by its own reader and tells the server; what
-        // the picture shows then appears under it, with the diagram drawn
-        // again.
-        XCTAssertTrue(element("detail.diagram", in: app).waitForExistence(timeout: 20))
+        XCTAssertEqual(server.readingCount, 0)
+
+        // Asked to describe it, the app has it read by its own reader (a
+        // stand-in here, which takes a few seconds) and tells the server;
+        // what the picture shows then appears under it, in words.
+        element("detail.describe", in: app).click()
+        XCTAssertTrue(element("detail.reading", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("detail.description", in: app).waitForExistence(timeout: 20))
         XCTAssertTrue(text(of: element("detail.description", in: app)).contains("the kettle fills the teapot"))
         XCTAssertTrue(text(of: element("detail.doubt", in: app)).contains("a word under the teapot"))
         XCTAssertFalse(element("detail.reading", in: app).exists)
+        // The diagram is drawn again from the description only on request,
+        // to check one against the other.
+        XCTAssertFalse(element("detail.diagram", in: app).exists)
+        element("detail.compare", in: app).click()
+        XCTAssertTrue(element("detail.diagram", in: app).waitForExistence(timeout: 5))
 
         // Asked to, the app has it read once more, and tells the server
         // again.
@@ -325,14 +335,16 @@ final class OmUITests: XCTestCase {
 
     @MainActor
     func testAnnotatesAPictureByTextAndByVoice() {
-        // The picture is left unread here: what it shows arriving a few
-        // seconds in would push the notes down while they are clicked.
+        // Added to be described, with no reader on this Mac: it waits, and
+        // nothing arrives to push the notes down while they are clicked.
         let app = launch(readsPictures: false)
         signIn(to: app)
         element("toolbar.addpictures", in: app).click()
-        XCTAssertTrue(element("offered.add", in: app).waitForExistence(timeout: 5), "the pictures are shown first")
-        element("offered.add", in: app).click()
+        XCTAssertTrue(
+            element("offered.adddescribed", in: app).waitForExistence(timeout: 5), "the pictures are shown first")
+        element("offered.adddescribed", in: app).click()
         XCTAssertTrue(element("detail.picture", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("detail.reading", in: app).waitForExistence(timeout: 5))
 
         // A typed note about the picture appears under it, and the picture
         // stays on screen.

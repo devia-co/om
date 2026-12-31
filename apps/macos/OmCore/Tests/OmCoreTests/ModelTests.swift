@@ -89,9 +89,9 @@ extension AppModel {
     /// Stops the recording and adds it at once, as someone who does not
     /// listen to it first does.
     /// Offers pictures and adds them at once.
-    fileprivate func offerAndAdd(_ files: [Data]) async {
+    fileprivate func offerAndAdd(_ files: [Data], described: Bool = true) async {
         offer(files)
-        await addOffered()
+        await addOffered(described: described)
     }
 
     fileprivate func stopAndAdd() async {
@@ -627,6 +627,27 @@ extension AppModel {
         #expect(world.model.entries.map(\.reading) == [.done, .done])
     }
 
+    @Test func aPictureAddedWithoutBeingDescribedIsShownToNoReaderUntilAsked() async throws {
+        let reader = FakeReader()
+        let world = try await World.signedIn(reader: reader)
+        await world.model.offerAndAdd([pngPicture], described: false)
+        world.model.paste(jpegPicture)
+        await world.model.addPastedPicture(words: "The harbour", described: false)
+        #expect(world.model.entries.map(\.reading) == [nil, nil])
+
+        // Nothing waits: the reader is shown neither.
+        await world.model.readPictures()
+        #expect(reader.shown.isEmpty)
+        #expect(world.stub.readingCount == 0)
+
+        // Asked for one, that one is read, and the other still is not.
+        let harbour = try #require(world.model.entries.first { $0.body == "The harbour" })
+        await world.model.readAgain(harbour)
+        #expect(reader.shown.map(\.type) == ["image/jpeg"])
+        #expect(world.model.entries.first { $0.id == harbour.id }?.description != nil)
+        #expect(world.model.entries.first { $0.id != harbour.id }?.reading == nil)
+    }
+
     @Test func aPictureIsNotReadTwiceAtOnce() async throws {
         let reader = FakeReader()
         let world = try await World.signedIn(reader: reader)
@@ -808,7 +829,7 @@ extension AppModel {
         #expect(world.model.pastedPicture == pngPicture)
         #expect(world.stub.createdKinds.isEmpty)
 
-        await world.model.addPastedPicture(words: "  Invoice 2041, due in March  ")
+        await world.model.addPastedPicture(words: "  Invoice 2041, due in March  ", described: true)
 
         #expect(world.model.pastedPicture == nil)
         #expect(world.stub.createdKinds == ["image"])
@@ -818,7 +839,7 @@ extension AppModel {
         #expect(world.model.pictureProblem == nil)
 
         // Nothing is waiting any more, so nothing more is added.
-        await world.model.addPastedPicture(words: "again")
+        await world.model.addPastedPicture(words: "again", described: true)
         #expect(world.stub.createdKinds == ["image"])
     }
 
@@ -826,13 +847,13 @@ extension AppModel {
         let world = try await World.signedIn()
 
         world.model.paste(pngPicture)
-        await world.model.addPastedPicture(words: "   ")
+        await world.model.addPastedPicture(words: "   ", described: true)
         #expect(world.stub.createdBodies == [nil])
 
         world.model.paste(jpegPicture)
         world.model.cancelPaste()
         #expect(world.model.pastedPicture == nil)
-        await world.model.addPastedPicture(words: "never sent")
+        await world.model.addPastedPicture(words: "never sent", described: true)
         #expect(world.stub.createdKinds == ["image"])
     }
 
@@ -849,7 +870,7 @@ extension AppModel {
         world.model.cancelPaste()
 
         world.model.paste(Data("some text that was copied".utf8))
-        await world.model.addPastedPicture(words: "words")
+        await world.model.addPastedPicture(words: "words", described: true)
         #expect(world.model.pictureProblem == .notAPicture)
         #expect(world.stub.createdKinds.isEmpty)
     }
@@ -1038,7 +1059,7 @@ extension AppModel {
         let world = try await World.signedIn()
         // Nothing chosen: nothing is shown, and there is nothing to add.
         world.model.offer([])
-        await world.model.addOffered()
+        await world.model.addOffered(described: true)
         #expect(world.model.offeredPictures.isEmpty)
         #expect(world.stub.uploadAttempts == 0)
 
@@ -1051,7 +1072,7 @@ extension AppModel {
         // Let go of: nothing is sent.
         world.model.discardOffered()
         #expect(world.model.offeredPictures.isEmpty)
-        await world.model.addOffered()
+        await world.model.addOffered(described: true)
         #expect(world.stub.uploadAttempts == 0)
     }
 

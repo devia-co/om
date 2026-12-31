@@ -913,6 +913,46 @@
           }
         }
       }
+    },
+    "Add and Describe": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar e descrever"
+          }
+        }
+      }
+    },
+    "Describe": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descrever"
+          }
+        }
+      }
+    },
+    "Draw It from the Description": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desenhar a partir da descrição"
+          }
+        }
+      }
+    },
+    "Hide the Drawing": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esconder o desenho"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
