@@ -16,7 +16,7 @@ struct ScopeRow: View {
             // scope; emptying the field takes it out.
             TextField("None", text: $typed)
                 .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 220)
+                .frame(width: 160)
                 .onSubmit { put(typed) }
                 .accessibilityIdentifier("detail.scope")
             if !model.scopes.isEmpty {
