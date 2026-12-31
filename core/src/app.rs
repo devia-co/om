@@ -791,9 +791,21 @@ impl App {
     /// - `model`: what read it.
     /// - `answer`: the reader's answer in the shape asked for, or nothing
     ///   when it gave none.
-    /// - `check`: how the answer held up when the diagram drawn from it was
-    ///   compared with the picture, when that was done.
     pub async fn read(
+        &self,
+        id: String,
+        model: String,
+        answer: Option<String>,
+        width: u32,
+        height: u32,
+    ) {
+        self.read_checked(id, model, answer, width, height, None)
+            .await;
+    }
+
+    /// As `read`, with how the answer held up when the diagram drawn from
+    /// it was compared with the picture, when that was done (ADR 0063).
+    pub async fn read_checked(
         &self,
         id: String,
         model: String,

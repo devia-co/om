@@ -256,7 +256,7 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         app.next_to_read().map(|entry| entry.id),
         Some(newer.clone())
     );
-    app.read(newer.clone(), "reader-1".into(), None, 800, 400, None)
+    app.read(newer.clone(), "reader-1".into(), None, 800, 400)
         .await;
     assert_eq!(
         app.next_to_read().map(|entry| entry.id),
@@ -268,7 +268,6 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         Some("no idea".into()),
         800,
         400,
-        None,
     )
     .await;
     assert_eq!(app.next_to_read(), None);
@@ -286,7 +285,6 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         Some(answer().to_string()),
         800,
         400,
-        None,
     )
     .await;
     let state = app.state();
@@ -329,7 +327,7 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         app.next_to_read().map(|entry| entry.id),
         Some(newer.clone())
     );
-    app.read(
+    app.read_checked(
         older.clone(),
         "reader-2".into(),
         Some(answer().to_string()),
@@ -373,7 +371,7 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
     assert!(app.state().timeline_problem.is_some());
     app.refresh().await;
     assert_eq!(app.state().timeline_problem, None);
-    app.read(newer.clone(), "reader-1".into(), None, 800, 400, None)
+    app.read(newer.clone(), "reader-1".into(), None, 800, 400)
         .await;
 
     // A picture the server does not know: said no, and nothing changes.
@@ -383,7 +381,6 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         Some(answer().to_string()),
         800,
         400,
-        None,
     )
     .await;
     assert_eq!(app.state().phase, Phase::SignedIn);
@@ -397,7 +394,6 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         Some(answer().to_string()),
         800,
         400,
-        None,
     )
     .await;
     assert_eq!(app.state().phase, Phase::SignedOut);
@@ -410,7 +406,6 @@ async fn the_app_has_the_newest_waiting_picture_read_and_tells_the_server() {
         Some(answer().to_string()),
         800,
         400,
-        None,
     )
     .await;
     assert_eq!(app.state().phase, Phase::SignedOut);
