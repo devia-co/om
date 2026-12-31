@@ -134,31 +134,57 @@ const CHECK_INSTRUCTIONS: &str = "\
 You check a description of a diagram against the picture it was made from. \
 You are given two pictures: the original, and a plain drawing that a \
 program made from the description alone. Whatever the drawing lacks or has \
-wrong, the description lacks or has wrong.
+wrong, the description lacks or has wrong. Assume there are differences \
+until you have looked for each thing and found it: a drawing made this way \
+nearly always misses something.
 
-The drawing is always plainer than the original. Do not report differences \
-of style: typefaces, letter sizes, line thickness, exact shades, exact \
-sizes, small shifts in position, or words that overlap or are cut short \
-because of how the program draws.
+Open both pictures. Then go through the original from top to bottom and \
+left to right, and write `inventory`: one entry for every box, every arrow \
+or line between things, every number or label on an arrow, every title, \
+every loose line of words, and every entry of a legend or list. For each, \
+`thing` says what it is by the words on it (for an arrow: from what to \
+what, and its number or label if it has one), and `in_drawing` says what \
+you found when you looked for that very thing in the drawing: `same`, \
+`different` (say how in `note`), or `missing`. Do not write `same` without \
+having found it. Then look through the drawing for anything the original \
+does not have, and list each in `only_in_drawing`.
 
-Report every difference of content or arrangement: a box, word, arrow, \
-number or label that is in one and not in the other; words that differ, \
-even by one letter; an arrow that joins other things or points the other \
-way; a number or label on a different arrow; a colour of another family; \
-a thing that is clearly somewhere else relative to its neighbours, or \
-inside another group.
+The drawing is always plainer than the original. These are not \
+differences: typefaces, letter sizes, line thickness, exact shades, exact \
+sizes, small shifts in position. Words that are cut short or hidden under \
+something else in the drawing are differences only if they cannot be read \
+at all.
 
-`differences`: one short sentence for each, saying what the original shows \
-and what the drawing shows instead, naming things by the words on them so \
-that they can be found. `same`: true only when there are none.";
+These are differences: a thing that is in one picture and not in the \
+other; words that differ, even by one letter; an arrow that joins other \
+things or points the other way; a number or label on a different arrow, or \
+missing from its arrow; a colour of another family; a thing that is \
+clearly somewhere else relative to its neighbours, or inside another \
+group.
+
+`differences`: one short sentence for each entry that is `different` or \
+`missing` and for each thing only in the drawing, saying what the original \
+shows and what the drawing shows instead, naming things by the words on \
+them so that they can be found. `same`: true only when there are none.";
 
 const CHECK_SCHEMA: &str = r##"{
   "type": "object",
   "additionalProperties": false,
-  "required": ["same", "differences"],
+  "required": ["inventory", "only_in_drawing", "differences", "same"],
   "properties": {
-    "same": {"type": "boolean"},
-    "differences": {"type": "array", "items": {"type": "string"}}
+    "inventory": {"type": "array", "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["thing", "in_drawing", "note"],
+      "properties": {
+        "thing": {"type": "string"},
+        "in_drawing": {"type": "string", "enum": ["same", "different", "missing"]},
+        "note": {"type": "string"}
+      }
+    }},
+    "only_in_drawing": {"type": "array", "items": {"type": "string"}},
+    "differences": {"type": "array", "items": {"type": "string"}},
+    "same": {"type": "boolean"}
   }
 }"##;
 
@@ -223,7 +249,8 @@ pub struct Verdict {
 
 /// What is made of a checker's answer. Nothing when it is not in the shape
 /// asked for. An answer that names differences does not match, whatever
-/// else it says.
+/// else it says. The list it was made to write of everything it looked for
+/// is there to make it look, and is not kept.
 #[uniffi::export]
 pub fn verdict(answer: String) -> Option<Verdict> {
     #[derive(Deserialize)]

@@ -446,11 +446,23 @@ fn a_checker_is_asked_to_compare_the_picture_with_the_drawing_and_answers_in_one
     assert!(
         asked
             .instructions
-            .contains("Do not report differences of style")
+            .contains("These are not differences: typefaces")
     );
     assert!(asked.instructions.contains("even by one letter"));
+    assert!(
+        asked
+            .instructions
+            .contains("Do not write `same` without having found it.")
+    );
     let schema: Value = serde_json::from_str(&asked.schema).unwrap();
-    assert_eq!(schema["required"], json!(["same", "differences"]));
+    assert_eq!(
+        schema["required"],
+        json!(["inventory", "only_in_drawing", "differences", "same"])
+    );
+    assert_eq!(
+        schema["properties"]["inventory"]["items"]["properties"]["in_drawing"]["enum"],
+        json!(["same", "different", "missing"])
+    );
     assert_eq!(schema["additionalProperties"], false);
     // It is not what a reader is asked.
     assert_ne!(asked, asking());
@@ -537,6 +549,17 @@ fn a_checkers_answer_matches_only_when_it_says_so_and_names_no_difference() {
         },
         0
     ));
+    // What it listed on the way is not looked at.
+    assert_eq!(
+        said(json!({
+            "inventory": [{ "thing": "Kettle", "in_drawing": "same", "note": "" }],
+            "only_in_drawing": [], "same": true, "differences": [],
+        })),
+        Some(Verdict {
+            matches: true,
+            differences: vec![]
+        })
+    );
     assert_eq!(verdict("They look alike.".into()), None);
     assert_eq!(said(json!({ "same": true })), None);
 }
