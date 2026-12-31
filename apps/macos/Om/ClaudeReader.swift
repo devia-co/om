@@ -114,8 +114,9 @@ struct ClaudeReader: PictureReader {
 /// and never starts a program.
 struct StandInReader: PictureReader {
     func read(_ picture: Data, type: String, asking: PictureAsking) async -> PictureAnswer? {
-        // Long enough for "waiting to be read" to be seen on screen.
-        try? await Task.sleep(for: .seconds(2))
+        // Long enough for a journey to see "waiting to be read" on screen
+        // before it goes.
+        try? await Task.sleep(for: .seconds(6))
         let seen = #"""
             {"description":"A sketch of making tea: the kettle fills the teapot.","is_diagram":true,
              "shapes":[
