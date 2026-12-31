@@ -953,6 +953,36 @@
           }
         }
       }
+    },
+    "Checked against the picture: the description matches it.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificada contra a imagem: a descrição corresponde."
+          }
+        }
+      }
+    },
+    "Checked against the picture: differences remain.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verificada contra a imagem: ficaram diferenças."
+          }
+        }
+      }
+    },
+    "Differs: %@": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Difere: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

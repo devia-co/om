@@ -176,6 +176,7 @@ public final class AppModel {
     private let now: () -> Date
     private let dateTaken: (Data) -> Date?
     private let reader: (any PictureReader)?
+    private let drawer: (any DiagramDrawer)?
     private let preferences: (any Preferences)?
     static let copiedScopeKey = "copy.scope"
     static let copyFolderKey = "copy.folder"
@@ -192,11 +193,13 @@ public final class AppModel {
     ///   - dateTaken: when a picture says it was taken, if it says.
     ///   - reader: what reads pictures, if this device has something that
     ///     can.
+    ///   - drawer: what draws a diagram as a picture, for a reading to be
+    ///     checked by. Without one, readings are kept unchecked.
     ///   - preferences: where the choice of what to copy to disk is kept.
     public init(
         server: URL, folder: URL, sessions: any SessionStore, microphone: any Microphone, player: any Player,
         now: @escaping () -> Date, dateTaken: @escaping (Data) -> Date?, reader: (any PictureReader)? = nil,
-        preferences: (any Preferences)? = nil
+        drawer: (any DiagramDrawer)? = nil, preferences: (any Preferences)? = nil
     ) {
         let watching = Watching()
         var address = server.absoluteString
@@ -210,6 +213,7 @@ public final class AppModel {
         self.now = now
         self.dateTaken = dateTaken
         self.reader = reader
+        self.drawer = drawer
         self.preferences = preferences
         // What was chosen last time is copied this time too.
         copiedScope = preferences?.text(for: Self.copiedScopeKey)
@@ -291,14 +295,51 @@ public final class AppModel {
         defer { isReadingPictures = false }
         while let next = core.nextToRead(), let blob = next.blob {
             var answer: PictureAnswer?
+            var check: OmRust.Check?
             if let picture = await core.file(hash: blob.hash) {
                 answer = await reader.read(picture, type: blob.mime, asking: .standard)
+                if let first = answer {
+                    (answer, check) = await checked(first, of: picture, type: blob.mime, by: reader)
+                }
             }
-            await core.read(
+            await core.readChecked(
                 id: next.id, model: answer?.model ?? "", answer: answer?.text,
-                width: UInt32(answer?.width ?? 0), height: UInt32(answer?.height ?? 0))
+                width: UInt32(answer?.width ?? 0), height: UInt32(answer?.height ?? 0), check: check)
             sync()
         }
+    }
+
+    /// Checks a reader's answer about a diagram: draws the diagram from the
+    /// answer, has the drawing compared with the picture, and has the
+    /// picture read again with what differed, for as long as the core says
+    /// to (ADR 0063). Gives the answer to keep and how it held up; no check
+    /// when the picture is no diagram, nothing here draws, or the last
+    /// answer could not be compared.
+    private func checked(
+        _ first: PictureAnswer, of picture: Data, type: String, by reader: any PictureReader
+    ) async -> (PictureAnswer, OmRust.Check?) {
+        var answer = first
+        var check: OmRust.Check?
+        var corrections: UInt32 = 0
+        while let drawer,
+            let diagram = OmRust.drawing(answer: answer.text, width: UInt32(answer.width), height: UInt32(answer.height)),
+            let drawn = drawer.picture(of: Diagram(diagram)),
+            let said = await reader.compare(picture, with: drawn, asking: .checking),
+            let found = OmRust.verdict(answer: said.text)
+        {
+            check = OmRust.Check(
+                matches: found.matches, differences: found.differences, model: said.model, corrections: corrections)
+            guard
+                OmRust.corrects(found: found, corrections: corrections),
+                let better = await reader.read(
+                    picture, type: type, asking: .standard, correcting: answer.text, differences: found.differences)
+            else { break }
+            // What was found was about the earlier answer, not this one.
+            answer = better
+            check = nil
+            corrections += 1
+        }
+        return (answer, check)
     }
 
     // MARK: Recording

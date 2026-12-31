@@ -24,22 +24,25 @@ private struct World {
 
     init(
         session: String? = nil, folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil },
-        reader: (any PictureReader)? = nil, preferences: (any Preferences)? = nil, stub: StubServer? = nil
+        reader: (any PictureReader)? = nil, drawer: (any DiagramDrawer)? = nil,
+        preferences: (any Preferences)? = nil, stub: StubServer? = nil
     ) throws {
         self.stub = try stub ?? StubServer()
         sessions = FakeSessions(session)
         model = AppModel(
             server: self.stub.url, folder: folder, sessions: sessions, microphone: microphone, player: player,
-            now: { World.now }, dateTaken: dateTaken, reader: reader, preferences: preferences)
+            now: { World.now }, dateTaken: dateTaken, reader: reader, drawer: drawer, preferences: preferences)
     }
 
     /// A model that has signed in.
     static func signedIn(
         folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil },
-        reader: (any PictureReader)? = nil, preferences: (any Preferences)? = nil, stub: StubServer? = nil
+        reader: (any PictureReader)? = nil, drawer: (any DiagramDrawer)? = nil,
+        preferences: (any Preferences)? = nil, stub: StubServer? = nil
     ) async throws -> World {
         let world = try World(
-            folder: folder, dateTaken: dateTaken, reader: reader, preferences: preferences, stub: stub)
+            folder: folder, dateTaken: dateTaken, reader: reader, drawer: drawer, preferences: preferences,
+            stub: stub)
         await world.model.start()
         await world.model.signIn(code: StubServer.rightCode)
         return world
@@ -646,6 +649,98 @@ extension AppModel {
         #expect(reader.shown.map(\.type) == ["image/jpeg"])
         #expect(world.model.entries.first { $0.id == harbour.id }?.description != nil)
         #expect(world.model.entries.first { $0.id != harbour.id }?.reading == nil)
+    }
+
+    @Test func aDiagramsDescriptionIsCheckedByDrawingItAndComparingWithThePicture() async throws {
+        let reader = FakeReader()
+        let drawer = FakeDrawer()
+        let world = try await World.signedIn(reader: reader, drawer: drawer)
+
+        // Alike at the first look: kept as read, and said to match.
+        await world.model.offerAndAdd([pngPicture])
+        await world.model.readPictures()
+        #expect(drawer.drawn == 1)
+        #expect(reader.compared.count == 1)
+        #expect(reader.compared[0].picture == pngPicture)
+        #expect(reader.compared[0].drawing == Data("a drawing of 1 shape(s)".utf8))
+        #expect(reader.compared[0].instructions.contains("Do not report differences of style"))
+        #expect(reader.compared[0].question.contains("/somewhere/picture.png"))
+        #expect(reader.compared[0].question.contains("/somewhere/drawing.png"))
+        #expect(reader.corrected.isEmpty)
+        var shown = try #require(world.model.entries.first?.description)
+        #expect(shown.text == "A kettle and a teapot.")
+        #expect(shown.check == Check(matches: true, differences: [], corrections: 0))
+
+        // Different, then alike: read again once with what differed and the
+        // earlier answer, and the second answer is the one kept.
+        reader.verdicts = [#"{"same":false,"differences":["the lid is missing"]}"#]
+        await world.model.readAgain(try #require(world.model.entries.first))
+        #expect(reader.corrected.count == 1)
+        #expect(reader.corrected[0].differences == ["the lid is missing"])
+        #expect(reader.corrected[0].earlier.contains("A kettle and a teapot."))
+        #expect(reader.corrected[0].question.contains("- the lid is missing"))
+        #expect(reader.corrected[0].question.contains("/somewhere/earlier.json"))
+        shown = try #require(world.model.entries.first?.description)
+        #expect(shown.text == "A kettle and a teapot, read again 1.")
+        #expect(shown.check == Check(matches: true, differences: [], corrections: 1))
+
+        // Different every time: read again twice and no more, and what
+        // still differs is kept with the last answer.
+        let differing = #"{"same":false,"differences":["arrow 3 points the other way"]}"#
+        reader.verdicts = [differing, differing, differing]
+        await world.model.readAgain(try #require(world.model.entries.first))
+        #expect(reader.corrected.count == 3)
+        #expect(reader.compared.count == 6)
+        shown = try #require(world.model.entries.first?.description)
+        #expect(shown.text == "A kettle and a teapot, read again 3.")
+        #expect(shown.check == Check(matches: false, differences: ["arrow 3 points the other way"], corrections: 2))
+    }
+
+    @Test func aReadingThatCannotBeCheckedIsKeptWithoutACheck() async throws {
+        // Nothing here draws.
+        let reader = FakeReader()
+        var world = try await World.signedIn(reader: reader)
+        await world.model.offerAndAdd([pngPicture])
+        await world.model.readPictures()
+        #expect(reader.compared.isEmpty)
+        var shown = try #require(world.model.entries.first?.description)
+        #expect(shown.check == nil)
+
+        // The drawing fails; the checker gives no answer, or one that is
+        // not in the shape asked for.
+        let drawer = FakeDrawer()
+        world = try await World.signedIn(reader: reader, drawer: drawer)
+        await world.model.offerAndAdd([pngPicture])
+        drawer.isBroken = true
+        await world.model.readPictures()
+        #expect(reader.compared.isEmpty)
+        drawer.isBroken = false
+        for verdict in [nil, "They look alike."] {
+            reader.verdicts = [verdict]
+            await world.model.readAgain(try #require(world.model.entries.first))
+            shown = try #require(world.model.entries.first?.description)
+            #expect(shown.text == "A kettle and a teapot.")
+            #expect(shown.check == nil)
+        }
+
+        // Read again, and then the new answer cannot be compared: it is
+        // kept, and nothing is said of the check made on the earlier one.
+        reader.verdicts = [#"{"same":false,"differences":["the lid is missing"]}"#, nil]
+        await world.model.readAgain(try #require(world.model.entries.first))
+        #expect(reader.corrected.count == 1)
+        shown = try #require(world.model.entries.first?.description)
+        #expect(shown.text == "A kettle and a teapot, read again 1.")
+        #expect(shown.check == nil)
+
+        // Differences, and the reader gives nothing when asked again: the
+        // answer it had is kept, with what differs.
+        reader.verdicts = [#"{"same":false,"differences":["the lid is missing"]}"#]
+        reader.correctsWhenAsked = false
+        await world.model.readAgain(try #require(world.model.entries.first))
+        #expect(reader.corrected.count == 2)
+        shown = try #require(world.model.entries.first?.description)
+        #expect(shown.text == "A kettle and a teapot.")
+        #expect(shown.check == Check(matches: false, differences: ["the lid is missing"], corrections: 0))
     }
 
     @Test func aPictureIsNotReadTwiceAtOnce() async throws {

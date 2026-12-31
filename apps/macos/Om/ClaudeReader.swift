@@ -19,6 +19,39 @@ struct ClaudeReader: PictureReader {
     ]
 
     func read(_ picture: Data, type: String, asking: PictureAsking) async -> PictureAnswer? {
+        await ask(asking, about: picture) { folder in
+            asking.question(about: Self.path(of: "picture.png", in: folder))
+        }
+    }
+
+    func read(
+        _ picture: Data, type: String, asking: PictureAsking, correcting earlier: String, differences: [String]
+    ) async -> PictureAnswer? {
+        await ask(asking, about: picture, with: ["earlier.json": Data(earlier.utf8)]) { folder in
+            asking.correction(
+                about: Self.path(of: "picture.png", in: folder), earlier: Self.path(of: "earlier.json", in: folder),
+                differences: differences)
+        }
+    }
+
+    func compare(_ picture: Data, with drawing: Data, asking: PictureAsking) async -> PictureAnswer? {
+        await ask(asking, about: picture, with: ["drawing.png": drawing]) { folder in
+            asking.comparison(
+                of: Self.path(of: "picture.png", in: folder), with: Self.path(of: "drawing.png", in: folder))
+        }
+    }
+
+    private static func path(of name: String, in folder: URL) -> String {
+        folder.appending(path: name).path(percentEncoded: false)
+    }
+
+    /// Starts Claude Code in a folder that holds the picture as
+    /// `picture.png` and the `others` under their names, asks it what
+    /// `question` makes of that folder, and gives its answer in the shape
+    /// `asking` asks for. The size given is the picture's as it was shown.
+    private func ask(
+        _ asking: PictureAsking, about picture: Data, with others: [String: Data] = [:], question: (URL) -> String
+    ) async -> PictureAnswer? {
         guard
             let program = Self.places.first(where: { FileManager.default.isExecutableFile(atPath: $0.path(percentEncoded: false)) }),
             let shown = Self.upright(picture)
@@ -31,6 +64,9 @@ struct ClaudeReader: PictureReader {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try shown.png.write(to: file)
+            for (name, other) in others {
+                try other.write(to: folder.appending(path: name))
+            }
         } catch {
             return nil
         }
@@ -39,7 +75,7 @@ struct ClaudeReader: PictureReader {
         process.executableURL = program
         process.currentDirectoryURL = folder
         process.arguments = [
-            "-p", asking.question(about: file.path(percentEncoded: false)),
+            "-p", question(folder),
             "--system-prompt", asking.instructions,
             // Only the tool that opens a file; none of the user's settings,
             // connectors or instructions, which would be carried along with
@@ -48,7 +84,7 @@ struct ClaudeReader: PictureReader {
             "--strict-mcp-config", "--mcp-config", #"{"mcpServers":{}}"#,
             "--setting-sources", "project",
             "--output-format", "json", "--json-schema", asking.schema,
-            "--no-session-persistence", "--max-turns", "4", "--model", "sonnet",
+            "--no-session-persistence", "--max-turns", "6", "--model", "sonnet",
         ]
         var environment = ProcessInfo.processInfo.environment
         environment["ANTHROPIC_API_KEY"] = nil
@@ -128,5 +164,16 @@ struct StandInReader: PictureReader {
              "doubts":["a word under the teapot"]}
             """#
         return PictureAnswer(text: seen, model: "stand-in reader", width: 400, height: 240)
+    }
+
+    func read(
+        _ picture: Data, type: String, asking: PictureAsking, correcting earlier: String, differences: [String]
+    ) async -> PictureAnswer? {
+        await read(picture, type: type, asking: asking)
+    }
+
+    /// Finds the drawing and the picture alike, at once.
+    func compare(_ picture: Data, with drawing: Data, asking: PictureAsking) async -> PictureAnswer? {
+        PictureAnswer(text: #"{"same":true,"differences":[]}"#, model: "stand-in checker", width: 0, height: 0)
     }
 }

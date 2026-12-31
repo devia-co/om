@@ -264,6 +264,9 @@ final class OmUITests: XCTestCase {
         XCTAssertTrue(element("detail.reading", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(element("detail.description", in: app).waitForExistence(timeout: 20))
         XCTAssertTrue(text(of: element("detail.description", in: app)).contains("the kettle fills the teapot"))
+        // The app drew the diagram from the description and had it compared
+        // with the picture, without being asked.
+        XCTAssertTrue(text(of: element("detail.check", in: app)).contains("matches"))
         XCTAssertTrue(text(of: element("detail.doubt", in: app)).contains("a word under the teapot"))
         XCTAssertFalse(element("detail.reading", in: app).exists)
         // The diagram is drawn again from the description only on request,

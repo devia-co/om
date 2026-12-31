@@ -1,5 +1,7 @@
+import ImageIO
 import OmCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What a reader saw in a picture: the description in prose and what the
 /// reader was unsure of. The picture itself is what is looked at; a diagram
@@ -38,6 +40,27 @@ struct PictureDescription: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("detail.doubt")
+            }
+            if let check = description.check {
+                // The diagram drawn from the description was compared with
+                // the picture by a reader, not by the owner (ADR 0063).
+                if check.matches {
+                    Label("Checked against the picture: the description matches it.", systemImage: "checkmark.seal")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("detail.check")
+                } else {
+                    Label("Checked against the picture: differences remain.", systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("detail.check")
+                    ForEach(check.differences, id: \.self) { difference in
+                        Text("Differs: \(difference)")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("detail.difference")
+                    }
+                }
             }
             Text("Read by \(description.model)")
                 .font(.caption)
@@ -228,5 +251,22 @@ struct DiagramView: View {
         head.addLine(to: CGPoint(x: tip.x - long * cos(angle + spread), y: tip.y - long * sin(angle + spread)))
         head.closeSubpath()
         context.fill(head, with: .color(ink))
+    }
+}
+
+/// Draws a diagram off screen, as the window would, for its description to
+/// be checked against the picture it came from.
+struct CanvasDrawer: DiagramDrawer {
+    @MainActor func picture(of diagram: Diagram) -> Data? {
+        let renderer = ImageRenderer(content: DiagramView(diagram: diagram).frame(width: 1100))
+        // Large enough for small words to be read.
+        renderer.scale = 1.5
+        let png = NSMutableData()
+        guard
+            let image = renderer.cgImage,
+            let destination = CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? png as Data : nil
     }
 }

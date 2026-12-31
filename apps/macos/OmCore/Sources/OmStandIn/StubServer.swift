@@ -322,9 +322,10 @@ public final class StubServer: Sendable {
         else {
             return ("422 Unprocessable Content", "")
         }
-        let kept: [String: Any] = [
+        var kept: [String: Any] = [
             "text": text, "model": model, "diagram": sent["diagram"] ?? NSNull(), "doubts": sent["doubts"] ?? [String](),
         ]
+        kept["check"] = sent["check"]
         let description = String(decoding: try! JSONSerialization.data(withJSONObject: kept), as: UTF8.self)
         return uploads.withLock { state in
             guard let index = state.entries.firstIndex(where: { $0.id == id && $0.kind == "image" }) else {
