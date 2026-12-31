@@ -663,7 +663,7 @@ extension AppModel {
         #expect(reader.compared.count == 1)
         #expect(reader.compared[0].picture == pngPicture)
         #expect(reader.compared[0].drawing == Data("a drawing of 1 shape(s)".utf8))
-        #expect(reader.compared[0].instructions.contains("Do not report differences of style"))
+        #expect(reader.compared[0].instructions.contains("These are not differences: typefaces"))
         #expect(reader.compared[0].question.contains("/somewhere/picture.png"))
         #expect(reader.compared[0].question.contains("/somewhere/drawing.png"))
         #expect(reader.corrected.isEmpty)
