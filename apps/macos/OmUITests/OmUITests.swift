@@ -311,7 +311,9 @@ final class OmUITests: XCTestCase {
 
     @MainActor
     func testAnnotatesAPictureByTextAndByVoice() {
-        let app = launch()
+        // The picture is left unread here: what it shows arriving a few
+        // seconds in would push the notes down while they are clicked.
+        let app = launch(readsPictures: false)
         signIn(to: app)
         element("toolbar.addpictures", in: app).click()
         XCTAssertTrue(element("offered.add", in: app).waitForExistence(timeout: 5), "the pictures are shown first")
@@ -634,8 +636,13 @@ final class OmUITests: XCTestCase {
     /// the microphone: recording gives a prepared file (or, with
     /// `audio: "refused"`, behaves as if the microphone had been refused).
     @MainActor
-    private func launch(serverURL: String? = nil, audio: String = "fixture") -> XCUIApplication {
+    private func launch(
+        serverURL: String? = nil, audio: String = "fixture", readsPictures: Bool = true
+    ) -> XCUIApplication {
         let app = XCUIApplication()
+        if !readsPictures {
+            app.launchEnvironment["OM_READER"] = "none"
+        }
         app.launchEnvironment["OM_SERVER_URL"] = serverURL ?? server.url.absoluteString
         app.launchEnvironment["OM_SESSION"] = "memory"
         app.launchEnvironment["OM_REFRESH_SECONDS"] = "1"

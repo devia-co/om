@@ -29,6 +29,12 @@ import Testing
         #expect(try AppEnvironment(variables: ["OM_AUDIO": "refused"]).audio == .refused)
     }
 
+    @Test func readsPicturesUnlessToldNotTo() throws {
+        #expect(try AppEnvironment(variables: [:]).readsPictures)
+        #expect(try AppEnvironment(variables: ["OM_READER": "anything"]).readsPictures)
+        #expect(try !AppEnvironment(variables: ["OM_READER": "none"]).readsPictures)
+    }
+
     @Test func opensTheFilePanelForPicturesUnlessToldOtherwise() throws {
         #expect(try !AppEnvironment(variables: [:]).addsPreparedPicture)
         #expect(try !AppEnvironment(variables: ["OM_PICTURES": "anything"]).addsPreparedPicture)

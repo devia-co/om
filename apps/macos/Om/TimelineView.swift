@@ -339,9 +339,15 @@ private struct EntryDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(entry.occurredAt, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute())
-                    .font(.title2)
-                    .accessibilityIdentifier("detail.date")
+                // The scope shares the date's line, so that it takes no
+                // room from what is under it.
+                HStack(alignment: .firstTextBaseline) {
+                    Text(entry.occurredAt, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute())
+                        .font(.title2)
+                        .accessibilityIdentifier("detail.date")
+                    Spacer()
+                    ScopeRow(model: model, entry: entry)
+                }
                 if let parentID = entry.parentID {
                     Button("Show the Entry This Is About", systemImage: "arrowshape.turn.up.left") {
                         model.selection = parentID
@@ -349,7 +355,6 @@ private struct EntryDetailView: View {
                     .disabled(!model.entries.contains { $0.id == parentID })
                     .accessibilityIdentifier("detail.parent")
                 }
-                ScopeRow(model: model, entry: entry)
                 if let length = entry.lengthText {
                     Label(length, systemImage: "waveform")
                         .foregroundStyle(.secondary)
