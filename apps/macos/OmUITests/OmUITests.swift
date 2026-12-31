@@ -266,7 +266,8 @@ final class OmUITests: XCTestCase {
         // again.
         XCTAssertEqual(server.readingCount, 1)
         element("detail.readagain", in: app).click()
-        XCTAssertTrue(eventually { server.readingCount == 2 })
+        // The stand-in reader takes six seconds, as the first time.
+        XCTAssertTrue(eventually(within: 20) { server.readingCount == 2 })
         XCTAssertTrue(element("detail.readagain", in: app).waitForExistence(timeout: 20))
         XCTAssertTrue(element("detail.diagram", in: app).exists)
 
@@ -671,10 +672,11 @@ final class OmUITests: XCTestCase {
         field.typeText(code + "\n")
     }
 
-    /// Waits up to five seconds for something to become true.
+    /// Waits up to five seconds, or as many as said, for something to
+    /// become true.
     @MainActor
-    private func eventually(_ condition: () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(5)
+    private func eventually(within seconds: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
         while Date() < deadline {
             if condition() { return true }
             Thread.sleep(forTimeInterval: 0.2)
