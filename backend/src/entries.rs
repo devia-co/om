@@ -98,6 +98,11 @@ pub struct NewEntry {
     /// The earlier entry this one annotates.
     #[serde(default)]
     pub parent_id: Option<Uuid>,
+    /// For an `image`: `false` leaves the picture unread, so that nothing
+    /// describes it until that is asked for (`POST /entries/{id}/reading`).
+    /// Absent or `true`, it waits to be read as soon as it is created.
+    #[serde(default)]
+    pub read: Option<bool>,
 }
 
 /// An entry as shown in the timeline.
@@ -475,7 +480,7 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
         == 1;
     let job = match new.kind.as_str() {
         VOICE => Some(TRANSCRIBE),
-        IMAGE => Some(READ),
+        IMAGE if new.read != Some(false) => Some(READ),
         _ => None,
     };
     if let (true, Some(job)) = (inserted, job) {

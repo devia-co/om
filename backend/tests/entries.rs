@@ -866,6 +866,60 @@ async fn describe(client: &Client, id: &str, model: &str, searched: &str, detail
     .unwrap();
 }
 
+#[tokio::test]
+async fn a_picture_left_unread_is_not_queued_to_be_read_until_that_is_asked() {
+    let client = Client::signed_in().await;
+    let file = picture("image/png", "a photograph");
+    client.upload_as("image/png", &file).await;
+    let waiting = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM jobs WHERE kind = 'read'")
+            .fetch_one(&client.database.app)
+            .await
+            .unwrap()
+    };
+    let new = |number: u32, read: Value| {
+        json!({
+            "id": id(number), "kind": "image", "occurred_at": "2026-12-29T15:00:00Z",
+            "blob_hash": sha256(&file), "read": read,
+        })
+    };
+
+    let unread = client.created(new(1, json!(false))).await;
+    assert_eq!(
+        (&unread["reading"], &unread["description"]),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(waiting().await, 0);
+    // Sent again, it is the same entry and is still left alone.
+    let again = client.create(new(1, json!(false))).await;
+    assert_eq!(again.status, StatusCode::OK);
+    assert_eq!(again.json()["reading"], Value::Null);
+    assert_eq!(waiting().await, 0);
+
+    // Said to be read, or nothing said: it waits at once.
+    assert_eq!(
+        client.created(new(2, json!(true))).await["reading"],
+        "waiting"
+    );
+    assert_eq!(
+        client.created(new(3, Value::Null)).await["reading"],
+        "waiting"
+    );
+    assert_eq!(waiting().await, 2);
+
+    // Asked for later, the unread one waits like the others.
+    let asked = client
+        .send(
+            "POST",
+            &format!("/entries/{}/reading", id(1)),
+            None,
+            Vec::new(),
+        )
+        .await;
+    assert_eq!(asked.status, StatusCode::NO_CONTENT);
+    assert_eq!(waiting().await, 3);
+}
+
 async fn a_picture(client: &Client, number: u32) -> String {
     let file = picture("image/png", &format!("picture {number}"));
     assert_eq!(

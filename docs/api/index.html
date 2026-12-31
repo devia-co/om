@@ -1120,6 +1120,13 @@
             ],
             "format": "uuid",
             "description": "The earlier entry this one annotates."
+          },
+          "read": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "For an `image`: `false` leaves the picture unread, so that nothing\ndescribes it until that is asked for (`POST /entries/{id}/reading`).\nAbsent or `true`, it waits to be read as soon as it is created."
           }
         }
       },

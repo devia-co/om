@@ -26,6 +26,9 @@ pub struct Kept {
     pub parent_id: Option<String>,
     /// Typed words.
     pub body: Option<String>,
+    /// A picture that is not to be read until that is asked for.
+    #[serde(default)]
+    pub leave_unread: bool,
 }
 
 pub struct Outbox {

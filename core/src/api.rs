@@ -200,6 +200,24 @@ impl Client {
     /// Creates an entry. Asking twice with the same entry gives the same
     /// entry, not two.
     pub async fn create_entry(&self, entry: NewEntry, token: String) -> Result<Entry, Error> {
+        self.create(serde_json::json!(entry), token).await
+    }
+
+    /// Creates the entry of a picture that is left unread: the server has
+    /// nothing describe it until that is asked for.
+    pub async fn create_picture_unread(
+        &self,
+        entry: NewEntry,
+        token: String,
+    ) -> Result<Entry, Error> {
+        let mut entry = serde_json::json!(entry);
+        entry["read"] = false.into();
+        self.create(entry, token).await
+    }
+}
+
+impl Client {
+    async fn create(&self, entry: serde_json::Value, token: String) -> Result<Entry, Error> {
         let request = self
             .http
             .post(format!("{}/entries", self.base))
@@ -209,9 +227,7 @@ impl Client {
             .ok()
             .ok_or(Error::Unexpected { status })
     }
-}
 
-impl Client {
     /// Tells the server what a picture shows, as a reader saw it. The
     /// picture then no longer waits to be read.
     pub async fn describe(&self, id: &str, reading: &Reading, token: String) -> Result<(), Error> {
