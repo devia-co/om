@@ -168,6 +168,17 @@ class EndToEndTest {
         waitFor("timeline.picture")
         look()
 
+        // The picture by itself: the server reads it, and what it shows
+        // appears under it, with the diagram drawn again.
+        screen.onAllNodesWithTag("timeline.entry").onFirst().performClick()
+        waitFor("detail")
+        waitFor("detail.diagram")
+        screen.onNodeWithText("A sketch of making tea: the kettle fills the teapot.").assertExists()
+        screen.onNodeWithText("Unsure: a word under the teapot").assertExists()
+        look()
+        screen.onNodeWithTag("detail.back").performClick()
+        waitFor("timeline.list")
+
         // Something that is no picture is said to be none, and not kept.
         picture.writeText("a letter")
         (instrumentation.targetContext.applicationContext as OmApplication).om.addPictures(listOf(Uri.fromFile(picture)))

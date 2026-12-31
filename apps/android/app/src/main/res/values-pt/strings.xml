@@ -10,6 +10,10 @@
     <string name="nothing_yet">Ainda não há nada aqui.</string>
     <string name="nothing_found">Nenhuma entrada menciona isso.</string>
     <string name="transcribing">A transcrever…</string>
+    <string name="reading">À espera de ser lida.</string>
+    <string name="reading_failed">Não foi possível ler a imagem.</string>
+    <string name="what_it_shows">O que mostra</string>
+    <string name="unsure_of">Com dúvida: %1$s</string>
     <string name="voice_note">Nota de voz</string>
     <string name="picture">Imagem</string>
     <string name="about_another">Sobre outra entrada</string>
