@@ -606,3 +606,50 @@ fn a_player_is_a_page_and_what_it_says_and_is_asked() {
     assert_eq!(clock(65_999), "1:05");
     assert_eq!(clock(3_723_000), "1:02:03");
 }
+
+#[test]
+fn an_editor_is_a_page_holding_the_text_and_what_it_says_is_read() {
+    use om_core::editor::{EditorSaid, editor_page, editor_said};
+
+    // The page holds the editor and the text, to be written in or only read.
+    let writing = editor_page("# Tea\n\n- [ ] kettle".to_string(), true);
+    assert!(writing.contains(r##"var TEXT = "# Tea\n\n- [ ] kettle";"##));
+    assert!(writing.contains("var EDITABLE = true;"));
+    assert!(writing.contains("window.Milkdown"));
+    let reading = editor_page(String::new(), false);
+    assert!(reading.contains(r#"var TEXT = "";"#));
+    assert!(reading.contains("var EDITABLE = false;"));
+    for page in [&writing, &reading] {
+        for place in ["/*TEXT*/", "/*EDITABLE*/", "/*MILKDOWN*/"] {
+            assert!(!page.contains(place), "{place} was left unfilled");
+        }
+    }
+
+    // Nothing written in a note ends the script it is carried in, is taken
+    // for a place to fill, or breaks the line it is on.
+    let sly = "</script><script>alert(1)</script> /*EDITABLE*/ \"quoted\" \u{2028}\u{2029}";
+    let page = editor_page(sly.to_string(), true);
+    assert_eq!(
+        page.matches("</script>").count(),
+        writing.matches("</script>").count()
+    );
+    assert!(page.contains(
+        r#"var TEXT = "\u003c/script>\u003cscript>alert(1)\u003c/script> /*EDITABLE*/ \"quoted\" \u2028\u2029";"#
+    ));
+
+    // What the page says.
+    let said = |text: &str| editor_said(text.to_string());
+    assert_eq!(said(r#"{"kind":"ready"}"#), Some(EditorSaid::Ready));
+    assert_eq!(
+        said(r##"{"kind":"changed","text":"# Tea"}"##),
+        Some(EditorSaid::Changed {
+            text: "# Tea".to_string()
+        })
+    );
+    assert_eq!(
+        said(r#"{"kind":"height","px":240}"#),
+        Some(EditorSaid::Height { px: 240 })
+    );
+    assert_eq!(said(r#"{"kind":"at","at_ms":1,"playing":true}"#), None);
+    assert_eq!(said("nonsense"), None);
+}

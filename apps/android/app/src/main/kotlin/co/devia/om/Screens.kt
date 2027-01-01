@@ -671,29 +671,6 @@ private fun AddLink(onAdd: (String, String) -> Unit, onCancel: () -> Unit) {
     )
 }
 
-@Composable
-private fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit) {
-    var words by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = { Text(stringResource(R.string.write_note)) },
-        text = {
-            OutlinedTextField(
-                value = words,
-                onValueChange = { words = it },
-                minLines = 3,
-                modifier = Modifier.fillMaxWidth().testTag("note.words"),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { onAdd(words) }, enabled = words.isNotBlank(), modifier = Modifier.testTag("note.add")) {
-                Text(stringResource(R.string.add))
-            }
-        },
-        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
-    )
-}
-
 /** Something that has not reached the server: what it is, why, and what to do about it. */
 @Composable
 private fun Waiting(unsent: Unsent, onSend: () -> Unit, onDiscard: () -> Unit) {
@@ -788,6 +765,9 @@ private fun Detail(
                         Text(link.url, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     entry.body?.let { Text(it, modifier = Modifier.testTag("detail.words")) }
+                } else if (entry.kind == "text" && entry.body != null) {
+                    // A written note is Markdown: shown as it looks.
+                    NoteShown(entry.body.orEmpty(), modifier = Modifier.testTag("detail.words"))
                 } else {
                     said(entry)?.let { Text(it, modifier = Modifier.testTag("detail.words")) }
                 }

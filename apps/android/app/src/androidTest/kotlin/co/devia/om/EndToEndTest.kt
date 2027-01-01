@@ -22,6 +22,8 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToNode
+import android.view.KeyEvent
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -135,14 +137,23 @@ class EndToEndTest {
         }
         look()
         screen.onNodeWithTag("add.note").performClick()
-        waitFor("note.words")
+        // A whole screen to write in, which shows Markdown as it will look.
+        // Nothing can be added until something is written.
+        waitFor("note.editor")
         screen.onNodeWithTag("note.add").assertIsNotEnabled()
-        screen.onNodeWithTag("note.words").performTextInput("Escrita no telemóvel")
+        screen.onNodeWithTag("note.editor").performClick()
+        // Typed as a keyboard would: a heading, then a line under it.
+        instrumentation.sendStringSync("# Escrita no telefone")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)
+        instrumentation.sendStringSync("com um titulo")
+        screen.waitUntil(LONGEST_WAIT) {
+            screen.onAllNodes(hasTestTag("note.add") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
         look()
         screen.onNodeWithTag("note.add").performClick()
-        keyboardAway()
         waitForEntries(4)
-        screen.onNodeWithText("Escrita no telemóvel").assertIsDisplayed()
+        // What was typed was kept as Markdown: the heading is one.
+        screen.onNodeWithText("# Escrita no telefone", substring = true).assertIsDisplayed()
         look()
 
         // A picture, as the gallery or the camera would hand it over: it is
