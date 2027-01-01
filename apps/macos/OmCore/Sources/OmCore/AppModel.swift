@@ -808,13 +808,18 @@ private final class Watching: OmRust.Watcher, @unchecked Sendable {
     }
 
     /// Something that was waiting and is now an entry, if there is one.
-    /// What was discarded is forgotten.
+    ///
+    /// Only what has arrived is forgotten. `state` may be older than what
+    /// the core has said since, on its own threads: something noted as
+    /// waiting a moment ago can be missing from it altogether, and is still
+    /// on its way. What is discarded never becomes an entry, so keeping
+    /// its name does no harm.
     func arrived(in state: OmRust.State) -> String? {
         lock.withLock {
             let stillWaiting = Set(state.unsent.map(\.id))
-            let arrived = state.entries.last { waited.contains($0.id) && !stillWaiting.contains($0.id) }
-            waited.formIntersection(stillWaiting)
-            return arrived?.id
+            let here = state.entries.filter { waited.contains($0.id) && !stillWaiting.contains($0.id) }
+            waited.subtract(here.map(\.id))
+            return here.last?.id
         }
     }
 }
