@@ -1,6 +1,8 @@
 package co.devia.om
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ContextWrapper
 import android.content.Context
 import android.graphics.Color
 import android.os.Handler
@@ -23,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,10 +40,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import co.devia.om.core.EditorSaid
 import co.devia.om.core.editorPage
 import co.devia.om.core.editorSaid
 import co.devia.om.core.playerOrigin
+import kotlinx.coroutines.delay
+
+/** How long the editor's page is given to start before the screen says it has not. */
+private const val EDITOR_STARTS_WITHIN = 5_000L
 
 /** What the editor's page calls to say something. It is called off the main thread. */
 private class EditorHost(private val heard: (EditorSaid) -> Unit) {
@@ -70,6 +79,17 @@ private fun page(
         addJavascriptInterface(EditorHost { heard(this, it) }, "omHost")
         loadDataWithBaseURL(playerOrigin(), editorPage(text, editable, dark), "text/html", "utf-8", null)
     }
+
+/** Brings the on-screen keyboard up for what is being typed in `view`. */
+private fun keyboardFor(view: WebView) {
+    view.requestFocus()
+    view.context.getSystemService(InputMethodManager::class.java).showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+    // The window's own way of asking, which some phones heed when the other is not.
+    generateSequence(view.context) { (it as? ContextWrapper)?.baseContext }
+        .filterIsInstance<Activity>()
+        .firstOrNull()
+        ?.let { WindowCompat.getInsetsController(it.window, view).show(WindowInsetsCompat.Type.ime()) }
+}
 
 /**
  * A whole screen to write a note in: what is typed is Markdown, shown as it
@@ -108,10 +128,24 @@ fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit) {
                 }
                 HorizontalDivider()
                 val start = remember { text }
+                // Said when the page has not started after a while, so that
+                // a screen nothing can be typed in explains itself.
+                var late by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    delay(EDITOR_STARTS_WITHIN)
+                    late = true
+                }
                 // The page is told what it is drawn on: it cannot see it.
                 val dark = isSystemInDarkTheme()
                 // Whether the page can be typed in yet, which a test waits for.
                 var ready by remember { mutableStateOf(false) }
+                if (late && !ready) {
+                    Text(
+                        stringResource(R.string.editor_did_not_start),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(16.dp).testTag("note.editor.late"),
+                    )
+                }
                 AndroidView(
                     modifier = Modifier.fillMaxWidth().weight(1f).testTag(if (ready) "note.editor" else "note.editor.loading"),
                     factory = { context ->
@@ -122,8 +156,12 @@ fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit) {
                                 is EditorSaid.Ready -> {
                                     ready = true
                                     view.requestFocus()
-                                    view.evaluateJavascript("om.focus()", null)
-                                    context.getSystemService(InputMethodManager::class.java).showSoftInput(view, 0)
+                                    // The keyboard is asked for once the page has put
+                                    // the cursor in the text: asked before, a phone
+                                    // may find nothing to type in and show none.
+                                    view.evaluateJavascript("om.focus()") {
+                                        view.post { keyboardFor(view) }
+                                    }
                                 }
                                 is EditorSaid.Height -> Unit
                             }
