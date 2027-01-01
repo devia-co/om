@@ -20,19 +20,19 @@ Last updated: 2026-12-31.
 
 **Done, newest first (the last four):**
 
+- [x] **Videos worth keeping** (ADR 0065). A link is added like a note; a YouTube video plays inside the Mac and Android apps with om's own controls around it, and a note says which stretch of the video it is about, marked with Start and End while it plays. Tests play a stand-in; YouTube's own player is still to be tried by the owner.
 - [x] **Usage** (issue 99). The apps show what the account keeps on the server (the size of its files, how many pictures, voice notes and written notes) and the tokens spent reading pictures, in all and a day.
 - [x] **The timeline says what each entry is** (issue 97). A row starts with a small picture or a mark for the kind of entry, then its words, then the time. Notes about an entry stay with it and are not rows of their own. The Mac looks for new entries by itself.
 - [x] **A diagram's description is checked without the owner** (ADR 0063). The Mac draws the diagram from the description, has a reader compare the drawing with the picture, and has the picture read again with what differed, twice at most. The outcome is shown under the description.
-- [x] **A picture is described only when asked** (ADR 0062). On the Mac, a picture is added, or added and described; one that was not can be described later. The picture is what is shown, and the diagram drawn from its description appears only on request, to check it. The phone follows.
 
 **Next, in order (the next six):**
 
-- [ ] **Videos worth keeping** (ADR 0065). A link is added like a picture; a YouTube video plays inside the app with om's own controls, and a note says which stretch of it it is about, marked with a start and an end button. The server and the shared core are done; the apps are next.
 - [ ] **What was watched, without asking**: on the phone, what any app is playing and for how long, as the system reports it; on the Mac, the page in front in the browser. Kept apart from the timeline, with a summary by day.
 - [ ] **Five real drawings**: the owner photographs five of his own, and the instructions given to the reader, and the model it uses, are tuned on what comes back.
 - [ ] **Say why a picture was not read**, on the Mac: Claude Code missing, not signed in, or out of its allowance.
 - [ ] **Photographs from an iPhone or a recent Android** (HEIC) shown on every device.
 - [ ] **Search within a scope**, and show only one scope in the timeline.
+- [ ] **A video's captions as searchable text**, if YouTube hands them over: to be tried before it is promised.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.
