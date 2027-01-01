@@ -1,0 +1,82 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<style>
+  :root { color-scheme: light dark; --ink: #1c1c1e; --quiet: #6b6b70; --line: #d4d4d8; --tint: #2563eb; --wash: #f2f2f5; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #ececf0; --quiet: #9a9aa2; --line: #3a3a40; --tint: #7aa7ff; --wash: #26262b; }
+  }
+  html, body { margin: 0; background: transparent; }
+  body { color: var(--ink); font: 16px/1.5 -apple-system, system-ui, Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+  #editor { padding: 12px 16px; }
+  body.reading #editor { padding: 0; }
+  .ProseMirror { outline: none; white-space: pre-wrap; word-wrap: break-word; min-height: 60vh; }
+  body.reading .ProseMirror { min-height: 0; }
+  .ProseMirror > :first-child { margin-top: 0; }
+  .ProseMirror > :last-child { margin-bottom: 0; }
+  h1 { font-size: 1.5em; } h2 { font-size: 1.3em; } h3 { font-size: 1.15em; }
+  h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 1em 0 0.4em; }
+  p { margin: 0 0 0.7em; }
+  ul, ol { margin: 0 0 0.7em; padding-left: 1.5em; }
+  li p { margin: 0; }
+  li[data-item-type="task"] { list-style: none; position: relative; }
+  li[data-item-type="task"]::before { content: "☐"; position: absolute; left: -1.4em; color: var(--quiet); }
+  li[data-item-type="task"][data-checked="true"]::before { content: "☑"; color: var(--tint); }
+  blockquote { margin: 0 0 0.7em; padding-left: 12px; border-left: 3px solid var(--line); color: var(--quiet); }
+  code { font: 0.9em ui-monospace, Menlo, monospace; background: var(--wash); padding: 1px 4px; border-radius: 4px; }
+  pre { background: var(--wash); padding: 10px 12px; border-radius: 8px; overflow-x: auto; margin: 0 0 0.7em; }
+  pre code { background: none; padding: 0; }
+  a { color: var(--tint); }
+  hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
+  table { border-collapse: collapse; margin: 0 0 0.7em; }
+  th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+  th { background: var(--wash); }
+</style>
+</head>
+<body>
+<div id="editor"></div>
+<script>/*MILKDOWN*/</script>
+<script>
+// The editor's page (ADR 0066). The editing is Milkdown's; these lines
+// start it with the text the shared core put here, and say back what the
+// text has become and how tall the page is.
+var TEXT = /*TEXT*/;
+var EDITABLE = /*EDITABLE*/;
+if (!EDITABLE) { document.body.className = "reading"; }
+function tell(said) {
+  var text = JSON.stringify(said);
+  var mac = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.om;
+  if (mac) { mac.postMessage(text); } else if (window.omHost) { window.omHost.tell(text); }
+}
+function measure() {
+  tell({ kind: "height", px: Math.ceil(document.getElementById("editor").getBoundingClientRect().height) });
+}
+// What the app asks of the page.
+var om = {
+  focus: function () { var at = document.querySelector(".ProseMirror"); if (at) { at.focus(); } }
+};
+var M = window.Milkdown;
+M.Editor.make()
+  .config(function (ctx) {
+    ctx.set(M.rootCtx, document.getElementById("editor"));
+    ctx.set(M.defaultValueCtx, TEXT);
+    ctx.update(M.editorViewOptionsCtx, function (before) {
+      return Object.assign({}, before, { editable: function () { return EDITABLE; } });
+    });
+    ctx.get(M.listenerCtx).markdownUpdated(function (_, markdown) {
+      tell({ kind: "changed", text: markdown });
+      measure();
+    });
+  })
+  .use(M.commonmark).use(M.gfm).use(M.history).use(M.clipboard).use(M.listener)
+  .create()
+  .then(function () {
+    tell({ kind: "ready" });
+    measure();
+    window.addEventListener("resize", measure);
+  });
+</script>
+</body>
+</html>

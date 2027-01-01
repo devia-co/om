@@ -73,3 +73,4 @@ One file per decision, numbered, never renumbered.
 | 0063 | A description of a diagram is checked by drawing it and comparing the drawing with the picture | accepted |
 | 0064 | The Android end-to-end tests run in an unshrunk build; the shrunk one is opened | accepted |
 | 0065 | A link is an entry; a note can be about a stretch of what it annotates | accepted |
+| 0066 | A note is written in an editor, as Markdown, in a page of the core's | accepted |

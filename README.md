@@ -27,12 +27,12 @@ Last updated: 2026-12-31.
 
 **Next, in order (the next six):**
 
+- [ ] **Real note taking** (issue 109, ADR 0066). A note is written in an editor that shows Markdown as it will look, on a whole screen. On Android first, for the owner to try typing on a real phone; then the Mac, and changing a note that was saved.
 - [ ] **What was watched, without asking**: on the phone, what any app is playing and for how long, as the system reports it; on the Mac, the page in front in the browser. Kept apart from the timeline, with a summary by day.
 - [ ] **Five real drawings**: the owner photographs five of his own, and the instructions given to the reader, and the model it uses, are tuned on what comes back.
 - [ ] **Say why a picture was not read**, on the Mac: Claude Code missing, not signed in, or out of its allowance.
 - [ ] **Photographs from an iPhone or a recent Android** (HEIC) shown on every device.
 - [ ] **Search within a scope**, and show only one scope in the timeline.
-- [ ] **A video's captions as searchable text**, if YouTube hands them over: to be tried before it is promised.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.
