@@ -27,12 +27,12 @@ Last updated: 2027-01-01.
 
 **Next, in order (the next six):**
 
+- [ ] **Documents** (issue 130, ADR 0067): text written over time, with buttons for headings, lists, numbering and tables, saved by itself. The server keeps them (done when this is merged); then the Mac, then the phone.
 - [ ] **What was watched, without asking**: on the phone, what any app is playing and for how long, as the system reports it; on the Mac, the page in front in the browser. Kept apart from the timeline, with a summary by day.
 - [ ] **Five real drawings**: the owner photographs five of his own, and the instructions given to the reader, and the model it uses, are tuned on what comes back.
 - [ ] **Say why a picture was not read**, on the Mac: Claude Code missing, not signed in, or out of its allowance.
 - [ ] **Photographs from an iPhone or a recent Android** (HEIC) shown on every device.
 - [ ] **Search within a scope**, and show only one scope in the timeline.
-- [ ] **What is still missing for notes** (issue 109): decided by the owner's answer there.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.

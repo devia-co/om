@@ -106,6 +106,7 @@ fn routes() -> OpenApiRouter<App> {
         .routes(routes!(put_blob, get_blob).layer(DefaultBodyLimit::max(MAX_BLOB_BYTES)))
         .routes(routes!(create_entry, list_entries))
         .routes(routes!(describe_entry))
+        .routes(routes!(write_document).layer(DefaultBodyLimit::max(MAX_DOCUMENT_BYTES)))
         .routes(routes!(read_entry_again))
         .routes(routes!(list_scopes))
         .routes(routes!(usage))
@@ -583,6 +584,51 @@ async fn describe_entry(
         Ok(StatusCode::NO_CONTENT.into_response())
     } else {
         Ok(refusal(StatusCode::NOT_FOUND, "not_found"))
+    }
+}
+
+/// What a document is made to say.
+#[derive(Deserialize, ToSchema)]
+struct WrittenDocument {
+    /// The whole text, as Markdown. It replaces what the document said.
+    body: String,
+}
+
+/// The longest document: well beyond any page written by hand.
+const MAX_DOCUMENT_BYTES: usize = 2 * 1024 * 1024;
+
+/// Write a document
+///
+/// The document says `body` from now on. This is the one thing in the API
+/// that changes what is stored: the entry stays as it was created, and
+/// what the document says is replaced. Of two saves, the later is what it
+/// says. What it said before is kept on the server at most once a day.
+#[utoipa::path(
+    put,
+    path = "/entries/{id}/document",
+    tag = "entries",
+    security(("session" = [])),
+    params(("id" = Uuid, Path, description = "The document's entry")),
+    request_body = WrittenDocument,
+    responses(
+        (status = 200, description = "The document as it is now", body = entries::Entry),
+        (status = 401, description = "`not_signed_in`", body = Refusal),
+        (status = 404, description = "`not_found`: the owner has no such document", body = Refusal),
+        (status = 400, description = "The body is not JSON, or the id is not one"),
+        (status = 413, description = "The text is longer than 2 MiB"),
+        (status = 415, description = "The Content-Type is not `application/json`"),
+        (status = 422, description = "The body is not a document's text"),
+    )
+)]
+async fn write_document(
+    State(app): State<App>,
+    session: SignedIn,
+    Path(id): Path<Uuid>,
+    Json(written): Json<WrittenDocument>,
+) -> Result<Response, Failure> {
+    match entries::write_document(&app.db, session.owner_id, id, &written.body).await? {
+        Some(entry) => Ok(Json(entry).into_response()),
+        None => Ok(refusal(StatusCode::NOT_FOUND, "not_found")),
     }
 }
 

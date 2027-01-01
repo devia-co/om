@@ -12,6 +12,9 @@ const IMAGE: &str = "image";
 const TEXT: &str = "text";
 /// A mark that puts an earlier entry in a scope (ADR 0061).
 const SCOPE: &str = "scope";
+/// Text that is written over time: the entry is the fact that it was
+/// started, and what it says is kept apart and changes (ADR 0067).
+const DOCUMENT: &str = "document";
 /// An address on the web worth keeping, such as a video.
 const LINK: &str = "link";
 /// The longest address kept.
@@ -84,9 +87,9 @@ pub struct NewEntry {
     /// Chosen by the client, so that sending the same entry twice cannot
     /// create two.
     pub id: Uuid,
-    /// `voice`, `image`, `text`, `link`, or `scope`: a mark that puts the
-    /// entry it annotates in the scope named by `body`, or in none when
-    /// there is no `body`.
+    /// `voice`, `image`, `text`, `link`, `document`, or `scope`: a mark
+    /// that puts the entry it annotates in the scope named by `body`, or
+    /// in none when there is no `body`.
     #[schema(example = "voice")]
     pub kind: String,
     /// When it happened, which may be well before it reaches the server.
@@ -97,6 +100,7 @@ pub struct NewEntry {
     #[serde(default)]
     pub blob_hash: Option<String>,
     /// Text typed by the person. Needed for `text`; optional otherwise.
+    /// For a `document`, what it says to begin with, which may be nothing.
     #[serde(default)]
     pub body: Option<String>,
     /// The earlier entry this one annotates.
@@ -159,8 +163,12 @@ pub struct Entry {
     pub occurred_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub recorded_at: OffsetDateTime,
-    /// Text typed by the person, if any.
+    /// Text typed by the person, if any. For a `document`, what it says
+    /// now.
     pub body: Option<String>,
+    /// For a `document`: when what it says was last changed.
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub changed_at: Option<OffsetDateTime>,
     /// The entry this one annotates, if any.
     pub parent_id: Option<Uuid>,
     /// The scope it was last marked with, if it is in one.
@@ -313,9 +321,11 @@ async fn fetch(
                   t.kind AS "derived_kind?", t.content AS "derived_text?",
                   t.model AS "derived_model?", t.detail AS "derived_detail?",
                   j.kind AS "job_kind?", j.status AS "job_status?",
-                  s.body AS "scope?"
+                  s.body AS "scope?",
+                  d.body AS "document?", d.updated_at AS "changed_at?"
            FROM entries e
            LEFT JOIN blobs b ON b.hash = e.blob_hash
+           LEFT JOIN documents d ON d.entry_id = e.id
            LEFT JOIN LATERAL (
                SELECT kind, content, model, detail FROM derivations
                WHERE entry_id = e.id AND kind IN ('transcript', 'description')
@@ -337,6 +347,7 @@ async fn fetch(
              AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))
              AND ($6::text IS NULL
                   OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, '')
+                                 || ' ' || coalesce(d.body, '')
                                  || ' ' || coalesce(e.meta->'link'->>'title', '')
                                  || ' ' || coalesce(e.meta->'link'->>'author', ''))
                      @@ to_tsquery('om_search', $6))
@@ -394,7 +405,9 @@ async fn fetch(
             kind: row.kind,
             occurred_at: row.occurred_at,
             recorded_at: row.recorded_at,
-            body: row.body,
+            // A document says what was last written in it.
+            body: row.document.or(row.body),
+            changed_at: row.changed_at,
             parent_id: row.parent_id,
             scope: row.scope,
             link: meta.link,
@@ -549,6 +562,9 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
     let body = new.body.as_deref().filter(|text| !text.trim().is_empty());
     let body = match new.kind.as_str() {
         SCOPE => body.map(str::trim),
+        // What a document says is not the entry's: it is kept apart, where
+        // it can change.
+        DOCUMENT => None,
         _ => body,
     };
     let mime = match &new.blob_hash {
@@ -567,8 +583,8 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
         (SCOPE, Some(_)) => return Ok(Created::WrongBlobType),
         // A mark is about an entry, or it is about nothing.
         (SCOPE, None) if new.parent_id.is_none() => return Ok(Created::UnknownParent),
-        (LINK, Some(_)) => return Ok(Created::WrongBlobType),
-        (VOICE | IMAGE | TEXT | SCOPE | LINK, _) => {}
+        (LINK | DOCUMENT, Some(_)) => return Ok(Created::WrongBlobType),
+        (VOICE | IMAGE | TEXT | SCOPE | LINK | DOCUMENT, _) => {}
         _ => return Ok(Created::UnsupportedKind),
     }
     // A link is its address, and only a link has one. What is known of
@@ -654,6 +670,15 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
         .execute(&mut *transaction)
         .await?;
     }
+    if inserted && new.kind == DOCUMENT {
+        sqlx::query!(
+            "INSERT INTO documents (entry_id, body) VALUES ($1, $2)",
+            new.id,
+            new.body.as_deref().unwrap_or_default()
+        )
+        .execute(&mut *transaction)
+        .await?;
+    }
     transaction.commit().await?;
 
     // If nothing was inserted, the id was already in use. By this very
@@ -689,6 +714,60 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
     } else {
         Created::AlreadyThere(entry)
     })
+}
+
+/// Makes a document of `owner_id` say `body`, and gives it back as it is
+/// then; nothing if the owner has no such document. What it said before
+/// is kept, at most once a day, unless it said nothing.
+pub async fn write_document(
+    db: &PgPool,
+    owner_id: Uuid,
+    id: Uuid,
+    body: &str,
+) -> Result<Option<Entry>, sqlx::Error> {
+    // Read and written together, so that two saves at once cannot both
+    // take the other's text for what it said before.
+    let mut transaction = db.begin().await?;
+    let before = sqlx::query!(
+        "SELECT d.body, d.updated_at FROM documents d
+         JOIN entries e ON e.id = d.entry_id
+         WHERE d.entry_id = $1 AND e.owner_id = $2
+         FOR UPDATE OF d",
+        id,
+        owner_id
+    )
+    .fetch_optional(&mut *transaction)
+    .await?;
+    let Some(before) = before else {
+        return Ok(None);
+    };
+    if before.body != body {
+        sqlx::query!(
+            "INSERT INTO document_versions (entry_id, body, written_at)
+             SELECT $1, $2, $3
+             WHERE btrim($2) <> ''
+               AND NOT EXISTS (
+                   SELECT 1 FROM document_versions
+                   WHERE entry_id = $1 AND kept_at > now() - interval '1 day'
+               )",
+            id,
+            before.body,
+            before.updated_at
+        )
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query!(
+            "UPDATE documents SET body = $2, updated_at = now() WHERE entry_id = $1",
+            id,
+            body
+        )
+        .execute(&mut *transaction)
+        .await?;
+    }
+    transaction.commit().await?;
+    Ok(fetch(db, owner_id, Some(id), None, None, None, 1)
+        .await?
+        .pop())
 }
 
 #[cfg(test)]
