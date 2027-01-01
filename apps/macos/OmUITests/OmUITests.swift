@@ -474,6 +474,17 @@ final class OmUITests: XCTestCase {
         wide.click()
         XCTAssertTrue(eventually { rows.element(boundBy: 0).isHittable })
 
+        // The button at the top of the window hides the timeline and
+        // brings it back, whatever was done with the video before.
+        let sidebar = app.toolbars.buttons.matching(
+            NSPredicate(format: "identifier CONTAINS[c] 'sidebar' OR label CONTAINS[c] 'sidebar'")
+        ).firstMatch
+        XCTAssertTrue(sidebar.waitForExistence(timeout: 5))
+        sidebar.click()
+        XCTAssertTrue(eventually { !rows.element(boundBy: 0).isHittable })
+        sidebar.click()
+        XCTAssertTrue(eventually { rows.element(boundBy: 0).isHittable })
+
         // The note written then is about that stretch, and says so. The
         // video stays at the top; what is under it is scrolled to.
         let field = element("note.field", in: app)

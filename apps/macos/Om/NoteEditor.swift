@@ -112,7 +112,8 @@ struct NoteWriter: View {
                     .accessibilityIdentifier("note.problem")
             }
         }
-        .frame(minWidth: 560, idealWidth: 720, minHeight: 420, idealHeight: 560)
+        // A note is short: room for a few lines, not for a page.
+        .frame(minWidth: 420, idealWidth: 480, minHeight: 220, idealHeight: 260)
     }
 }
 
