@@ -22,7 +22,10 @@ struct TimelineView: View {
             timeline
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320)
         } detail: {
-            if let entry = model.selectedEntry {
+            if let entry = model.selectedEntry, entry.isDocument {
+                DocumentView(model: model, entry: entry)
+                    .id(entry.id)
+            } else if let entry = model.selectedEntry {
                 EntryDetailView(model: model, entry: entry, isWatching: $isWatching)
                     // Each entry its own: a video's place and marks are
                     // not another's.
@@ -43,6 +46,9 @@ struct TimelineView: View {
             }
             ToolbarItem {
                 WriteNoteButton(model: model)
+            }
+            ToolbarItem {
+                NewDocumentButton(model: model)
             }
             ToolbarItem {
                 // In a test nothing is read from what the person copied.
@@ -364,6 +370,8 @@ private struct EntryRow: View {
         if let link = entry.link {
             // A link is what it is called, then what was written about it.
             Text([link.title ?? link.url, entry.body].compactMap(\.self).joined(separator: "\n"))
+        } else if entry.isDocument {
+            Text(entry.title ?? String(localized: "(untitled)"))
         } else if let words = entry.rowWords {
             Text(words)
         } else if let transcript = entry.transcript {
@@ -418,6 +426,8 @@ private struct EntryGlance: View {
             "waveform"
         } else if entry.link != nil {
             "play.rectangle"
+        } else if entry.isDocument {
+            "doc.text"
         } else {
             "text.alignleft"
         }

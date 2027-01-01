@@ -1,12 +1,42 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "(untitled)": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(sem título)"
+          }
+        }
+      }
+    },
     "Add a Link": {
       "localizations": {
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
             "value": "Adicionar um link"
+          }
+        }
+      }
+    },
+    "Add Column": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acrescentar coluna"
+          }
+        }
+      }
+    },
+    "Add Row": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Acrescentar linha"
           }
         }
       }
@@ -27,6 +57,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "A perguntar ao servidor…"
+          }
+        }
+      }
+    },
+    "Bold": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Negrito"
+          }
+        }
+      }
+    },
+    "Bullets": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lista"
           }
         }
       }
@@ -71,6 +121,36 @@
         }
       }
     },
+    "Delete Column": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar coluna"
+          }
+        }
+      }
+    },
+    "Delete Row": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar linha"
+          }
+        }
+      }
+    },
+    "Delete Table": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apagar tabela"
+          }
+        }
+      }
+    },
     "End": {
       "localizations": {
         "pt-PT": {
@@ -107,6 +187,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dar a janela ao vídeo: a cronologia sai, e as notas ficam ao lado."
+          }
+        }
+      }
+    },
+    "Heading 1": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Título 1"
+          }
+        }
+      }
+    },
+    "Heading 2": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Título 2"
+          }
+        }
+      }
+    },
+    "Heading 3": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Título 3"
           }
         }
       }
@@ -161,6 +271,16 @@
         }
       }
     },
+    "New Document": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Novo documento"
+          }
+        }
+      }
+    },
     "No entries yet": {
       "localizations": {
         "pt-PT": {
@@ -177,6 +297,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sem transcrição."
+          }
+        }
+      }
+    },
+    "Not saved": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não gravado"
+          }
+        }
+      }
+    },
+    "Numbering": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numeração"
           }
         }
       }
@@ -211,12 +351,42 @@
         }
       }
     },
+    "Plain Text": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texto normal"
+          }
+        }
+      }
+    },
     "Refresh": {
       "localizations": {
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
             "value": "Atualizar"
+          }
+        }
+      }
+    },
+    "Saved": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gravado"
+          }
+        }
+      }
+    },
+    "Saving…": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A gravar…"
           }
         }
       }
@@ -287,6 +457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Início"
+          }
+        }
+      }
+    },
+    "Table": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tabela"
           }
         }
       }

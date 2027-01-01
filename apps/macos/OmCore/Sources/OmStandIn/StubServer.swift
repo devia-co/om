@@ -150,6 +150,10 @@ public final class StubServer: Sendable {
     public var storedTypes: [String] { uploads.withLock { Array($0.types.values) } }
     /// The kinds of the entries the app created, newest first.
     public var createdKinds: [String] { uploads.withLock { $0.entries.map(\.kind) } }
+    /// What the documents the app started say now, newest first.
+    public var documents: [String] {
+        uploads.withLock { $0.entries.filter { $0.kind == "document" }.compactMap(\.body) }
+    }
     /// How many times the app has said what a picture shows, over all
     /// pictures.
     public var readingCount: Int { uploads.withLock { $0.entries.map(\.readings).reduce(0, +) } }
@@ -321,6 +325,23 @@ public final class StubServer: Sendable {
 
     /// `PUT /entries/{id}/description`: keeps what an app's reader saw in a
     /// picture, and says it back the way the server does.
+    /// `PUT /entries/{id}/document`: the document says what was sent.
+    private func write(_ id: String, with body: String) -> (String, String) {
+        guard
+            let sent = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
+            let text = sent["body"] as? String
+        else {
+            return ("422 Unprocessable Content", "")
+        }
+        return uploads.withLock { state in
+            guard let index = state.entries.firstIndex(where: { $0.id == id && $0.kind == "document" }) else {
+                return ("404 Not Found", #"{"error":"not_found"}"#)
+            }
+            state.entries[index].body = text
+            return ("200 OK", Self.entry(state.entries[index]))
+        }
+    }
+
     private func describe(_ id: String, with body: String) -> (String, String) {
         guard
             let sent = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
@@ -363,7 +384,7 @@ public final class StubServer: Sendable {
             let sent = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
             case let new = sent.compactMapValues({ $0 as? String }),
             let id = new["id"], let occurredAt = new["occurred_at"],
-            let kind = new["kind"], ["voice", "image", "text", "scope", "link"].contains(kind)
+            let kind = new["kind"], ["voice", "image", "text", "scope", "link", "document"].contains(kind)
         else {
             return ("422 Unprocessable Content", #"{"error":"invalid"}"#)
         }
@@ -394,7 +415,14 @@ public final class StubServer: Sendable {
                 return ("201 Created", Self.entry(mark).replacing(#""kind":"text""#, with: #""kind":"scope""#))
             }
             var mime = ""
-            if kind == "link" {
+            var typed = typed
+            if kind == "document" {
+                // A document may say nothing yet; what it says can change.
+                guard new["blob_hash"] == nil else {
+                    return ("422 Unprocessable Content", #"{"error":"wrong_blob_type"}"#)
+                }
+                typed = new["body"] ?? ""
+            } else if kind == "link" {
                 guard new["blob_hash"] == nil else {
                     return ("422 Unprocessable Content", #"{"error":"wrong_blob_type"}"#)
                 }
@@ -452,6 +480,9 @@ public final class StubServer: Sendable {
         }
         if method == "POST", path == "/entries" {
             return createEntry(from: body)
+        }
+        if method == "PUT", path.hasPrefix("/entries/"), path.hasSuffix("/document") {
+            return write(String(path.dropFirst("/entries/".count).dropLast("/document".count)), with: body)
         }
         if method == "PUT", path.hasPrefix("/entries/"), path.hasSuffix("/description") {
             return describe(String(path.dropFirst("/entries/".count).dropLast("/description".count)), with: body)
@@ -521,8 +552,9 @@ public final class StubServer: Sendable {
             {"id":"\#(entry.id)","kind":"\#(entry.kind)","occurred_at":"\#(entry.occurredAt)",
              "recorded_at":"\#(entry.occurredAt)","body":\#(quoted(entry.body)),"parent_id":\#(quoted(entry.parentID)),
              "scope":\#(quoted(entry.scope)),"link":\#(entry.link ?? "null"),"span":\#(entry.span ?? "null"),
+             "changed_at":\#(entry.kind == "document" ? quoted(entry.occurredAt) : "null"),
             """#
-        if entry.kind == "text" || entry.kind == "link" {
+        if entry.kind == "text" || entry.kind == "link" || entry.kind == "document" {
             return start + #""blob":null,"transcript":null,"transcription":null,"description":null,"reading":null}"#
         }
         if entry.kind == "image" {

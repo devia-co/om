@@ -33,6 +33,8 @@ public struct Entry: Identifiable, Equatable, Sendable {
     public let link: WebLink?
     /// The stretch of the entry it annotates that it is about, if it says.
     public let span: Stretch?
+    /// For a document: when what it says was last changed.
+    public let changedAt: Date?
 
     init(_ entry: OmRust.Entry) {
         id = entry.id
@@ -57,6 +59,16 @@ public struct Entry: Identifiable, Equatable, Sendable {
                 })
         }
         reading = entry.reading.map(Transcription.init)
+        changedAt = entry.changedAt.map(Date.init(milliseconds:))
+    }
+
+    /// Text written over time, which is what it says now (ADR 0067).
+    public var isDocument: Bool { kind == "document" }
+
+    /// What a document is called: its first words, which the shared core
+    /// finds. Nothing while it says nothing.
+    public var title: String? {
+        isDocument ? body.flatMap { OmRust.documentTitle(text: $0) } : nil
     }
 
     /// Typed text and nothing else.
@@ -65,7 +77,8 @@ public struct Entry: Identifiable, Equatable, Sendable {
     /// What it says in a row of the timeline: a note on one line, without
     /// the signs Markdown starts lines with, and any other text as it is.
     public var rowWords: String? {
-        isText ? body.map { OmRust.onOneLine(text: $0) } : body
+        if isDocument { return title }
+        return isText ? body.map { OmRust.onOneLine(text: $0) } : body
     }
 
     /// A photograph or screenshot, to be shown rather than played.
@@ -280,6 +293,13 @@ public struct Stretch: Equatable, Sendable {
 }
 
 /// What the page a note is written in says.
+/// What the buttons over a document ask of the editor, where the cursor is.
+public enum Format: Equatable, Sendable, CaseIterable {
+    case heading1, heading2, heading3, text, bullets, numbers, bold, table, row, column
+    /// The row, the column or the whole table the cursor is in, taken away.
+    case deleteRow, deleteColumn, deleteTable
+}
+
 public enum EditorHeard: Equatable, Sendable {
     /// It can be typed in.
     case ready
