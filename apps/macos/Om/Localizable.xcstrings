@@ -31,6 +31,16 @@
         }
       }
     },
+    "Captions": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legendas"
+          }
+        }
+      }
+    },
     "Clear": {
       "localizations": {
         "pt-PT": {

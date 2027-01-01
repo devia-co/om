@@ -600,6 +600,14 @@ fn a_player_is_a_page_and_what_it_says_and_is_asked() {
     assert_eq!(player_ask(PlayerAsk::Play), "om.play()");
     assert_eq!(player_ask(PlayerAsk::Pause), "om.pause()");
     assert_eq!(
+        player_ask(PlayerAsk::Captions { shown: true }),
+        "om.captions(true)"
+    );
+    assert_eq!(
+        player_ask(PlayerAsk::Captions { shown: false }),
+        "om.captions(false)"
+    );
+    assert_eq!(
         player_ask(PlayerAsk::Seek { to_ms: 83_000 }),
         "om.seek(83000)"
     );

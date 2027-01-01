@@ -9,6 +9,7 @@ import android.webkit.WebView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -58,6 +59,10 @@ class Watching {
     var refused by mutableStateOf(false)
         private set
 
+    /** Whether the video's captions are shown. They are not until asked. */
+    var captions by mutableStateOf(false)
+        private set
+
     /** Where the marked stretch starts and ends, once marked. */
     var fromMs by mutableStateOf<UInt?>(null)
         private set
@@ -72,6 +77,12 @@ class Watching {
 
     fun ask(ask: PlayerAsk) {
         web?.evaluateJavascript(playerAsk(ask), null)
+    }
+
+    /** Shows the captions, or stops showing them. */
+    fun toggleCaptions() {
+        captions = !captions
+        ask(PlayerAsk.Captions(captions))
     }
 
     /** A stretch starts here. An end before it no longer holds. */
@@ -214,6 +225,10 @@ fun VideoPlayer(video: Video, watching: Watching, onOpenOutside: () -> Unit) {
                     TextButton(onClick = watching::clearMarks, modifier = Modifier.testTag("player.clear")) {
                         Text(stringResource(R.string.mark_clear))
                     }
+                } ?: Spacer(Modifier.weight(1f))
+                // Said in full when on, so that the state is read and not guessed.
+                TextButton(onClick = watching::toggleCaptions, modifier = Modifier.testTag("player.captions")) {
+                    Text(stringResource(if (watching.captions) R.string.captions_on else R.string.captions_off))
                 }
             }
         } else {
