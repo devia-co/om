@@ -62,6 +62,12 @@ public struct Entry: Identifiable, Equatable, Sendable {
     /// Typed text and nothing else.
     public var isText: Bool { kind == "text" }
 
+    /// What it says in a row of the timeline: a note on one line, without
+    /// the signs Markdown starts lines with, and any other text as it is.
+    public var rowWords: String? {
+        isText ? body.map { OmRust.onOneLine(text: $0) } : body
+    }
+
     /// A photograph or screenshot, to be shown rather than played.
     public var isPicture: Bool { kind == "image" }
 

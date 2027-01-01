@@ -344,8 +344,8 @@ private struct EntryRow: View {
         if let link = entry.link {
             // A link is what it is called, then what was written about it.
             Text([link.title ?? link.url, entry.body].compactMap(\.self).joined(separator: "\n"))
-        } else if let body = entry.body {
-            Text(body)
+        } else if let words = entry.rowWords {
+            Text(words)
         } else if let transcript = entry.transcript {
             Text(transcript.text)
         } else if entry.isPicture {
