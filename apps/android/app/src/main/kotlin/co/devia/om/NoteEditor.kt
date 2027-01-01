@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -73,6 +74,8 @@ private fun page(
     heard: (WebView, EditorSaid) -> Unit,
 ): WebView =
     WebView(context).apply {
+        // As large as the place it is given: see the video's.
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         settings.javaScriptEnabled = true
         setBackgroundColor(Color.TRANSPARENT)
         isVerticalScrollBarEnabled = editable
