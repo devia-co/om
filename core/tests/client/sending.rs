@@ -653,3 +653,23 @@ fn an_editor_is_a_page_holding_the_text_and_what_it_says_is_read() {
     assert_eq!(said(r#"{"kind":"at","at_ms":1,"playing":true}"#), None);
     assert_eq!(said("nonsense"), None);
 }
+
+#[test]
+fn what_another_app_shares_is_searched_for_its_address() {
+    use om_core::entry::shared_address;
+
+    let shared = |text: &str| shared_address(text.to_string());
+    // Alone, as most apps share it.
+    assert_eq!(
+        shared("https://youtu.be/aqz-KE-bpKQ?si=abc").as_deref(),
+        Some("https://youtu.be/aqz-KE-bpKQ?si=abc")
+    );
+    // Among other words and lines: the first address is the one.
+    assert_eq!(
+        shared("Watch this\nhttps://a.example/one and http://b.example/two").as_deref(),
+        Some("https://a.example/one")
+    );
+    // Nothing on the web in it.
+    assert_eq!(shared("no address here, not even www.a.example"), None);
+    assert_eq!(shared(""), None);
+}

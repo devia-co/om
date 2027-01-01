@@ -22,8 +22,10 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToNode
+import android.content.Intent
 import android.view.KeyEvent
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -351,6 +353,22 @@ class EndToEndTest {
         // What is about an entry is with that entry, not in the timeline.
         screen.onAllNodesWithText("Sobre a gravação").assertCountEquals(0)
         look()
+
+        // Another app shares something with om: the address in it is
+        // offered, to keep or not. Not kept, this time.
+        screen.runOnUiThread {
+            screen.activity.startActivity(
+                Intent(Intent.ACTION_SEND)
+                    .setClass(screen.activity, MainActivity::class.java)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "Olha isto https://youtu.be/aqz-KE-bpKQ?si=abc"),
+            )
+        }
+        waitFor("link.address")
+        screen.onNodeWithTag("link.address").assertTextContains("https://youtu.be/aqz-KE-bpKQ?si=abc")
+        look()
+        screen.onNodeWithText("Cancel").performClick()
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithTag("link.address").fetchSemanticsNodes().isEmpty() }
 
         // A video worth keeping: added by its address, which is not taken
         // until it is one on the web.

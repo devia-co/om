@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import co.devia.om.core.App
+import co.devia.om.core.sharedAddress
 import co.devia.om.core.Entry
 import co.devia.om.core.SessionStore
 import co.devia.om.core.Span
@@ -192,6 +193,16 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     /** Adds an address on the web, such as a video, with words about it if any. */
     fun addLink(address: String, words: String) {
         work.launch { app.addLink(address, words) }
+    }
+
+    /**
+     * The address another app shared, waiting for the person to say whether
+     * to keep it. What was shared without an address in it is let go.
+     */
+    val shared = MutableStateFlow<String?>(null)
+
+    fun share(text: String) {
+        shared.value = sharedAddress(text)
     }
 
     /** Puts an entry in a scope, or in none when no name is given. */

@@ -55,6 +55,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -531,15 +532,25 @@ private fun Timeline(state: State, om: Om) {
             },
         )
     }
-    if (linking) {
-        AddLink(
-            onAdd = { address, words ->
-                typed = ""
-                om.addLink(address, words)
-                linking = false
-            },
-            onCancel = { linking = false },
-        )
+    // Asked for here, or shared by another app: the same question.
+    val shared by om.shared.collectAsStateWithLifecycle()
+    if (linking || shared != null) {
+        // A new question for each thing shared.
+        key(shared) {
+            AddLink(
+                start = shared.orEmpty(),
+                onAdd = { address, words ->
+                    typed = ""
+                    om.addLink(address, words)
+                    linking = false
+                    om.shared.value = null
+                },
+                onCancel = {
+                    linking = false
+                    om.shared.value = null
+                },
+            )
+        }
     }
     if (writing) {
         WriteNote(
@@ -633,8 +644,8 @@ private fun UsageShown(om: Om, onClose: () -> Unit) {
 
 /** An address on the web to keep, such as a video, and words about it. */
 @Composable
-private fun AddLink(onAdd: (String, String) -> Unit, onCancel: () -> Unit) {
-    var address by rememberSaveable { mutableStateOf("") }
+private fun AddLink(start: String, onAdd: (String, String) -> Unit, onCancel: () -> Unit) {
+    var address by rememberSaveable { mutableStateOf(start) }
     var words by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onCancel,
