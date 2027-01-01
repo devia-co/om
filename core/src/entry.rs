@@ -87,6 +87,14 @@ pub fn web_address(text: String) -> Option<String> {
     (!rest.is_empty() && !address.contains(char::is_whitespace)).then(|| address.to_string())
 }
 
+/// The address in what another app shared: the first word of it that is an
+/// address on the web. Apps share an address alone, or among other words.
+#[uniffi::export]
+pub fn shared_address(text: String) -> Option<String> {
+    text.split_whitespace()
+        .find_map(|word| web_address(word.to_string()))
+}
+
 /// The YouTube video an address leads to, if it leads to one. The forms an
 /// address takes: `youtube.com/watch?v=…`, `youtu.be/…`, and
 /// `youtube.com/shorts/…`, `/embed/…` and `/live/…`.
