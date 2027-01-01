@@ -9,6 +9,7 @@ import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,13 +56,19 @@ private class EditorHost(private val heard: (EditorSaid) -> Unit) {
 /** A web view showing the shared core's page for a note: to be written in, or only read. */
 // The page is the shared core's own and loads nothing from anywhere.
 @SuppressLint("SetJavaScriptEnabled")
-private fun page(context: Context, text: String, editable: Boolean, heard: (WebView, EditorSaid) -> Unit): WebView =
+private fun page(
+    context: Context,
+    text: String,
+    editable: Boolean,
+    dark: Boolean,
+    heard: (WebView, EditorSaid) -> Unit,
+): WebView =
     WebView(context).apply {
         settings.javaScriptEnabled = true
         setBackgroundColor(Color.TRANSPARENT)
         isVerticalScrollBarEnabled = editable
         addJavascriptInterface(EditorHost { heard(this, it) }, "omHost")
-        loadDataWithBaseURL(playerOrigin(), editorPage(text, editable), "text/html", "utf-8", null)
+        loadDataWithBaseURL(playerOrigin(), editorPage(text, editable, dark), "text/html", "utf-8", null)
     }
 
 /**
@@ -101,12 +108,14 @@ fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit) {
                 }
                 HorizontalDivider()
                 val start = remember { text }
+                // The page is told what it is drawn on: it cannot see it.
+                val dark = isSystemInDarkTheme()
                 // Whether the page can be typed in yet, which a test waits for.
                 var ready by remember { mutableStateOf(false) }
                 AndroidView(
                     modifier = Modifier.fillMaxWidth().weight(1f).testTag(if (ready) "note.editor" else "note.editor.loading"),
                     factory = { context ->
-                        page(context, start, editable = true) { view, said ->
+                        page(context, start, editable = true, dark = dark) { view, said ->
                             when (said) {
                                 is EditorSaid.Changed -> text = said.text
                                 // Ready to be typed in at once, with the keyboard up.
@@ -131,6 +140,7 @@ fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit) {
 @Composable
 fun NoteShown(text: String, modifier: Modifier = Modifier) {
     var height by remember(text) { mutableIntStateOf(0) }
+    val dark = isSystemInDarkTheme()
     AndroidView(
         modifier =
             modifier
@@ -139,7 +149,7 @@ fun NoteShown(text: String, modifier: Modifier = Modifier) {
                 .height(if (height > 0) height.dp else 24.dp)
                 .semantics { contentDescription = text },
         factory = { context ->
-            page(context, text, editable = false) { _, said ->
+            page(context, text, editable = false, dark = dark) { _, said ->
                 if (said is EditorSaid.Height) height = said.px.toInt()
             }
         },

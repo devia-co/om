@@ -612,15 +612,18 @@ fn an_editor_is_a_page_holding_the_text_and_what_it_says_is_read() {
     use om_core::editor::{EditorSaid, editor_page, editor_said};
 
     // The page holds the editor and the text, to be written in or only read.
-    let writing = editor_page("# Tea\n\n- [ ] kettle".to_string(), true);
+    let writing = editor_page("# Tea\n\n- [ ] kettle".to_string(), true, false);
     assert!(writing.contains(r##"var TEXT = "# Tea\n\n- [ ] kettle";"##));
     assert!(writing.contains("var EDITABLE = true;"));
     assert!(writing.contains("window.Milkdown"));
-    let reading = editor_page(String::new(), false);
+    assert!(writing.contains("if (false) {"));
+    // On something dark, the app says so and the ink is light.
+    let reading = editor_page(String::new(), false, true);
+    assert!(reading.contains("if (true) {"));
     assert!(reading.contains(r#"var TEXT = "";"#));
     assert!(reading.contains("var EDITABLE = false;"));
     for page in [&writing, &reading] {
-        for place in ["/*TEXT*/", "/*EDITABLE*/", "/*MILKDOWN*/"] {
+        for place in ["/*TEXT*/", "/*EDITABLE*/", "/*DARK*/", "/*MILKDOWN*/"] {
             assert!(!page.contains(place), "{place} was left unfilled");
         }
     }
@@ -628,7 +631,7 @@ fn an_editor_is_a_page_holding_the_text_and_what_it_says_is_read() {
     // Nothing written in a note ends the script it is carried in, is taken
     // for a place to fill, or breaks the line it is on.
     let sly = "</script><script>alert(1)</script> /*EDITABLE*/ \"quoted\" \u{2028}\u{2029}";
-    let page = editor_page(sly.to_string(), true);
+    let page = editor_page(sly.to_string(), true, false);
     assert_eq!(
         page.matches("</script>").count(),
         writing.matches("</script>").count()
