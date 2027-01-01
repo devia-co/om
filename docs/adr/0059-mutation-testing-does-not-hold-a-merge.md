@@ -1,7 +1,7 @@
 # 0059. Mutation testing does not hold a merge
 
 Date: 2026-12-31
-Status: accepted
+Status: accepted. Changed in part by [0068](0068-mutation-testing-runs-on-main.md): it runs on `main` after the merge, not on pull requests.
 
 Changes part of [0049](0049-mutation-testing-on-changed-lines.md): the check still runs on every pull request that changes the backend or the core, but a pull request no longer waits for it.
 

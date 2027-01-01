@@ -1,24 +1,24 @@
 name: Mutation testing, changed lines
 
-# On each pull request: changes the lines the pull request touches, one
-# detail at a time, and runs the tests against each change. A change no test
+# On main, after each merge: changes the lines the merge touched, one detail
+# at a time, and runs the tests against each change. A change no test
 # notices is a gap in the tests that came with those lines, and fails the
-# check (ADR 0049). The whole of the backend is still tested only when
-# somebody asks, with the "Mutation testing" workflow (ADR 0037).
+# run; it is fixed on main at once (ADR 0068). Pull requests do not run it:
+# it takes up to an hour and they were not waiting for it anyway. The whole
+# of the backend is still tested only when somebody asks, with the
+# "Mutation testing" workflow (ADR 0037).
 on:
-  pull_request:
-    paths: ["backend/src/**", "core/src/**", ".github/workflows/mutation-changed.yml"]
-  # On main it only compiles, to keep what the pull requests then start from.
   push:
     branches: [main]
-    paths: ["backend/**", "core/**", ".github/workflows/mutation-changed.yml"]
+    paths: ["backend/src/**", "core/src/**", ".github/workflows/mutation-changed.yml"]
 
 permissions:
   contents: read
 
+# Each merge is tested on its own lines: a later one does not stop it.
 concurrency:
-  group: mutation-changed-${{ github.ref }}
-  cancel-in-progress: true
+  group: mutation-changed-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   mutants:
@@ -36,17 +36,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # All of the history: the lines changed are found by comparing
-          # with where the pull request left main.
+          # with where main was before this merge.
           fetch-depth: 0
-      - name: Find the lines this pull request changes
+      - name: Find the lines this merge changed
         id: changed
         env:
-          BASE: origin/${{ github.base_ref }}
-          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
-            # Paths as the tool wants them: from this package's own folder.
-            git diff --relative "$BASE...HEAD" -- src > "$RUNNER_TEMP/changed.diff"
+          # Paths as the tool wants them: from this package's own folder.
+          # Where main was is not known for a branch's very first push.
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            git diff --relative "$BEFORE" HEAD -- src > "$RUNNER_TEMP/changed.diff"
           else
             : > "$RUNNER_TEMP/changed.diff"
           fi
@@ -54,30 +54,23 @@ jobs:
             echo "any=true" >> "$GITHUB_OUTPUT"
           else
             echo "any=false" >> "$GITHUB_OUTPUT"
-            [ "$EVENT" = pull_request ] && echo "No line of \`${{ matrix.package }}/src\` changed: nothing to test." >> "$GITHUB_STEP_SUMMARY"
-            true
+            echo "No line of \`${{ matrix.package }}/src\` changed: nothing to test." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Install the Rust version pinned in rust-toolchain.toml
-        if: steps.changed.outputs.any == 'true' || github.event_name == 'push'
+        if: steps.changed.outputs.any == 'true'
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: steps.changed.outputs.any == 'true' || github.event_name == 'push'
+        if: steps.changed.outputs.any == 'true'
         with:
           workspaces: ${{ matrix.package }}
           key: mutation-${{ matrix.package }}-portable
-          # Only main keeps what it compiled: a pull request uses main's, and
-          # its own copies would fill the 10 GB the repository is allowed.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install what compiling Whisper needs
-        if: steps.changed.outputs.any == 'true' || github.event_name == 'push'
+        if: steps.changed.outputs.any == 'true'
         run: |
           sudo apt-get update && sudo apt-get install -y --no-install-recommends cmake libclang-dev
           # For any recent x86 processor, not this runner's own (see the
           # speech-packages action).
           printf '%s\n' GGML_NATIVE=OFF GGML_AVX=ON GGML_AVX2=ON GGML_FMA=ON GGML_F16C=ON >> "$GITHUB_ENV"
-      - name: Compile the tests, for the pull requests to start from
-        if: github.event_name == 'push'
-        run: cargo test --locked --no-run
       - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786 # v2.91.11
         if: steps.changed.outputs.any == 'true'
         with:
