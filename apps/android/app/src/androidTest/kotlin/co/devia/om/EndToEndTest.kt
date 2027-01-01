@@ -161,6 +161,26 @@ class EndToEndTest {
         screen.onNodeWithText("# Escrita no telefone", substring = true).assertIsDisplayed()
         look()
 
+        // The note is changed in the same editor, which starts with what it
+        // says. Nothing is saved until something is different. Changed, it
+        // is still one row, says the new text, and says it was changed.
+        screen.onNodeWithText("# Escrita no telefone", substring = true).performClick()
+        waitFor("detail.change")
+        screen.onNodeWithTag("detail.change").performClick()
+        waitFor("note.editor")
+        screen.onNodeWithTag("note.add").assertIsNotEnabled()
+        instrumentation.sendStringSync("Nota ")
+        screen.waitUntil(LONGEST_WAIT) {
+            screen.onAllNodes(hasTestTag("note.add") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        look()
+        screen.onNodeWithTag("note.add").performClick()
+        waitFor("detail.changed")
+        look()
+        screen.onNodeWithTag("detail.back").performClick()
+        waitForEntries(4)
+        screen.onNodeWithText("Nota ", substring = true).assertIsDisplayed()
+
         // A picture, as the gallery or the camera would hand it over: it is
         // shown first, and only added once the person has looked and said so.
         val picture = File(instrumentation.targetContext.cacheDir, "picture.png")

@@ -190,6 +190,14 @@ class Om(context: Context, server: String, sessions: SessionStore) {
         work.launch { app.addNoteAbout(words, about, span) }
     }
 
+    /**
+     * Changes what a note says, and tells `then` whether the change was
+     * taken: when it was not, what was typed is still wanted.
+     */
+    fun changeNote(id: String, words: String, then: (Boolean) -> Unit) {
+        work.launch { then(app.changeNote(id, words)) }
+    }
+
     /** Adds an address on the web, such as a video, with words about it if any. */
     fun addLink(address: String, words: String) {
         work.launch { app.addLink(address, words) }

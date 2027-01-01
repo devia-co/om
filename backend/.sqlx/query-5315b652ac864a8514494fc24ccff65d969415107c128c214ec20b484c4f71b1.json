@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT e.id, e.kind, e.occurred_at, e.recorded_at, e.body, e.parent_id, e.meta,\n                  b.hash AS \"blob_hash?\", b.mime AS \"blob_mime?\", b.bytes AS \"blob_bytes?\",\n                  b.duration_ms AS \"blob_duration_ms?\",\n                  t.kind AS \"derived_kind?\", t.content AS \"derived_text?\",\n                  t.model AS \"derived_model?\", t.detail AS \"derived_detail?\",\n                  j.kind AS \"job_kind?\", j.status AS \"job_status?\",\n                  s.body AS \"scope?\"\n           FROM entries e\n           LEFT JOIN blobs b ON b.hash = e.blob_hash\n           LEFT JOIN LATERAL (\n               SELECT kind, content, model, detail FROM derivations\n               WHERE entry_id = e.id AND kind IN ('transcript', 'description')\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) t ON true\n           LEFT JOIN LATERAL (\n               SELECT kind, status FROM jobs\n               WHERE entry_id = e.id AND kind IN ('transcribe', 'read')\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) j ON true\n           LEFT JOIN LATERAL (\n               SELECT body FROM entries\n               WHERE parent_id = e.id AND kind = 'scope'\n               ORDER BY occurred_at DESC, id DESC LIMIT 1\n           ) s ON true\n           WHERE e.owner_id = $1\n             AND ($2::uuid IS NULL OR e.id = $2)\n             AND ($2::uuid IS NOT NULL OR e.kind <> 'scope')\n             AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))\n             AND ($6::text IS NULL\n                  OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, '')\n                                 || ' ' || coalesce(e.meta->'link'->>'title', '')\n                                 || ' ' || coalesce(e.meta->'link'->>'author', ''))\n                     @@ to_tsquery('om_search', $6))\n             AND ($7::text IS NULL OR s.body = $7)\n           ORDER BY e.occurred_at DESC, e.id DESC\n           LIMIT $5",
+  "query": "SELECT e.id, e.kind, e.occurred_at, e.recorded_at,\n                  COALESCE(r.body, e.body) AS body, r.occurred_at AS \"edited_at?\",\n                  e.parent_id, e.meta,\n                  b.hash AS \"blob_hash?\", b.mime AS \"blob_mime?\", b.bytes AS \"blob_bytes?\",\n                  b.duration_ms AS \"blob_duration_ms?\",\n                  t.kind AS \"derived_kind?\", t.content AS \"derived_text?\",\n                  t.model AS \"derived_model?\", t.detail AS \"derived_detail?\",\n                  j.kind AS \"job_kind?\", j.status AS \"job_status?\",\n                  s.body AS \"scope?\"\n           FROM entries e\n           LEFT JOIN blobs b ON b.hash = e.blob_hash\n           LEFT JOIN LATERAL (\n               SELECT kind, content, model, detail FROM derivations\n               WHERE entry_id = e.id AND kind IN ('transcript', 'description')\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) t ON true\n           LEFT JOIN LATERAL (\n               SELECT kind, status FROM jobs\n               WHERE entry_id = e.id AND kind IN ('transcribe', 'read')\n               ORDER BY created_at DESC, id DESC LIMIT 1\n           ) j ON true\n           LEFT JOIN LATERAL (\n               SELECT body FROM entries\n               WHERE parent_id = e.id AND kind = 'scope'\n               ORDER BY occurred_at DESC, id DESC LIMIT 1\n           ) s ON true\n           LEFT JOIN LATERAL (\n               SELECT body, occurred_at FROM entries\n               WHERE parent_id = e.id AND kind = 'edit'\n               ORDER BY occurred_at DESC, id DESC LIMIT 1\n           ) r ON true\n           WHERE e.owner_id = $1\n             AND ($2::uuid IS NULL OR e.id = $2)\n             AND ($2::uuid IS NOT NULL OR e.kind NOT IN ('scope', 'edit'))\n             AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))\n             AND ($6::text IS NULL\n                  OR to_tsvector('om_search', coalesce(r.body, e.body, '') || ' ' || coalesce(t.content, '')\n                                 || ' ' || coalesce(e.meta->'link'->>'title', '')\n                                 || ' ' || coalesce(e.meta->'link'->>'author', ''))\n                     @@ to_tsquery('om_search', $6))\n             AND ($7::text IS NULL OR s.body = $7)\n           ORDER BY e.occurred_at DESC, e.id DESC\n           LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -51,15 +51,21 @@
         "ordinal": 4,
         "name": "body",
         "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "edited_at?",
+        "type_info": "Timestamptz",
         "origin": {
           "Table": {
             "table": "entries",
-            "name": "body"
+            "name": "occurred_at"
           }
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "parent_id",
         "type_info": "Uuid",
         "origin": {
@@ -70,7 +76,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "meta",
         "type_info": "Jsonb",
         "origin": {
@@ -81,7 +87,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "blob_hash?",
         "type_info": "Text",
         "origin": {
@@ -92,7 +98,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "blob_mime?",
         "type_info": "Text",
         "origin": {
@@ -103,7 +109,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "blob_bytes?",
         "type_info": "Int8",
         "origin": {
@@ -114,7 +120,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "blob_duration_ms?",
         "type_info": "Int8",
         "origin": {
@@ -125,7 +131,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "derived_kind?",
         "type_info": "Text",
         "origin": {
@@ -136,7 +142,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "derived_text?",
         "type_info": "Text",
         "origin": {
@@ -147,7 +153,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "derived_model?",
         "type_info": "Text",
         "origin": {
@@ -158,7 +164,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "derived_detail?",
         "type_info": "Jsonb",
         "origin": {
@@ -169,7 +175,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "job_kind?",
         "type_info": "Text",
         "origin": {
@@ -180,7 +186,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "job_status?",
         "type_info": "Text",
         "origin": {
@@ -191,7 +197,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "scope?",
         "type_info": "Text",
         "origin": {
@@ -218,7 +224,8 @@
       false,
       false,
       false,
-      true,
+      null,
+      false,
       true,
       false,
       false,
@@ -234,5 +241,5 @@
       true
     ]
   },
-  "hash": "362ddfab38a1e1e2d0726c984a5602e2dec786d433397dbd6e8bbe19970c13f7"
+  "hash": "5315b652ac864a8514494fc24ccff65d969415107c128c214ec20b484c4f71b1"
 }

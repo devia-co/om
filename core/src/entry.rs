@@ -43,6 +43,11 @@ pub struct Entry {
     #[serde(default)]
     #[uniffi(default = None)]
     pub span: Option<Span>,
+    /// When a note's text was last changed, if it was, in milliseconds
+    /// since 1970. Its `body` is then the text it was changed to.
+    #[serde(default, deserialize_with = "moment::maybe")]
+    #[uniffi(default = None)]
+    pub edited_at: Option<i64>,
 }
 
 /// An address on the web and what is known of what it leads to.

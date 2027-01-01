@@ -96,9 +96,10 @@ private fun keyboardFor(view: WebView) {
  * will look. It is added when the person says so, and not before.
  */
 @Composable
-fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit) {
-    // Kept when the phone is turned: the page starts again with it.
-    var text by rememberSaveable { mutableStateOf("") }
+fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit, changing: String? = null) {
+    // Kept when the phone is turned: the page starts again with it. A note
+    // being changed starts with what it says.
+    var text by rememberSaveable { mutableStateOf(changing.orEmpty()) }
     // Over everything else on the screen, and left by the back button too.
     // (A dialog of the whole screen showed nothing on the phone.)
     BackHandler(onBack = onCancel)
@@ -114,16 +115,17 @@ fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit) {
                         Text(stringResource(R.string.cancel))
                     }
                     Text(
-                        stringResource(R.string.write_note),
+                        stringResource(if (changing == null) R.string.write_note else R.string.change_note),
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                     )
                     TextButton(
                         onClick = { onAdd(text) },
-                        enabled = text.isNotBlank(),
+                        // A change is one only if something is different.
+                        enabled = text.isNotBlank() && text.trim() != changing?.trim(),
                         modifier = Modifier.testTag("note.add"),
                     ) {
-                        Text(stringResource(R.string.add))
+                        Text(stringResource(if (changing == null) R.string.add else R.string.save))
                     }
                 }
                 HorizontalDivider()

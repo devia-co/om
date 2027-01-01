@@ -171,6 +171,7 @@ private fun SignIn(state: State, onCode: (String) -> Unit) {
 private fun Timeline(state: State, om: Om) {
     var typed by rememberSaveable { mutableStateOf("") }
     var writing by rememberSaveable { mutableStateOf(false) }
+    var changing by rememberSaveable { mutableStateOf<String?>(null) }
     var linking by rememberSaveable { mutableStateOf(false) }
     var discarding by rememberSaveable { mutableStateOf<String?>(null) }
     val pictures by om.pictures.collectAsStateWithLifecycle()
@@ -423,6 +424,7 @@ private fun Timeline(state: State, om: Om) {
                         null -> null
                     },
                 om = om,
+                onChange = { changing = opened.id },
                 modifier = Modifier.fillMaxSize().padding(inside),
             )
         } else LazyColumn(modifier = Modifier.fillMaxSize().padding(inside).testTag("timeline.list")) {
@@ -562,6 +564,17 @@ private fun Timeline(state: State, om: Om) {
             },
             onCancel = { writing = false },
         )
+    }
+    // The note being changed, in the same editor, starting with what it
+    // says. It stays open until the change is taken.
+    changing?.let { id ->
+        state.entries.firstOrNull { it.id == id }?.let { note ->
+            WriteNote(
+                changing = note.body.orEmpty(),
+                onAdd = { words -> om.changeNote(id, words) { taken -> if (taken) changing = null } },
+                onCancel = { changing = null },
+            )
+        }
     }
     discarding?.let { id ->
         AlertDialog(
@@ -719,6 +732,7 @@ private fun Detail(
     playing: String?,
     problem: Int?,
     om: Om,
+    onChange: () -> Unit,
     modifier: Modifier,
 ) {
     var words by rememberSaveable(entry.id) { mutableStateOf("") }
@@ -779,6 +793,19 @@ private fun Detail(
                 } else if (entry.kind == "text" && entry.body != null) {
                     // A written note is Markdown: shown as it looks.
                     NoteShown(entry.body.orEmpty(), modifier = Modifier.testTag("detail.words"))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onChange, modifier = Modifier.testTag("detail.change")) {
+                            Text(stringResource(R.string.change_note))
+                        }
+                        entry.editedAt?.let {
+                            Text(
+                                stringResource(R.string.changed_on, moment(it)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("detail.changed"),
+                            )
+                        }
+                    }
                 } else {
                     said(entry)?.let { Text(it, modifier = Modifier.testTag("detail.words")) }
                 }

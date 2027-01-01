@@ -919,7 +919,7 @@
               "string",
               "null"
             ],
-            "description": "Text typed by the person, if any."
+            "description": "Text typed by the person, if any: for a note that was changed, as\nit was last changed to."
           },
           "description": {
             "oneOf": [
@@ -931,6 +931,14 @@
                 "type": "null"
               }
             ]
+          },
+          "edited_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When its text was last changed, for a note that was."
           },
           "id": {
             "type": "string",
@@ -1186,7 +1194,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`voice`, `image`, `text`, `link`, or `scope`: a mark that puts the\nentry it annotates in the scope named by `body`, or in none when\nthere is no `body`.",
+            "description": "`voice`, `image`, `text`, `link`, or `scope`: a mark that puts the\nentry it annotates in the scope named by `body`, or in none when\nthere is no `body`. `edit` changes what a note says: its `body` is\nthe note's text from then on, and `parent_id` names the note, which\nmust be a `text` entry. The note itself is kept as it was.",
             "example": "voice"
           },
           "link": {

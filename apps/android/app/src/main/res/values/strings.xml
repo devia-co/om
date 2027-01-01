@@ -94,4 +94,7 @@
     <string name="note_about_stretch">Write a note about %1$s</string>
     <string name="play_video">Play</string>
     <string name="editor_did_not_start">The editor did not start. Cancel and try again; if it keeps happening, say so.</string>
+    <string name="change_note">Change the note</string>
+    <string name="save">Save</string>
+    <string name="changed_on">Changed %1$s</string>
 </resources>

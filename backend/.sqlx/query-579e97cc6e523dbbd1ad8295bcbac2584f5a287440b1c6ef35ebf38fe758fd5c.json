@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT EXISTS (SELECT 1 FROM entries WHERE id = $1 AND owner_id = $2) AS \"known!\"",
+  "query": "SELECT EXISTS (SELECT 1 FROM entries WHERE id = $1 AND owner_id = $2\n                              AND ($3 OR kind = 'text')) AS \"known!\"",
   "describe": {
     "columns": [
       {
@@ -13,12 +13,13 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid"
+        "Uuid",
+        "Bool"
       ]
     },
     "nullable": [
       null
     ]
   },
-  "hash": "df2a9a862e112e5f3a69e7ecae95ebd705d939d8e424d3d100291fa659a6a0eb"
+  "hash": "579e97cc6e523dbbd1ad8295bcbac2584f5a287440b1c6ef35ebf38fe758fd5c"
 }

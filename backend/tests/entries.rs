@@ -1858,3 +1858,84 @@ async fn a_link_is_kept_with_what_is_known_of_it_and_notes_say_which_stretch_the
         .created(link(29, json!({ "url": "http://videos.example/roses" })))
         .await;
 }
+
+#[tokio::test]
+async fn a_note_is_changed_by_a_newer_text_about_it_and_the_newest_counts() {
+    let client = Client::signed_in().await;
+    let at = |minute: u32| format!("2026-12-29T17:{minute:02}:00Z");
+    let note = |number: u32, minute: u32, body: &str| json!({ "id": id(number), "kind": "text", "occurred_at": at(minute), "body": body });
+    let change = |number: u32, minute: u32, about: u32, body: Option<&str>| json!({ "id": id(number), "kind": "edit", "occurred_at": at(minute), "parent_id": id(about), "body": body });
+    let shown = |page: &Value, number: u32| {
+        let entries = page["entries"].as_array().unwrap();
+        let entry = entries
+            .iter()
+            .find(|entry| entry["id"] == id(number))
+            .unwrap();
+        (entry["body"].clone(), entry["edited_at"].clone())
+    };
+    client.created(note(1, 1, "Prune the roses.")).await;
+    client.created(note(2, 2, "Varnish the hull.")).await;
+    let page = client.get("/entries").await.json();
+    assert_eq!(shown(&page, 1), (json!("Prune the roses."), Value::Null));
+
+    // The change comes back as what it is. The note keeps its place and
+    // its moment, says the new text, and says when it was changed.
+    let changed = client
+        .created(change(10, 5, 1, Some("# Roses\n\nPrune them in March.")))
+        .await;
+    assert_eq!(
+        (&changed["kind"], &changed["parent_id"]),
+        (&json!("edit"), &json!(id(1)))
+    );
+    let page = client.get("/entries").await.json();
+    assert_eq!(
+        shown(&page, 1),
+        (json!("# Roses\n\nPrune them in March."), json!(at(5)))
+    );
+    assert_eq!(shown(&page, 2), (json!("Varnish the hull."), Value::Null));
+    // A change is not a row of the timeline. The note is found by what it
+    // says now, and no longer by what it said.
+    assert_eq!(client.page("").await.0, [id(2), id(1)]);
+    assert_eq!(client.page("?q=march").await.0, [id(1)]);
+    assert_eq!(client.page("?q=hull").await.0, [id(2)]);
+
+    // The newest change counts, by when it was made and not by when it
+    // arrived.
+    client.created(change(11, 9, 1, Some("Roses: done."))).await;
+    client
+        .created(change(12, 7, 1, Some("Roses: half done.")))
+        .await;
+    let page = client.get("/entries").await.json();
+    assert_eq!(shown(&page, 1), (json!("Roses: done."), json!(at(9))));
+    assert!(client.page("?q=march").await.0.is_empty());
+
+    // What is refused: a change with no text, one about nothing, one about
+    // something that is not a note (a change is not one either), and one
+    // with a file.
+    let refused = |entry: Value| async {
+        let reply = client.create(entry).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+        reply.json()["error"].clone()
+    };
+    assert_eq!(refused(change(20, 10, 1, Some("  "))).await, "empty_text");
+    assert_eq!(refused(change(21, 10, 1, None)).await, "empty_text");
+    let mut about_nothing = change(22, 10, 1, Some("Text"));
+    about_nothing.as_object_mut().unwrap().remove("parent_id");
+    assert_eq!(refused(about_nothing).await, "unknown_parent");
+    assert_eq!(
+        refused(change(23, 10, 11, Some("Text"))).await,
+        "unknown_parent"
+    );
+    assert_eq!(
+        refused(change(24, 10, 99, Some("Text"))).await,
+        "unknown_parent"
+    );
+    let file = recording("edit");
+    assert_eq!(client.upload(&file).await.status, StatusCode::CREATED);
+    let mut with_file = change(25, 10, 1, Some("Text"));
+    with_file["blob_hash"] = json!(sha256(&file));
+    assert_eq!(refused(with_file).await, "wrong_blob_type");
+    // None of which changed the note.
+    let page = client.get("/entries").await.json();
+    assert_eq!(shown(&page, 1), (json!("Roses: done."), json!(at(9))));
+}

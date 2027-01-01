@@ -752,6 +752,50 @@ impl App {
         self.change(|inner| inner.state.unsent.retain(|unsent| unsent.id != id));
     }
 
+    /// Changes what a note says. The server is told with a new entry about
+    /// the note, holding its text from now on; the note itself is kept as
+    /// it was (ADR 0067). Returns whether the change was taken: text of
+    /// nothing but spaces is not.
+    pub async fn change_note(&self, id: String, words: String) -> bool {
+        let _turn = self.turn.lock().await;
+        let (Some(token), Some(body)) = (self.inner().token.clone(), tidy(Some(words))) else {
+            return false;
+        };
+        let at = now();
+        let change = NewEntry {
+            id: Uuid::now_v7().to_string(),
+            kind: "edit".to_string(),
+            occurred_at: at,
+            blob_hash: None,
+            body: Some(body.clone()),
+            parent_id: Some(id.clone()),
+            link: None,
+            span: None,
+        };
+        match self.client.create_entry(change, token).await {
+            Ok(_) => {
+                self.change(|inner| {
+                    for entry in inner
+                        .state
+                        .entries
+                        .iter_mut()
+                        .filter(|entry| entry.id == id)
+                    {
+                        entry.body = Some(body.clone());
+                        entry.edited_at = Some(at);
+                    }
+                    inner.state.timeline_problem = None;
+                });
+                self.copy();
+                true
+            }
+            Err(error) => {
+                self.failed(error);
+                false
+            }
+        }
+    }
+
     /// Puts an entry in a scope, or in none. The server is told with a
     /// mark, a new entry about this one; the entry itself is not changed.
     pub async fn put_in_scope(&self, id: String, scope: Option<String>) {

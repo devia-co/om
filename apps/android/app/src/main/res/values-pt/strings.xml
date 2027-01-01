@@ -94,4 +94,7 @@
     <string name="note_about_stretch">Escrever uma nota sobre %1$s</string>
     <string name="play_video">Reproduzir</string>
     <string name="editor_did_not_start">O editor não arrancou. Cancela e tenta de novo; se continuar, avisa.</string>
+    <string name="change_note">Alterar a nota</string>
+    <string name="save">Guardar</string>
+    <string name="changed_on">Alterada a %1$s</string>
 </resources>

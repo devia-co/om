@@ -12,6 +12,9 @@ const IMAGE: &str = "image";
 const TEXT: &str = "text";
 /// A mark that puts an earlier entry in a scope (ADR 0061).
 const SCOPE: &str = "scope";
+/// A note's text as it was changed to: a new entry about the note, whose
+/// newest one is what the note says now. The note itself is never changed.
+const EDIT: &str = "edit";
 /// An address on the web worth keeping, such as a video.
 const LINK: &str = "link";
 /// The longest address kept.
@@ -86,7 +89,9 @@ pub struct NewEntry {
     pub id: Uuid,
     /// `voice`, `image`, `text`, `link`, or `scope`: a mark that puts the
     /// entry it annotates in the scope named by `body`, or in none when
-    /// there is no `body`.
+    /// there is no `body`. `edit` changes what a note says: its `body` is
+    /// the note's text from then on, and `parent_id` names the note, which
+    /// must be a `text` entry. The note itself is kept as it was.
     #[schema(example = "voice")]
     pub kind: String,
     /// When it happened, which may be well before it reaches the server.
@@ -159,8 +164,12 @@ pub struct Entry {
     pub occurred_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub recorded_at: OffsetDateTime,
-    /// Text typed by the person, if any.
+    /// Text typed by the person, if any: for a note that was changed, as
+    /// it was last changed to.
     pub body: Option<String>,
+    /// When its text was last changed, for a note that was.
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub edited_at: Option<OffsetDateTime>,
     /// The entry this one annotates, if any.
     pub parent_id: Option<Uuid>,
     /// The scope it was last marked with, if it is in one.
@@ -307,7 +316,9 @@ async fn fetch(
     let before_time = before.map(|cursor| cursor.occurred_at);
     let before_id = before.map(|cursor| cursor.id);
     let rows = sqlx::query!(
-        r#"SELECT e.id, e.kind, e.occurred_at, e.recorded_at, e.body, e.parent_id, e.meta,
+        r#"SELECT e.id, e.kind, e.occurred_at, e.recorded_at,
+                  COALESCE(r.body, e.body) AS body, r.occurred_at AS "edited_at?",
+                  e.parent_id, e.meta,
                   b.hash AS "blob_hash?", b.mime AS "blob_mime?", b.bytes AS "blob_bytes?",
                   b.duration_ms AS "blob_duration_ms?",
                   t.kind AS "derived_kind?", t.content AS "derived_text?",
@@ -331,12 +342,17 @@ async fn fetch(
                WHERE parent_id = e.id AND kind = 'scope'
                ORDER BY occurred_at DESC, id DESC LIMIT 1
            ) s ON true
+           LEFT JOIN LATERAL (
+               SELECT body, occurred_at FROM entries
+               WHERE parent_id = e.id AND kind = 'edit'
+               ORDER BY occurred_at DESC, id DESC LIMIT 1
+           ) r ON true
            WHERE e.owner_id = $1
              AND ($2::uuid IS NULL OR e.id = $2)
-             AND ($2::uuid IS NOT NULL OR e.kind <> 'scope')
+             AND ($2::uuid IS NOT NULL OR e.kind NOT IN ('scope', 'edit'))
              AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))
              AND ($6::text IS NULL
-                  OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, '')
+                  OR to_tsvector('om_search', coalesce(r.body, e.body, '') || ' ' || coalesce(t.content, '')
                                  || ' ' || coalesce(e.meta->'link'->>'title', '')
                                  || ' ' || coalesce(e.meta->'link'->>'author', ''))
                      @@ to_tsquery('om_search', $6))
@@ -395,6 +411,7 @@ async fn fetch(
             occurred_at: row.occurred_at,
             recorded_at: row.recorded_at,
             body: row.body,
+            edited_at: row.edited_at,
             parent_id: row.parent_id,
             scope: row.scope,
             link: meta.link,
@@ -567,8 +584,12 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
         (SCOPE, Some(_)) => return Ok(Created::WrongBlobType),
         // A mark is about an entry, or it is about nothing.
         (SCOPE, None) if new.parent_id.is_none() => return Ok(Created::UnknownParent),
+        // A change is text, and it is the text of a note.
+        (EDIT, Some(_)) => return Ok(Created::WrongBlobType),
+        (EDIT, None) if body.is_none() => return Ok(Created::EmptyText),
+        (EDIT, None) if new.parent_id.is_none() => return Ok(Created::UnknownParent),
         (LINK, Some(_)) => return Ok(Created::WrongBlobType),
-        (VOICE | IMAGE | TEXT | SCOPE | LINK, _) => {}
+        (VOICE | IMAGE | TEXT | SCOPE | EDIT | LINK, _) => {}
         _ => return Ok(Created::UnsupportedKind),
     }
     // A link is its address, and only a link has one. What is known of
@@ -610,9 +631,13 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
     .expect("a link and a span are plain values");
     if let Some(parent_id) = new.parent_id {
         let known = sqlx::query_scalar!(
-            r#"SELECT EXISTS (SELECT 1 FROM entries WHERE id = $1 AND owner_id = $2) AS "known!""#,
+            // Only a note's text is changed: not a recording's, a picture's,
+            // or another change's.
+            r#"SELECT EXISTS (SELECT 1 FROM entries WHERE id = $1 AND owner_id = $2
+                              AND ($3 OR kind = 'text')) AS "known!""#,
             parent_id,
-            owner_id
+            owner_id,
+            new.kind != EDIT
         )
         .fetch_one(db)
         .await?;

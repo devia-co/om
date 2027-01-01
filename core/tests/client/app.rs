@@ -601,3 +601,67 @@ async fn the_whole_scope_is_copied_when_asked_whether_it_was_on_screen_or_not() 
     third.copy_whole_scope().await;
     assert_eq!(files(), expected);
 }
+
+#[tokio::test]
+async fn a_note_is_changed_and_says_its_new_text_everywhere() {
+    let server = Running::start().await;
+    let client = &server.client;
+    let token = client.sign_in(server.code()).await.unwrap();
+    for (number, text) in [(1, "Prune the roses."), (2, "Varnish the hull.")] {
+        client
+            .create_entry(note(number, text), token.clone())
+            .await
+            .unwrap();
+    }
+    let shown = |app: &App, number: u32| {
+        let entries = app.state().entries;
+        let entry = entries.iter().find(|entry| entry.id == id(number)).unwrap();
+        (entry.body.clone().unwrap(), entry.edited_at.is_some())
+    };
+    let (first, _, _) = app(&server.address, Some(&token));
+
+    // Signed out, nothing is asked of the server.
+    assert!(!first.change_note(id(1), "Other words".into()).await);
+    first.start().await;
+    assert_eq!(shown(&first, 1), ("Prune the roses.".to_string(), false));
+
+    // Changed: the note says the new text at once, without its spaces
+    // around, and that it was changed. The other note is as it was.
+    assert!(
+        first
+            .change_note(id(1), "  # Roses\n\nPrune in March.  ".into())
+            .await
+    );
+    assert_eq!(
+        shown(&first, 1),
+        ("# Roses\n\nPrune in March.".to_string(), true)
+    );
+    assert_eq!(shown(&first, 2), ("Varnish the hull.".to_string(), false));
+    assert_eq!(first.state().entries.len(), 2);
+
+    // Another device reads the same from the server, still two rows.
+    let (second, _, _) = app(&server.address, Some(&token));
+    second.start().await;
+    assert_eq!(
+        shown(&second, 1),
+        ("# Roses\n\nPrune in March.".to_string(), true)
+    );
+    assert_eq!(second.state().entries.len(), 2);
+
+    // Nothing but spaces is no change, and neither is a change the server
+    // refuses: what is not a note it knows.
+    assert!(!first.change_note(id(1), "   ".into()).await);
+    assert!(!first.change_note(id(99), "Words".into()).await);
+    assert!(first.state().timeline_problem.is_some());
+    assert_eq!(
+        shown(&first, 1),
+        ("# Roses\n\nPrune in March.".to_string(), true)
+    );
+    // The next change that is taken clears the problem.
+    assert!(
+        first
+            .change_note(id(2), "Varnish the hull twice.".into())
+            .await
+    );
+    assert!(first.state().timeline_problem.is_none());
+}
