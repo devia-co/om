@@ -139,9 +139,10 @@ class EndToEndTest {
         screen.onNodeWithTag("add.note").performClick()
         // A whole screen to write in, which shows Markdown as it will look.
         // Nothing can be added until something is written.
+        // The editor takes the keyboard by itself once its page is ready.
         waitFor("note.editor")
         screen.onNodeWithTag("note.add").assertIsNotEnabled()
-        screen.onNodeWithTag("note.editor").performClick()
+        look()
         // Typed as a keyboard would: a heading, then a line under it.
         instrumentation.sendStringSync("# Escrita no telefone")
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER)

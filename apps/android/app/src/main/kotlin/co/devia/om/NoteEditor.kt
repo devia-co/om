@@ -101,14 +101,17 @@ fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit) {
                 }
                 HorizontalDivider()
                 val start = remember { text }
+                // Whether the page can be typed in yet, which a test waits for.
+                var ready by remember { mutableStateOf(false) }
                 AndroidView(
-                    modifier = Modifier.fillMaxWidth().weight(1f).testTag("note.editor"),
+                    modifier = Modifier.fillMaxWidth().weight(1f).testTag(if (ready) "note.editor" else "note.editor.loading"),
                     factory = { context ->
                         page(context, start, editable = true) { view, said ->
                             when (said) {
                                 is EditorSaid.Changed -> text = said.text
                                 // Ready to be typed in at once, with the keyboard up.
                                 is EditorSaid.Ready -> {
+                                    ready = true
                                     view.requestFocus()
                                     view.evaluateJavascript("om.focus()", null)
                                     context.getSystemService(InputMethodManager::class.java).showSoftInput(view, 0)
