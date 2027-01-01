@@ -95,15 +95,19 @@ struct VideoSection: View {
     let address: String
     let viewing: Viewing
     @Binding var isWatching: Bool
+    /// How tall the video may be while the rest is under it: a share of
+    /// the room there is, so that a large window shows a large video.
+    let tallest: CGFloat
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VideoPage(page: page, viewing: viewing)
                 .aspectRatio(16 / 9, contentMode: .fit)
-                // Low enough to leave room under it in a small window,
-                // unless the window was given to the video.
-                .frame(maxHeight: isWatching ? .infinity : 240)
+                // As wide as there is room for, and not so tall that
+                // nothing is left under it; all of the room once the
+                // window was given to the video.
+                .frame(maxWidth: .infinity, maxHeight: isWatching ? .infinity : tallest)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .accessibilityIdentifier("player")
             VideoControls(viewing: viewing, isWatching: $isWatching) {
@@ -172,10 +176,11 @@ private struct VideoControls: View {
                     }
                     Spacer()
                     Toggle(isOn: $isWatching) {
-                        Label("Give the Window to the Video", systemImage: "arrow.up.left.and.arrow.down.right")
+                        Label("Large Video", systemImage: "arrow.up.left.and.arrow.down.right")
                     }
                     .toggleStyle(.button)
-                    .labelStyle(.iconOnly)
+                    .labelStyle(.titleAndIcon)
+                    .keyboardShortcut("l", modifiers: .command)
                     .help("Give the window to the video: the timeline goes away, and the notes stay beside it.")
                     .accessibilityIdentifier("player.wide")
                 }

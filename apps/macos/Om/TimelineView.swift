@@ -443,14 +443,21 @@ private struct EntryDetailView: View {
         // goes on playing when the person changes between them.
         let wide = isWatching && entry.link != nil
         let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-        layout {
-            if let link = entry.link, let page = model.videoPage(for: entry) {
-                VideoSection(page: page, address: link.url, viewing: viewing, isWatching: $isWatching)
-                Divider()
-                    .padding(wide ? .leading : .top, 10)
+        GeometryReader { room in
+            layout {
+                if let link = entry.link, let page = model.videoPage(for: entry) {
+                    // Above the rest, the video takes up to three fifths of
+                    // the height there is (issue 127).
+                    VideoSection(
+                        page: page, address: link.url, viewing: viewing, isWatching: $isWatching,
+                        tallest: max(240, room.size.height * 0.6))
+                    Divider()
+                        .padding(wide ? .leading : .top, 10)
+                }
+                about
+                    .frame(maxWidth: wide ? 360 : .infinity)
             }
-            about
-                .frame(maxWidth: wide ? 360 : .infinity)
+            .frame(width: room.size.width, height: room.size.height, alignment: .top)
         }
     }
 
