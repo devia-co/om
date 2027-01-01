@@ -12,7 +12,9 @@ import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +45,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import co.devia.om.core.EditorAsk
 import co.devia.om.core.EditorSaid
+import co.devia.om.core.Entry
+import co.devia.om.core.documentSaveDelayMs
+import co.devia.om.core.documentTitle
+import co.devia.om.core.editorAsk
 import co.devia.om.core.editorPage
 import co.devia.om.core.editorSaid
 import co.devia.om.core.playerOrigin
@@ -172,6 +179,128 @@ fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit) {
                     },
                     onRelease = WebView::destroy,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * A whole screen to write a document in (ADR 0067): text written over
+ * time, with buttons for what a page needs. It saves itself a moment after
+ * the typing stops, and on the way out.
+ * - `save`: makes the document say the text, and says whether the server has it.
+ * - `leave`: saves what is not saved yet without being waited for.
+ */
+@Composable
+fun WriteDocument(entry: Entry, save: suspend (String) -> Boolean, leave: (String) -> Unit, onDone: () -> Unit) {
+    // What the page started with, which does not follow the saves.
+    val start = remember(entry.id) { entry.body.orEmpty() }
+    var text by remember(entry.id) { mutableStateOf(start) }
+    var saved by remember(entry.id) { mutableStateOf(start) }
+    var failed by remember(entry.id) { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(false) }
+    var web by remember { mutableStateOf<WebView?>(null) }
+    val done = {
+        if (text != saved) leave(text)
+        onDone()
+    }
+    // Saved a moment after the typing stops, not at every letter.
+    LaunchedEffect(text) {
+        val now = text
+        if (now != saved) {
+            delay(documentSaveDelayMs().toLong())
+            if (save(now)) {
+                saved = now
+                failed = false
+            } else {
+                // Kept on the page, and tried again at the next change.
+                failed = true
+            }
+        }
+    }
+    BackHandler(onBack = done)
+    Surface(modifier = Modifier.fillMaxSize()) {
+        // Clear of the keyboard, so that what is being typed shows.
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = done, modifier = Modifier.testTag("document.done")) {
+                    Text(stringResource(R.string.done))
+                }
+                Text(
+                    documentTitle(text) ?: stringResource(R.string.untitled),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag("document.title"),
+                )
+                val state =
+                    when {
+                        failed -> "failed"
+                        text == saved -> "saved"
+                        else -> "saving"
+                    }
+                Text(
+                    stringResource(
+                        when (state) {
+                            "failed" -> R.string.document_not_saved
+                            "saved" -> R.string.document_saved
+                            else -> R.string.document_saving
+                        },
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 8.dp).testTag("document.$state"),
+                )
+            }
+            HorizontalDivider()
+            val dark = isSystemInDarkTheme()
+            AndroidView(
+                modifier =
+                    Modifier.fillMaxWidth().weight(1f).testTag(if (ready) "document.editor" else "document.editor.loading"),
+                factory = { context ->
+                    page(context, start, editable = true, dark = dark) { view, said ->
+                        when (said) {
+                            is EditorSaid.Changed -> text = said.text
+                            is EditorSaid.Ready -> {
+                                ready = true
+                                web = view
+                                view.requestFocus()
+                                view.evaluateJavascript("om.focus()") { view.post { keyboardFor(view) } }
+                            }
+                            is EditorSaid.Height -> Unit
+                        }
+                    }
+                },
+                onRelease = WebView::destroy,
+            )
+            HorizontalDivider()
+            // Just over the keyboard: what the line the cursor is in becomes,
+            // bold, and a table with a row or a column more.
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
+                val formats =
+                    listOf(
+                        Triple("heading1", "H1", EditorAsk.Heading(1u)),
+                        Triple("heading2", "H2", EditorAsk.Heading(2u)),
+                        Triple("heading3", "H3", EditorAsk.Heading(3u)),
+                        Triple("text", stringResource(R.string.format_text), EditorAsk.Text),
+                        Triple("bullets", "•", EditorAsk.Bullets),
+                        Triple("numbers", "1.", EditorAsk.Numbers),
+                        Triple("bold", "B", EditorAsk.Bold),
+                        Triple("table", stringResource(R.string.format_table), EditorAsk.Table),
+                        Triple("row", stringResource(R.string.format_row), EditorAsk.Row),
+                        Triple("column", stringResource(R.string.format_column), EditorAsk.Column),
+                    )
+                for ((name, label, ask) in formats) {
+                    TextButton(
+                        onClick = { web?.evaluateJavascript(editorAsk(ask), null) },
+                        enabled = ready,
+                        modifier = Modifier.testTag("format.$name"),
+                    ) {
+                        Text(label)
+                    }
+                }
             }
         }
     }

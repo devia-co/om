@@ -205,6 +205,17 @@ class Om(context: Context, server: String, sessions: SessionStore) {
         shared.value = sharedAddress(text)
     }
 
+    /** Starts a document, and says which entry it is once the server has it. */
+    suspend fun startDocument(): String? = app.startDocument()
+
+    /** Makes a document say `text`, and says whether the server has it. */
+    suspend fun saveDocument(id: String, text: String): Boolean = app.writeDocument(id, text)
+
+    /** Saves a document on the way out of its screen, which does not wait. */
+    fun saveDocumentLeaving(id: String, text: String) {
+        work.launch { app.writeDocument(id, text) }
+    }
+
     /** Puts an entry in a scope, or in none when no name is given. */
     fun putInScope(id: String, scope: String?) {
         work.launch { app.putInScope(id, scope) }
