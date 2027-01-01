@@ -619,6 +619,45 @@ fn a_player_is_a_page_and_what_it_says_and_is_asked() {
 }
 
 #[test]
+fn the_editor_is_asked_to_format_where_the_cursor_is() {
+    use om_core::editor::{EditorAsk, editor_ask, editor_page};
+
+    let asked = |ask| editor_ask(ask);
+    assert_eq!(
+        asked(EditorAsk::Heading { level: 2 }),
+        r#"om.format("heading", 2)"#
+    );
+    // Three sizes of heading are offered; anything else is the nearest.
+    assert_eq!(
+        asked(EditorAsk::Heading { level: 0 }),
+        r#"om.format("heading", 1)"#
+    );
+    assert_eq!(
+        asked(EditorAsk::Heading { level: 9 }),
+        r#"om.format("heading", 3)"#
+    );
+    assert_eq!(asked(EditorAsk::Bullets), r#"om.format("bullets")"#);
+    assert_eq!(asked(EditorAsk::Numbers), r#"om.format("numbers")"#);
+    assert_eq!(asked(EditorAsk::Text), r#"om.format("text")"#);
+    assert_eq!(asked(EditorAsk::Bold), r#"om.format("bold")"#);
+    assert_eq!(
+        asked(EditorAsk::Table),
+        r#"om.format("table", { row: 2, col: 2 })"#
+    );
+    assert_eq!(asked(EditorAsk::Row), r#"om.format("row")"#);
+    assert_eq!(asked(EditorAsk::Column), r#"om.format("column")"#);
+
+    // The page has the function that is asked, and every command it names.
+    let page = editor_page(String::new(), true, false);
+    assert!(page.contains("format: function (name, how)"));
+    for name in [
+        "heading:", "bullets:", "numbers:", "text:", "bold:", "table:", "row:", "column:", "lift:",
+    ] {
+        assert!(page.contains(name), "{name}");
+    }
+}
+
+#[test]
 fn an_editor_is_a_page_holding_the_text_and_what_it_says_is_read() {
     use om_core::editor::{EditorSaid, editor_page, editor_said};
 
