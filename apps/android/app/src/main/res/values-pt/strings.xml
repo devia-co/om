@@ -92,4 +92,5 @@
     <string name="mark_end">Fim</string>
     <string name="mark_clear">Limpar</string>
     <string name="note_about_stretch">Escrever uma nota sobre %1$s</string>
+    <string name="play_video">Reproduzir</string>
 </resources>

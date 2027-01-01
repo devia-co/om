@@ -20,6 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -367,10 +369,14 @@ class EndToEndTest {
         waitFor("player.marked")
         screen.onNodeWithTag("player.toggle").performClick()
         look()
-        screen.onNodeWithTag("detail.write").performScrollTo().performTextInput("Sobre este bocado")
+        // The video stays at the top; what is under it is scrolled to.
+        screen.onNodeWithTag("detail").performScrollToNode(hasTestTag("detail.write"))
+        screen.onNodeWithTag("detail.write").performTextInput("Sobre este bocado")
         keyboardAway()
         screen.onNodeWithTag("detail.add").performClick()
-        waitFor("detail.note.span")
+        screen.waitUntil(LONGEST_WAIT) {
+            runCatching { screen.onNodeWithTag("detail").performScrollToNode(hasTestTag("detail.note.span")) }.isSuccess
+        }
         screen.onNodeWithText("Sobre este bocado").assertIsDisplayed()
         // The marks are gone once used.
         screen.onAllNodesWithTag("player.marked").assertCountEquals(0)

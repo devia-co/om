@@ -170,7 +170,7 @@ fun VideoPlayer(video: Video, watching: Watching, onOpenOutside: () -> Unit) {
                     onClick = { watching.ask(if (watching.playing) PlayerAsk.Pause else PlayerAsk.Play) },
                     modifier = Modifier.testTag("player.toggle"),
                 ) {
-                    Text(stringResource(if (watching.playing) R.string.pause else R.string.play))
+                    Text(stringResource(if (watching.playing) R.string.pause else R.string.play_video))
                 }
                 Slider(
                     value = watching.atMs.toFloat(),
