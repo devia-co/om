@@ -9,12 +9,26 @@ struct TimelineView: View {
     let addsPreparedPicture: Bool
     /// Whether a video is being watched with the timeline out of the way.
     @State private var isWatching = false
+    /// Whether the timeline is shown, as the person left it with the
+    /// button at the top of the window.
+    @State private var columns = NavigationSplitViewVisibility.all
 
     var body: some View {
+        let watching = isWatching && model.selectedEntry?.link != nil
         NavigationSplitView(columnVisibility: Binding(
-            get: { isWatching && model.selectedEntry?.link != nil ? .detailOnly : .all },
-            // The timeline brought back by hand ends the watching.
-            set: { if $0 != .detailOnly { isWatching = false } })
+            get: { watching ? .detailOnly : columns },
+            set: { now in
+                // The timeline brought back by hand ends the watching;
+                // otherwise it is hidden or shown as asked (issue 129).
+                if watching {
+                    if now != .detailOnly {
+                        isWatching = false
+                        columns = .all
+                    }
+                } else {
+                    columns = now
+                }
+            })
         ) {
             timeline
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320)
