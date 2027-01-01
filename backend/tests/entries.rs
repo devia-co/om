@@ -1858,3 +1858,139 @@ async fn a_link_is_kept_with_what_is_known_of_it_and_notes_say_which_stretch_the
         .created(link(29, json!({ "url": "http://videos.example/roses" })))
         .await;
 }
+
+impl Client {
+    /// Makes a document say `body`.
+    async fn write(&self, number: u32, body: &str) -> Reply {
+        let sent = serde_json::to_vec(&json!({ "body": body })).unwrap();
+        self.send(
+            "PUT",
+            &format!("/entries/{}/document", id(number)),
+            Some("application/json"),
+            sent,
+        )
+        .await
+    }
+
+    /// What the server keeps of what documents said before, oldest first.
+    async fn kept(&self) -> Vec<String> {
+        sqlx::query_scalar("SELECT body FROM document_versions ORDER BY kept_at, id")
+            .fetch_all(&self.database.owner)
+            .await
+            .unwrap()
+    }
+}
+
+fn document(number: u32, body: Option<&str>) -> Value {
+    json!({ "id": id(number), "kind": "document", "occurred_at": "2027-01-01T10:00:00Z", "body": body })
+}
+
+#[tokio::test]
+async fn a_document_is_started_as_an_entry_and_says_what_was_last_written() {
+    let client = Client::signed_in().await;
+
+    // Started with nothing in it, or with some text.
+    let empty = client.created(document(1, None)).await;
+    assert_eq!(
+        (&empty["kind"], &empty["body"]),
+        (&json!("document"), &json!(""))
+    );
+    assert!(empty["changed_at"].is_string());
+    let started = client
+        .created(document(2, Some("# Harbour\n\nFirst thoughts.")))
+        .await;
+    assert_eq!(started["body"], "# Harbour\n\nFirst thoughts.");
+    // Sent again it is the same entry, and a file is not a document's.
+    assert_eq!(
+        client
+            .create(document(2, Some("# Harbour\n\nFirst thoughts.")))
+            .await
+            .status,
+        StatusCode::OK
+    );
+    let file = recording("document");
+    client.upload(&file).await;
+    let mut with_file = document(3, None);
+    with_file["blob_hash"] = json!(sha256(&file));
+    assert_eq!(client.refused(with_file).await, "wrong_blob_type");
+    // Other entries say nothing of when they changed: they do not.
+    let note = client
+        .created(json!({ "id": id(4), "kind": "text", "occurred_at": "2027-01-01T09:00:00Z", "body": "A note." }))
+        .await;
+    assert!(note["changed_at"].is_null());
+
+    // Written, it says the new text: in the reply and in the timeline, at
+    // the moment it was started.
+    let reply = client.write(2, "# Harbour\n\nThe tide decides.").await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let written = reply.json();
+    assert_eq!(written["body"], "# Harbour\n\nThe tide decides.");
+    assert_eq!(written["occurred_at"], started["occurred_at"]);
+    assert!(written["changed_at"].as_str() >= started["changed_at"].as_str());
+    let (ids, _) = client.page("").await;
+    assert_eq!(ids, [id(2), id(1), id(4)]);
+
+    // Search finds what it says now, and no longer what it said.
+    assert_eq!(client.page("?q=tide").await.0, [id(2)]);
+    assert!(client.page("?q=thoughts").await.0.is_empty());
+
+    // It is put in a scope like any entry.
+    client
+        .created(json!({ "id": id(9), "kind": "scope", "occurred_at": "2027-01-01T11:00:00Z", "parent_id": id(2), "body": "sea" }))
+        .await;
+    assert_eq!(client.page("?scope=sea").await.0, [id(2)]);
+
+    // Only a document is written: not a note, and not what is not there.
+    for number in [4, 77] {
+        let reply = client.write(number, "No.").await;
+        assert_eq!(reply.status, StatusCode::NOT_FOUND);
+        assert_eq!(reply.json()["error"], "not_found");
+    }
+    let signed_out = Client {
+        bearer: None,
+        ..client
+    };
+    assert_eq!(
+        signed_out.write(2, "No.").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn what_a_document_said_before_is_kept_at_most_once_a_day() {
+    let client = Client::signed_in().await;
+    client.created(document(1, None)).await;
+
+    // Nothing is kept of a document that said nothing.
+    client.write(1, "One.").await;
+    assert!(client.kept().await.is_empty());
+    // The first change keeps what it said; saving the same text changes
+    // nothing; further changes that day keep nothing more.
+    client.write(1, "One. Two.").await;
+    client.write(1, "One. Two.").await;
+    client.write(1, "One. Two. Three.").await;
+    assert_eq!(client.kept().await, ["One."]);
+
+    // A day later the next change keeps what it says by then.
+    sqlx::query("UPDATE document_versions SET kept_at = kept_at - interval '25 hours'")
+        .execute(&client.database.owner)
+        .await
+        .unwrap();
+    client.write(1, "Four.").await;
+    assert_eq!(client.kept().await, ["One.", "One. Two. Three."]);
+
+    // The application itself can neither change nor remove what was kept.
+    for sql in [
+        "UPDATE document_versions SET body = ''",
+        "DELETE FROM document_versions",
+        "DELETE FROM documents",
+    ] {
+        assert!(
+            sqlx::query(sql)
+                .execute(&client.database.app)
+                .await
+                .is_err(),
+            "{sql}"
+        );
+    }
+}

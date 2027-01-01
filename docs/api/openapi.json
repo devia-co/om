@@ -479,6 +479,87 @@
         ]
       }
     },
+    "/entries/{id}/document": {
+      "put": {
+        "tags": [
+          "entries"
+        ],
+        "summary": "Write a document",
+        "description": "The document says `body` from now on. This is the one thing in the API\nthat changes what is stored: the entry stays as it was created, and\nwhat the document says is replaced. Of two saves, the later is what it\nsays. What it said before is kept on the server at most once a day.",
+        "operationId": "write_document",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The document's entry",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WrittenDocument"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The document as it is now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Entry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not JSON, or the id is not one"
+          },
+          "401": {
+            "description": "`not_signed_in`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`not_found`: the owner has no such document",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Refusal"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The text is longer than 2 MiB"
+          },
+          "415": {
+            "description": "The Content-Type is not `application/json`"
+          },
+          "422": {
+            "description": "The body is not a document's text"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/entries/{id}/reading": {
       "post": {
         "tags": [
@@ -919,7 +1000,15 @@
               "string",
               "null"
             ],
-            "description": "Text typed by the person, if any."
+            "description": "Text typed by the person, if any. For a `document`, what it says\nnow."
+          },
+          "changed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "For a `document`: when what it says was last changed."
           },
           "description": {
             "oneOf": [
@@ -1177,7 +1266,7 @@
               "string",
               "null"
             ],
-            "description": "Text typed by the person. Needed for `text`; optional otherwise."
+            "description": "Text typed by the person. Needed for `text`; optional otherwise.\nFor a `document`, what it says to begin with, which may be nothing."
           },
           "id": {
             "type": "string",
@@ -1186,7 +1275,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`voice`, `image`, `text`, `link`, or `scope`: a mark that puts the\nentry it annotates in the scope named by `body`, or in none when\nthere is no `body`.",
+            "description": "`voice`, `image`, `text`, `link`, `document`, or `scope`: a mark\nthat puts the entry it annotates in the scope named by `body`, or\nin none when there is no `body`.",
             "example": "voice"
           },
           "link": {
@@ -1523,6 +1612,19 @@
             "type": "integer",
             "format": "int64",
             "description": "`tokens` divided by the days since the first entry, today included."
+          }
+        }
+      },
+      "WrittenDocument": {
+        "type": "object",
+        "description": "What a document is made to say.",
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "The whole text, as Markdown. It replaces what the document said."
           }
         }
       }

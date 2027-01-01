@@ -219,7 +219,7 @@ The Android app exists first for photographs: from the phone's gallery, and take
 
 Notes from the owner, 31 December 2026. A direction, not a decision: nothing here is built or scheduled, and it is expected to grow a little at a time.
 
-- **A simplified Notion inside om.** Documents the owner creates and edits in om itself. He needs this anyway: it is the layer for *making* things, above the append-only base. How a document that changes sits on facts that never do is not worked out (each edit a new fact, and the document what they add up to, is the obvious reading).
+- **A simplified Notion inside om.** Documents the owner creates and edits in om itself. He needs this anyway: it is the layer for *making* things, above the append-only base. How a document that changes sits on facts that never do: ADR 0067 (the entry is the fact that it was started; what it says is kept apart and replaced).
 - **om is the source.** What the owner writes lives in om first. From there it can be *projected* into Notion, through Notion's MCP server with Claude Code running without a window, as the Mac already does to read pictures (ADR 0058).
 - **Notion's format is its own**, so some of what can be edited in om will not carry over, and the other way round. Accepted.
 - **Later, documents made by others.** Seen in om, with the owner's edits made in om and sent on to Notion.

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO document_versions (entry_id, body, written_at)\n             SELECT $1, $2, $3\n             WHERE btrim($2) <> ''\n               AND NOT EXISTS (\n                   SELECT 1 FROM document_versions\n                   WHERE entry_id = $1 AND kept_at > now() - interval '1 day'\n               )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c817a81826aa528fbb36d7d1902772964bdf256a92b619ee083b9779bd1424f9"
+}

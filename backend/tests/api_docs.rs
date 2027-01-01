@@ -109,6 +109,7 @@ fn it_describes_exactly_the_routes_that_exist() {
             "POST /session",
             "PUT /blobs/{hash}",
             "PUT /entries/{id}/description",
+            "PUT /entries/{id}/document",
         ]
     );
 }

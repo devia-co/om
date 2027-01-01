@@ -43,7 +43,7 @@ One repository on purpose: an API change and its client change ship in one PR an
 
 ## Rules
 
-1. **Facts are immutable.** Entries and blobs are never updated or deleted. A correction is a new entry pointing at the old one.
+1. **Facts are immutable.** Entries and blobs are never updated or deleted. A correction is a new entry pointing at the old one. One thing is not a fact: what a document says, which is the owner's writing in progress and is replaced as he writes (ADR 0067).
 2. **Derivations are disposable.** Transcripts, descriptions, diagrams and embeddings can be dropped and regenerated from the facts. Each records which model produced it.
 3. **Keep the data model easy to change.** It is not settled. Prefer additive migrations; put uncertain fields in a JSON column until they stabilise.
 4. **Every external service sits behind a trait/protocol** (transcriber, blob store, vision model) so it can be faked in tests and swapped later.
