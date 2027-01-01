@@ -21,12 +21,15 @@ pub enum EditorSaid {
 }
 
 /// The page that shows `text`, which is Markdown, as it will look: to be
-/// written in when `editable`, and only read otherwise. It is shown as
+/// written in when `editable`, and only read otherwise; in light ink when
+/// `dark`, for an app that draws it on something dark. It is shown as
 /// coming from [`crate::player::player_origin`].
 #[uniffi::export]
-pub fn editor_page(text: String, editable: bool) -> String {
+pub fn editor_page(text: String, editable: bool, dark: bool) -> String {
+    let said = |yes: bool| if yes { "true" } else { "false" };
     // The text last: nothing written in a note is read as a place to fill.
-    PAGE.replace("/*EDITABLE*/", if editable { "true" } else { "false" })
+    PAGE.replace("/*EDITABLE*/", said(editable))
+        .replace("/*DARK*/", said(dark))
         .replace("/*MILKDOWN*/", MILKDOWN)
         .replace("/*TEXT*/", &in_a_script(&text))
 }

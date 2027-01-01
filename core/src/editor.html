@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <style>
-  :root { color-scheme: light dark; --ink: #1c1c1e; --quiet: #6b6b70; --line: #d4d4d8; --tint: #2563eb; --wash: #f2f2f5; }
-  @media (prefers-color-scheme: dark) {
-    :root { --ink: #ececf0; --quiet: #9a9aa2; --line: #3a3a40; --tint: #7aa7ff; --wash: #26262b; }
-  }
+  /* Light or dark is the app's to say, which knows what it draws behind the
+     page: what a web view takes the system to prefer is not always that. */
+  :root { color-scheme: light; --ink: #1c1c1e; --quiet: #6b6b70; --line: #d4d4d8; --tint: #2563eb; --wash: #f2f2f5; }
+  :root.dark { color-scheme: dark; --ink: #ececf0; --quiet: #9a9aa2; --line: #3a3a40; --tint: #7aa7ff; --wash: #26262b; }
   html, body { margin: 0; background: transparent; }
   body { color: var(--ink); font: 16px/1.5 -apple-system, system-ui, Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
   #editor { padding: 12px 16px; }
@@ -44,6 +44,7 @@
 // text has become and how tall the page is.
 var TEXT = /*TEXT*/;
 var EDITABLE = /*EDITABLE*/;
+if (/*DARK*/) { document.documentElement.className = "dark"; }
 if (!EDITABLE) { document.body.className = "reading"; }
 function tell(said) {
   var text = JSON.stringify(said);
