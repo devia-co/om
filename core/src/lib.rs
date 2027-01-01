@@ -18,6 +18,7 @@ pub mod entry;
 pub mod foreign;
 pub mod outbox;
 pub mod picture;
+pub mod player;
 pub mod reading;
 pub mod recording;
 pub mod take;

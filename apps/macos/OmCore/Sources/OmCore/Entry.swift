@@ -29,10 +29,16 @@ public struct Entry: Identifiable, Equatable, Sendable {
     /// Where the reading of a picture stands. `nil` for entries that are
     /// not read.
     public let reading: Transcription?
+    /// For a link: its address and what is known of where it leads.
+    public let link: WebLink?
+    /// The stretch of the entry it annotates that it is about, if it says.
+    public let span: Stretch?
 
     init(_ entry: OmRust.Entry) {
         id = entry.id
         kind = entry.kind
+        link = entry.link.map { WebLink(url: $0.url, title: $0.title, author: $0.author) }
+        span = entry.span.map { Stretch(fromMs: $0.fromMs, toMs: $0.toMs) }
         body = entry.body
         parentID = entry.parentId
         scope = entry.scope
@@ -239,4 +245,37 @@ public struct Usage: Equatable, Sendable {
         tokensPerDay = usage.tokensPerDay
         since = usage.since.map { Date(timeIntervalSince1970: Double($0) / 1000) }
     }
+}
+
+/// An address on the web and what is known of where it leads.
+public struct WebLink: Equatable, Sendable {
+    public let url: String
+    /// What the page or video is called, when that is known.
+    public let title: String?
+    /// Who made it, when that is known.
+    public let author: String?
+}
+
+/// A stretch of something that plays in time, such as a video, in
+/// milliseconds from its start. With no end it is a single moment.
+public struct Stretch: Equatable, Sendable {
+    public let fromMs: UInt32
+    public let toMs: UInt32?
+
+    public init(fromMs: UInt32, toMs: UInt32? = nil) {
+        self.fromMs = fromMs
+        self.toMs = toMs
+    }
+
+    /// `1:23`, or `1:23 – 2:05` with an end.
+    public var text: String {
+        toMs.map { "\(OmRust.clock(ms: fromMs)) – \(OmRust.clock(ms: $0))" } ?? OmRust.clock(ms: fromMs)
+    }
+}
+
+/// The page a web view shows to play a video, and the address it is shown
+/// as coming from.
+public struct VideoPage: Equatable, Sendable {
+    public let html: String
+    public let origin: URL
 }

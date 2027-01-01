@@ -18,9 +18,9 @@ use uuid::Uuid;
 
 pub use crate::foreign::{SessionStore, Watcher};
 use crate::{
-    api::{Client, Error},
+    api::{Client, Error, known_of_video},
     copy::Copying,
-    entry::{Entry, NewEntry, Page, Span, Usage, WebLink, web_address},
+    entry::{Entry, NewEntry, Page, Span, Usage, WebLink, video, web_address},
     outbox::{Kept, Outbox},
     picture::picture_type,
     reading::{Reading, understood},
@@ -271,6 +271,8 @@ pub struct App {
     folder: PathBuf,
     /// The scope copied to disk, when one is.
     copying: Mutex<Option<Copying>>,
+    /// Where it is asked what a video is called.
+    videos: Mutex<String>,
     inner: Mutex<Inner>,
     /// Held while something is on its way to the server.
     turn: tokio::sync::Mutex<()>,
@@ -297,6 +299,7 @@ impl App {
             outbox: Outbox::new(folder.clone()),
             folder: PathBuf::from(folder),
             copying: Mutex::new(None),
+            videos: Mutex::new("https://www.youtube.com".to_string()),
             inner: Mutex::new(inner),
             turn: tokio::sync::Mutex::new(()),
         }
@@ -666,19 +669,34 @@ impl App {
         self.add(kept, None).await;
     }
 
+    /// Asks somewhere other than YouTube what a video is called: the
+    /// apps' own tests, which depend on nothing outside them.
+    pub fn look_up_videos_at(&self, place: String) {
+        *self.videos.lock().unwrap() = place;
+    }
+
     /// Adds an address on the web to the log, such as a video, with words
     /// about it if any were typed. What is not an address on the web is not
-    /// added; the answer says whether it was.
-    /// - `title`, `author`: what the app found out about where it leads.
-    pub async fn add_link(
-        &self,
-        address: String,
-        title: Option<String>,
-        author: Option<String>,
-        words: Option<String>,
-    ) -> bool {
+    /// added; the answer says whether it was. For a video, what it is
+    /// called and who made it are asked for and kept with it, if that is
+    /// said in time.
+    pub async fn add_link(&self, address: String, words: Option<String>) -> bool {
         let Some(url) = web_address(address) else {
             return false;
+        };
+        if self.inner().state.phase != Phase::SignedIn {
+            return false;
+        }
+        let known = match video(url.clone()) {
+            Some(_) => {
+                let place = self.videos.lock().unwrap().clone();
+                known_of_video(&place, &url).await
+            }
+            None => None,
+        };
+        let (title, author) = match known {
+            Some((title, author)) => (Some(title), author),
+            None => (None, None),
         };
         let kept = Kept {
             occurred_at: now(),

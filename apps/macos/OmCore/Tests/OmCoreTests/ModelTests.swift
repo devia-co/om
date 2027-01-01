@@ -25,13 +25,14 @@ private struct World {
     init(
         session: String? = nil, folder: URL = temporaryFolder(), dateTaken: @escaping (Data) -> Date? = { _ in nil },
         reader: (any PictureReader)? = nil, drawer: (any DiagramDrawer)? = nil,
-        preferences: (any Preferences)? = nil, stub: StubServer? = nil
+        preferences: (any Preferences)? = nil, stub: StubServer? = nil, standInVideos: Bool = true
     ) throws {
         self.stub = try stub ?? StubServer()
         sessions = FakeSessions(session)
         model = AppModel(
             server: self.stub.url, folder: folder, sessions: sessions, microphone: microphone, player: player,
-            now: { World.now }, dateTaken: dateTaken, reader: reader, drawer: drawer, preferences: preferences)
+            now: { World.now }, dateTaken: dateTaken, reader: reader, drawer: drawer, preferences: preferences,
+            standInVideos: standInVideos)
     }
 
     /// A model that has signed in.
@@ -1432,5 +1433,129 @@ extension AppModel {
         #expect(world.model.scopes.isEmpty)
         await world.model.loadScopes()
         #expect(world.model.scopes.isEmpty)
+    }
+
+    // MARK: Links and videos
+
+    @Test func aVideoIsKeptByItsAddressWithWhatItIsCalled() async throws {
+        let world = try await World.signedIn()
+
+        #expect(world.model.isWebAddress("youtu.be/aqz-KE-bpKQ") == false)
+        #expect(world.model.isWebAddress("https://youtu.be/aqz-KE-bpKQ"))
+        #expect(await world.model.addLink("not an address", words: "") == false)
+        #expect(await world.model.addLink("https://youtu.be/aqz-KE-bpKQ?t=90", words: "Watch again"))
+
+        #expect(world.stub.createdKinds == ["link"])
+        let link = try #require(world.model.rows.first)
+        #expect(link.kind == "link")
+        #expect(link.body == "Watch again")
+        // What it is called was asked of the place that knows videos.
+        #expect(link.link == WebLink(url: "https://youtu.be/aqz-KE-bpKQ?t=90", title: "How a harbour works", author: "Tide Films"))
+        #expect(link.span == nil)
+
+        // It leads to a video, which a page of the shared core's plays.
+        let page = try #require(world.model.videoPage(for: link))
+        #expect(page.origin == URL(string: "https://co.devia.om"))
+        #expect(page.html.contains("stand-in video"))
+
+        // Nothing is added without a session.
+        await world.model.signOut()
+        #expect(await world.model.addLink("https://youtu.be/aqz-KE-bpKQ", words: "") == false)
+    }
+
+    @Test func onlyAVideoHasAPageToPlayItAndTheRealOneIsYouTubes() async throws {
+        let world = try World(standInVideos: false)
+        await world.model.start()
+        await world.model.signIn(code: StubServer.rightCode)
+
+        #expect(await world.model.addNote("Not a link."))
+        let note = try #require(world.model.rows.first)
+        #expect(world.model.videoPage(for: note) == nil)
+
+        // Nothing is asked of YouTube by a test: this address is no video.
+        #expect(await world.model.addLink("https://shop.example/kettle", words: ""))
+        let shop = try #require(world.model.rows.first { $0.kind == "link" })
+        #expect(shop.link == WebLink(url: "https://shop.example/kettle", title: nil, author: nil))
+        #expect(world.model.videoPage(for: shop) == nil)
+    }
+
+    @Test func theRealPlayersPageAsksYouTubeForTheVideo() async throws {
+        let stub = try StubServer()
+        stub.show(pages: [[StubServer.link(1, at: "2026-12-30T10:00:00Z", url: "https://www.youtube.com/watch?v=aqz-KE-bpKQ")]])
+        let world = try World(stub: stub, standInVideos: false)
+        await world.model.start()
+        await world.model.signIn(code: StubServer.rightCode)
+
+        let link = try #require(world.model.rows.first)
+        let page = try #require(world.model.videoPage(for: link))
+        #expect(page.html.contains("aqz-KE-bpKQ"))
+        #expect(page.html.contains("youtube"))
+        #expect(!page.html.contains("stand-in video"))
+    }
+
+    @Test func aNoteSaysWhichStretchOfAVideoItIsAbout() async throws {
+        let world = try await World.signedIn()
+        #expect(await world.model.addLink("https://youtu.be/aqz-KE-bpKQ", words: ""))
+        let link = try #require(world.model.rows.first)
+
+        #expect(await world.model.addNote("The crane here.", about: link.id, stretch: Stretch(fromMs: 83_000, toMs: 125_000)))
+        #expect(await world.model.addNote("And here.", about: link.id, stretch: Stretch(fromMs: 5_000)))
+        #expect(await world.model.addNote("About all of it.", about: link.id))
+
+        let notes = world.model.annotations(of: link).sorted { ($0.span?.fromMs ?? 0) > ($1.span?.fromMs ?? 0) }
+        #expect(notes.map(\.span) == [Stretch(fromMs: 83_000, toMs: 125_000), Stretch(fromMs: 5_000), nil])
+        #expect(notes.compactMap(\.span?.text) == ["1:23 – 2:05", "0:05"])
+    }
+
+    @Test func aVideoBeingWatchedIsFollowedAndAStretchOfItMarked() {
+        let viewing = Viewing()
+        var asked: [String] = []
+        viewing.run = { asked.append($0) }
+
+        // Before the player is ready there is nothing to show or mark.
+        #expect(viewing.lengthMs == nil && viewing.clockText == "0:00 / 0:00")
+        #expect(viewing.marked == nil && !viewing.canMarkEnd)
+        viewing.markEnd()
+        #expect(viewing.marked == nil)
+
+        viewing.heard(#"{"kind":"ready","length_ms":120000}"#)
+        #expect(viewing.lengthMs == 120_000)
+        viewing.toggle()
+        viewing.heard(#"{"kind":"at","at_ms":5000,"playing":true}"#)
+        #expect(viewing.isPlaying && viewing.clockText == "0:05 / 2:00")
+        viewing.toggle()
+        #expect(asked == ["om.play()", "om.pause()"])
+
+        // A start, and an end once the video is past it.
+        viewing.markStart()
+        #expect(viewing.marked == Stretch(fromMs: 5_000) && !viewing.canMarkEnd)
+        viewing.markEnd()
+        #expect(viewing.toMs == nil)
+        viewing.heard(#"{"kind":"at","at_ms":9000,"playing":true}"#)
+        #expect(viewing.canMarkEnd)
+        viewing.markEnd()
+        #expect(viewing.marked == Stretch(fromMs: 5_000, toMs: 9_000))
+
+        // A new start before the end keeps the end; one at or after it does not.
+        viewing.heard(#"{"kind":"at","at_ms":7000,"playing":true}"#)
+        viewing.markStart()
+        #expect(viewing.marked == Stretch(fromMs: 7_000, toMs: 9_000))
+        viewing.heard(#"{"kind":"at","at_ms":9000,"playing":false}"#)
+        viewing.markStart()
+        #expect(viewing.marked == Stretch(fromMs: 9_000) && !viewing.isPlaying)
+        viewing.clearMarks()
+        #expect(viewing.marked == nil)
+
+        // A note's stretch is gone to and played.
+        asked = []
+        viewing.go(to: Stretch(fromMs: 83_000, toMs: 125_000))
+        viewing.seek(to: 1_000)
+        #expect(asked == ["om.seek(83000)", "om.play()", "om.seek(1000)"])
+
+        // What is not the player's is not heard; a refusal is.
+        viewing.heard("nonsense")
+        #expect(!viewing.isRefused)
+        viewing.heard(#"{"kind":"refused","code":101}"#)
+        #expect(viewing.isRefused)
     }
 }

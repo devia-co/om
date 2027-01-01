@@ -15,6 +15,9 @@ struct TimelineView: View {
         } detail: {
             if let entry = model.selectedEntry {
                 EntryDetailView(model: model, entry: entry)
+                    // Each entry its own: a video's place and marks are
+                    // not another's.
+                    .id(entry.id)
             } else {
                 Text("Select an entry")
                     .foregroundStyle(.secondary)
@@ -31,6 +34,9 @@ struct TimelineView: View {
             }
             ToolbarItem {
                 WriteNoteButton(model: model)
+            }
+            ToolbarItem {
+                AddLinkButton(model: model)
             }
             ToolbarItemGroup {
                 AddPicturesButtons(model: model, addsPreparedPicture: addsPreparedPicture)
@@ -328,7 +334,10 @@ private struct EntryRow: View {
     /// What was typed with it, or what was heard in it; failing both, what
     /// it is or what it waits for.
     @ViewBuilder private var words: some View {
-        if let body = entry.body {
+        if let link = entry.link {
+            // A link is what it is called, then what was written about it.
+            Text([link.title ?? link.url, entry.body].compactMap(\.self).joined(separator: "\n"))
+        } else if let body = entry.body {
             Text(body)
         } else if let transcript = entry.transcript {
             Text(transcript.text)
@@ -376,7 +385,15 @@ private struct EntryGlance: View {
     }
 
     private var mark: String {
-        if entry.isPicture { "photo" } else if entry.kind == "voice" { "waveform" } else { "text.alignleft" }
+        if entry.isPicture {
+            "photo"
+        } else if entry.kind == "voice" {
+            "waveform"
+        } else if entry.link != nil {
+            "play.rectangle"
+        } else {
+            "text.alignleft"
+        }
     }
 }
 
@@ -407,6 +424,8 @@ private enum Thumbnails {
 private struct EntryDetailView: View {
     let model: AppModel
     let entry: Entry
+    /// The video being watched, for a link that leads to one.
+    @State private var viewing = Viewing()
 
     var body: some View {
         ScrollView {
@@ -430,6 +449,9 @@ private struct EntryDetailView: View {
                 if let length = entry.lengthText {
                     Label(length, systemImage: "waveform")
                         .foregroundStyle(.secondary)
+                }
+                if let link = entry.link {
+                    LinkSection(model: model, entry: entry, link: link, viewing: viewing)
                 }
                 if entry.isPicture {
                     EntryPicture(model: model, entry: entry)
@@ -460,7 +482,7 @@ private struct EntryDetailView: View {
                 }
                 if entry.isPicture {
                     PictureDescription(model: model, entry: entry)
-                } else if entry.isText {
+                } else if entry.isText || entry.link != nil {
                     // Nothing to transcribe.
                 } else if let transcript = entry.transcript {
                     Text(transcript.text)
@@ -489,7 +511,7 @@ private struct EntryDetailView: View {
                 .foregroundStyle(.tertiary)
                 .accessibilityIdentifier("detail.arrived")
                 Divider()
-                AnnotationsSection(model: model, entry: entry)
+                AnnotationsSection(model: model, entry: entry, viewing: entry.link == nil ? nil : viewing)
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)

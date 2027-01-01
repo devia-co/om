@@ -42,7 +42,9 @@ struct OmApp: App {
                     dateTaken: dateTaken(of:),
                     reader: reader,
                     drawer: CanvasDrawer(),
-                    preferences: isReal ? DefaultsPreferences() : MemoryPreferences()
+                    preferences: isReal ? DefaultsPreferences() : MemoryPreferences(),
+                    // Tests depend on nothing outside them, YouTube included.
+                    standInVideos: !isReal
                 )
             }
         _model = State(initialValue: model)

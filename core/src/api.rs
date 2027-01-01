@@ -225,6 +225,19 @@ impl Client {
     }
 }
 
+/// What a video is called and who made it, asked of the place that says
+/// (`at`, which is YouTube), the way any page that embeds a video asks.
+/// Nothing when it does not say in time: the link is kept without.
+pub async fn known_of_video(at: &str, address: &str) -> Option<(String, Option<String>)> {
+    let request = http()
+        .get(format!("{at}/oembed"))
+        .query(&[("url", address), ("format", "json")])
+        .timeout(std::time::Duration::from_secs(5));
+    let said: serde_json::Value = request.send().await.ok()?.json().await.ok()?;
+    let text = |name: &str| said[name].as_str().map(str::to_string);
+    Some((text("title")?, text("author_name")))
+}
+
 impl Client {
     async fn create(&self, entry: serde_json::Value, token: String) -> Result<Entry, Error> {
         let request = self

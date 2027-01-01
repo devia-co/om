@@ -1,0 +1,186 @@
+import OmCore
+import SwiftUI
+import WebKit
+
+/// The toolbar's button for keeping an address on the web, such as a video.
+struct AddLinkButton: View {
+    let model: AppModel
+    @State private var isAdding = false
+    @State private var address = ""
+    @State private var words = ""
+    @State private var isSaving = false
+
+    var body: some View {
+        Button("Add a Link", systemImage: "link") {
+            isAdding = true
+        }
+        .accessibilityIdentifier("toolbar.link")
+        .popover(isPresented: $isAdding, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("Address", text: $address)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("link.address")
+                TextField("Why it is worth keeping (optional)", text: $words, axis: .vertical)
+                    .lineLimit(1...4)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityIdentifier("link.words")
+                HStack {
+                    Spacer()
+                    Button("Add") {
+                        isSaving = true
+                        Task {
+                            if await model.addLink(address, words: words) {
+                                address = ""
+                                words = ""
+                                isAdding = false
+                            }
+                            isSaving = false
+                        }
+                    }
+                    // What the shared core takes for an address on the web.
+                    .disabled(isSaving || !model.isWebAddress(address))
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("link.add")
+                }
+            }
+            .padding()
+            .frame(width: 420)
+        }
+    }
+}
+
+/// What is known of a link, and the video it leads to when it leads to one,
+/// with om's own controls under it.
+struct LinkSection: View {
+    let model: AppModel
+    let entry: Entry
+    let link: WebLink
+    let viewing: Viewing
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title = link.title {
+                Text(title)
+                    .font(.title3)
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("detail.linktitle")
+            }
+            if let author = link.author {
+                Text(author)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            if let address = URL(string: link.url) {
+                Link(link.url, destination: address)
+                    .font(.callout)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .accessibilityIdentifier("detail.address")
+            }
+            if let page = model.videoPage(for: entry) {
+                VideoPage(page: page, viewing: viewing)
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .frame(maxWidth: 720)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .accessibilityIdentifier("player")
+                VideoControls(viewing: viewing) {
+                    if let address = URL(string: link.url) { openURL(address) }
+                }
+                .frame(maxWidth: 720)
+            }
+        }
+    }
+}
+
+/// Play and pause, where the video is, and the two buttons that mark the
+/// stretch a note will be about.
+private struct VideoControls: View {
+    let viewing: Viewing
+    let openOutside: () -> Void
+
+    var body: some View {
+        if viewing.isRefused {
+            HStack {
+                Text("This video does not play here.")
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("player.refused")
+                Button("Open in the Browser", action: openOutside)
+            }
+        } else if let length = viewing.lengthMs {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Button(viewing.isPlaying ? "Pause" : "Play", systemImage: viewing.isPlaying ? "pause.fill" : "play.fill") {
+                        viewing.toggle()
+                    }
+                    .accessibilityIdentifier("player.toggle")
+                    Slider(
+                        value: Binding(
+                            get: { Double(viewing.atMs) },
+                            set: { viewing.seek(to: UInt32($0)) }),
+                        in: 0...Double(max(length, 1))
+                    )
+                    .accessibilityIdentifier("player.where")
+                    Text(viewing.clockText)
+                        .font(.callout.monospacedDigit())
+                        .accessibilityIdentifier("player.clock")
+                }
+                HStack {
+                    Button("Start") { viewing.markStart() }
+                        .accessibilityIdentifier("player.start")
+                    Button("End") { viewing.markEnd() }
+                        .disabled(!viewing.canMarkEnd)
+                        .accessibilityIdentifier("player.end")
+                    if let marked = viewing.marked {
+                        Text(marked.text)
+                            .font(.callout.monospacedDigit())
+                            .foregroundStyle(.tint)
+                            .accessibilityIdentifier("player.marked")
+                        Button("Clear") { viewing.clearMarks() }
+                            .accessibilityIdentifier("player.clear")
+                    }
+                }
+            }
+        } else {
+            Text("Loading the video…")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The web view that plays a video. The page is the shared core's own; what
+/// it says goes to `viewing`, and what `viewing` asks is run in it.
+private struct VideoPage: NSViewRepresentable {
+    let page: OmCore.VideoPage
+    let viewing: Viewing
+
+    func makeCoordinator() -> Listener { Listener(viewing: viewing) }
+
+    func makeNSView(context: Context) -> WKWebView {
+        let settings = WKWebViewConfiguration()
+        settings.userContentController.add(context.coordinator, name: "om")
+        // Playing is asked for by om's own button, not by a click in the page.
+        settings.mediaTypesRequiringUserActionForPlayback = []
+        let view = WKWebView(frame: .zero, configuration: settings)
+        viewing.run = { [weak view] words in view?.evaluateJavaScript(words) }
+        view.loadHTMLString(page.html, baseURL: page.origin)
+        return view
+    }
+
+    func updateNSView(_ view: WKWebView, context: Context) {}
+
+    static func dismantleNSView(_ view: WKWebView, coordinator: Listener) {
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "om")
+    }
+
+    final class Listener: NSObject, WKScriptMessageHandler {
+        let viewing: Viewing
+
+        init(viewing: Viewing) { self.viewing = viewing }
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            if let said = message.body as? String { viewing.heard(said) }
+        }
+    }
+}

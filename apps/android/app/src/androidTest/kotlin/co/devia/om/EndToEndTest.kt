@@ -20,6 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -335,6 +337,56 @@ class EndToEndTest {
         // What is about an entry is with that entry, not in the timeline.
         screen.onAllNodesWithText("Sobre a gravação").assertCountEquals(0)
         look()
+
+        // A video worth keeping: added by its address, which is not taken
+        // until it is one on the web.
+        choose("add.link")
+        waitFor("link.address")
+        screen.onNodeWithTag("link.address").performTextInput("youtu.be/aqz-KE-bpKQ")
+        screen.onNodeWithTag("link.add").assertIsNotEnabled()
+        screen.onNodeWithTag("link.address").performTextReplacement("https://youtu.be/aqz-KE-bpKQ")
+        screen.onNodeWithTag("link.words").performTextInput("Ver outra vez")
+        look()
+        screen.onNodeWithTag("link.add").performClick()
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("Ver outra vez", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        look()
+
+        // Opened, it plays inside the app, with om's own controls. In this
+        // build a stand-in two minutes long plays, and nothing is asked of
+        // YouTube.
+        screen.onNodeWithText("Ver outra vez", substring = true).performClick()
+        waitFor("player.clock")
+        screen.onNodeWithText("0:00 / 2:00").assertIsDisplayed()
+        screen.onNodeWithTag("player.end").assertIsNotEnabled()
+        screen.onNodeWithTag("player.toggle").performClick()
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("0:01 / 2:00").fetchSemanticsNodes().isNotEmpty() }
+
+        // A stretch is marked with two buttons while it plays, and the note
+        // written then is about that stretch.
+        screen.onNodeWithTag("player.start").performClick()
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("0:03 / 2:00").fetchSemanticsNodes().isNotEmpty() }
+        screen.onNodeWithTag("player.end").performClick()
+        waitFor("player.marked")
+        screen.onNodeWithTag("player.toggle").performClick()
+        look()
+        // The video stays at the top; what is under it is scrolled to.
+        screen.onNodeWithTag("detail").performScrollToNode(hasTestTag("detail.write"))
+        screen.onNodeWithTag("detail.write").performTextInput("Sobre este bocado")
+        keyboardAway()
+        screen.onNodeWithTag("detail.add").performClick()
+        screen.waitUntil(LONGEST_WAIT) {
+            runCatching { screen.onNodeWithTag("detail").performScrollToNode(hasTestTag("detail.note.span")) }.isSuccess
+        }
+        screen.onNodeWithText("Sobre este bocado").assertIsDisplayed()
+        // The marks are gone once used.
+        screen.onAllNodesWithTag("player.marked").assertCountEquals(0)
+        // Touching the note's stretch plays the video from where it starts.
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() }
+        screen.onNodeWithTag("detail.note.span").performClick()
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("Pause").fetchSemanticsNodes().isNotEmpty() }
+        look()
+        screen.onNodeWithTag("detail.back").performClick()
+        waitFor("timeline.list")
 
         // What the account keeps: asked of the server, and shown.
         screen.onNodeWithTag("timeline.menu").performClick()

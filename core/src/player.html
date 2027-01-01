@@ -1,0 +1,40 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #player, #stage { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #stage { color: #888; font: 14px sans-serif; display: flex; align-items: center; justify-content: center; }
+</style>
+</head>
+<body>
+<div id="player"></div>
+<script>
+// The only JavaScript in om (ADR 0065): it asks the player where it is and
+// moves it. Everything it is told and everything it says is decided in the
+// shared core, which also wrote this page.
+var player = null;
+function tell(said) {
+  var text = JSON.stringify(said);
+  var mac = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.om;
+  if (mac) { mac.postMessage(text); } else if (window.omHost) { window.omHost.tell(text); }
+}
+function report() {
+  if (!player) { return; }
+  tell({ kind: "at", at_ms: Math.round(player.at() * 1000), playing: player.playing() });
+}
+// What the app asks of the player.
+var om = {
+  play: function () { if (player) { player.play(); } },
+  pause: function () { if (player) { player.pause(); } },
+  seek: function (ms) { if (player) { player.seek(ms / 1000); report(); } }
+};
+function ready(length) {
+  tell({ kind: "ready", length_ms: Math.round(length * 1000) });
+  setInterval(report, 250);
+}
+/*PLAYER*/
+</script>
+</body>
+</html>
