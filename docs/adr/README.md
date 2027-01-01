@@ -75,3 +75,4 @@ One file per decision, numbered, never renumbered.
 | 0065 | A link is an entry; a note can be about a stretch of what it annotates | accepted |
 | 0066 | A note is written in an editor, as Markdown, in a page of the core's | accepted |
 | 0067 | A document is text that changes, started as an entry | accepted |
+| 0068 | Mutation testing of changed lines runs on main, after the merge | accepted |

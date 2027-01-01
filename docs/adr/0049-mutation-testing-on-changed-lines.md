@@ -1,7 +1,7 @@
 # 0049. Mutation testing on the lines a pull request changes
 
 Date: 2026-12-30
-Status: accepted. Adds to [0037](0037-mutation-testing-on-demand-in-ci.md), which stays for the whole backend.
+Status: accepted. Adds to [0037](0037-mutation-testing-on-demand-in-ci.md), which stays for the whole backend. Changed in part by [0068](0068-mutation-testing-runs-on-main.md): it runs on `main` after the merge, not on pull requests.
 
 ## Context
 Coverage says a line ran, not that a test would notice if it were wrong. Mutation testing answers the second question (ADR 0031), but a whole run takes hours, so ADR 0037 made it something somebody has to ask for. Nothing made anybody ask, and it was only ever set up for the backend.
