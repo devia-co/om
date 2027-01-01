@@ -157,8 +157,8 @@ class EndToEndTest {
         look()
         screen.onNodeWithTag("note.add").performClick()
         waitForEntries(4)
-        // What was typed was kept as Markdown: the heading is one.
-        screen.onNodeWithText("# Escrita no telefone", substring = true).assertIsDisplayed()
+        // Its row reads on one line, without the sign of the heading.
+        screen.onNodeWithText("Escrita no telefone com um titulo", substring = true).assertIsDisplayed()
         look()
 
         // A picture, as the gallery or the camera would hand it over: it is

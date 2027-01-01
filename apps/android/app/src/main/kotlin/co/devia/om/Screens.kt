@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalUriHandler
+import co.devia.om.core.onOneLine
 import co.devia.om.core.video
 import co.devia.om.core.webAddress
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -958,7 +959,12 @@ private fun said(entry: Entry): String? {
  */
 @Composable
 private fun Row(entry: Entry, picture: ImageBitmap?, onOpen: () -> Unit) {
-    val words = said(entry) ?: stringResource(R.string.picture)
+    // A note is read on one line, so that one of many short lines is no
+    // taller than any other row.
+    val words =
+        entry.body?.takeIf { entry.kind == "text" }?.let(::onOneLine)
+            ?: said(entry)
+            ?: stringResource(R.string.picture)
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -970,7 +976,7 @@ private fun Row(entry: Entry, picture: ImageBitmap?, onOpen: () -> Unit) {
     ) {
         Glance(entry, picture)
         Column(modifier = Modifier.weight(1f)) {
-            Text(words, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(words, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val quiet = MaterialTheme.colorScheme.onSurfaceVariant
                 Text(moment(entry.occurredAt), style = MaterialTheme.typography.labelSmall, color = quiet)

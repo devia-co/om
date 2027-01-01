@@ -1454,6 +1454,18 @@ extension AppModel {
         #expect(world.model.heardFromEditor("nonsense") == nil)
     }
 
+    @Test func aNoteReadsOnOneLineInItsRow() async throws {
+        let world = try await World.signedIn()
+        #expect(await world.model.addNote("# Roses\n\n- prune\n- feed"))
+        let note = try #require(world.model.entries.first)
+        #expect(note.rowWords == "Roses prune feed")
+        #expect(note.body == "# Roses\n\n- prune\n- feed")
+
+        // Words about something else are shown as they were typed.
+        #expect(await world.model.addLink("https://youtu.be/aqz-KE-bpKQ", words: "# Not a note"))
+        #expect(world.model.entries.first?.rowWords == "# Not a note")
+    }
+
     // MARK: Links and videos
 
     @Test func aVideoIsKeptByItsAddressWithWhatItIsCalled() async throws {

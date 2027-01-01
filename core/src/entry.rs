@@ -95,6 +95,56 @@ pub fn shared_address(text: String) -> Option<String> {
         .find_map(|word| web_address(word.to_string()))
 }
 
+/// What a note says, on one line, for a row of the timeline: its lines
+/// that say something, one after the other, without the signs Markdown
+/// starts a line with. A note of many short lines is then no taller in
+/// the timeline than any other entry (issue 121).
+#[uniffi::export]
+pub fn on_one_line(text: String) -> String {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(without_signs)
+        .filter(|line| !line.is_empty())
+        .collect();
+    lines.join(" ")
+}
+
+/// A line without what Markdown puts at its start: the signs of a
+/// heading, a quote, a list, a numbered list or a box to tick. A fence
+/// around code and a rule across the page say nothing.
+fn without_signs(line: &str) -> &str {
+    let mut rest = line.trim();
+    let rule = rest.len() >= 3 && rest.chars().all(|sign| matches!(sign, '-' | '*' | '_'));
+    if rule || rest.starts_with("```") {
+        return "";
+    }
+    loop {
+        let before = rest;
+        let heading = rest.trim_start_matches('#');
+        if heading.len() < rest.len() && (heading.is_empty() || heading.starts_with(' ')) {
+            rest = heading.trim_start();
+        }
+        for sign in ["[ ]", "[x]", "[X]", ">", "-", "*", "+"] {
+            match rest.strip_prefix(sign) {
+                Some(after) if after.is_empty() || after.starts_with(' ') => {
+                    rest = after.trim_start()
+                }
+                _ => {}
+            }
+        }
+        let number = rest.trim_start_matches(|sign: char| sign.is_ascii_digit());
+        let numbered = number
+            .strip_prefix(". ")
+            .or_else(|| number.strip_prefix(") "));
+        if let Some(after) = numbered.filter(|_| number.len() < rest.len()) {
+            rest = after.trim_start();
+        }
+        if rest == before {
+            return rest;
+        }
+    }
+}
+
 /// The YouTube video an address leads to, if it leads to one. The forms an
 /// address takes: `youtube.com/watch?v=…`, `youtu.be/…`, and
 /// `youtube.com/shorts/…`, `/embed/…` and `/live/…`.

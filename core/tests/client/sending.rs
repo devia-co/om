@@ -676,3 +676,50 @@ fn what_another_app_shares_is_searched_for_its_address() {
     assert_eq!(shared("no address here, not even www.a.example"), None);
     assert_eq!(shared(""), None);
 }
+
+#[test]
+fn a_note_reads_on_one_line_without_the_signs_markdown_starts_lines_with() {
+    let one_line = |text: &str| om_core::entry::on_one_line(text.to_string());
+    // Lines that say something, one after the other.
+    assert_eq!(
+        one_line("Well, hello.\n\nThis is the real deal.\n"),
+        "Well, hello. This is the real deal."
+    );
+    assert_eq!(one_line("This\n\nIs\n\nA\n\nList"), "This Is A List");
+    assert_eq!(one_line(""), "");
+    assert_eq!(one_line("  \n\n"), "");
+    // A heading, a quote, lists, numbered lists and boxes to tick.
+    assert_eq!(
+        one_line("# Roses\n\nPrune in March."),
+        "Roses Prune in March."
+    );
+    assert_eq!(one_line("### Deep\n#"), "Deep");
+    assert_eq!(
+        one_line("> Said once\n>\n> - and again"),
+        "Said once and again"
+    );
+    assert_eq!(one_line("- milk\n* eggs\n+ tea"), "milk eggs tea");
+    assert_eq!(
+        one_line("- [ ] call\n- [x] write\n* [X] post"),
+        "call write post"
+    );
+    assert_eq!(
+        one_line("1. first\n2) second\n10. tenth"),
+        "first second tenth"
+    );
+    // A fence around code and a rule across the page say nothing.
+    assert_eq!(
+        one_line("Before\n\n---\n\n```rust\nlet x = 1;\n```\n***\n___"),
+        "Before let x = 1;"
+    );
+    // What only looks like a sign is kept: a tag, a dash in a word, a
+    // number that starts a sentence, emphasis.
+    assert_eq!(one_line("#tag and more"), "#tag and more");
+    assert_eq!(one_line("-5 degrees"), "-5 degrees");
+    assert_eq!(
+        one_line("2027 is here\n3.5 litres"),
+        "2027 is here 3.5 litres"
+    );
+    assert_eq!(one_line("**Bold** start"), "**Bold** start");
+    assert_eq!(one_line("--"), "--");
+}
