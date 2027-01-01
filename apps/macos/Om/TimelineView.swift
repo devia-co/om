@@ -502,7 +502,14 @@ private struct EntryDetailView: View {
                         .accessibilityIdentifier("detail.playproblem")
                 }
                 Divider()
-                if let body = entry.body {
+                if let body = entry.body, entry.isText {
+                    // A written note is Markdown: shown as it looks. What
+                    // it says is read out as it was typed.
+                    NoteShown(model: model, text: body)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text(verbatim: body))
+                        .accessibilityIdentifier("detail.body")
+                } else if let body = entry.body {
                     Text(body)
                         .textSelection(.enabled)
                         .accessibilityIdentifier("detail.body")

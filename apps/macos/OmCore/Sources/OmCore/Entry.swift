@@ -273,6 +273,16 @@ public struct Stretch: Equatable, Sendable {
     }
 }
 
+/// What the page a note is written in says.
+public enum EditorHeard: Equatable, Sendable {
+    /// It can be typed in.
+    case ready
+    /// The text, as Markdown, after a change.
+    case changed(String)
+    /// How tall the text is, in points.
+    case height(Int)
+}
+
 /// The page a web view shows to play a video, and the address it is shown
 /// as coming from.
 public struct VideoPage: Equatable, Sendable {

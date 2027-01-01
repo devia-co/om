@@ -397,11 +397,14 @@ final class OmUITests: XCTestCase {
         let app = launch()
         signIn(to: app)
 
+        // A note of its own is written in an editor, which takes the
+        // keyboard once its page is ready. Nothing is saved before
+        // something is written.
         element("toolbar.write", in: app).click()
-        let field = element("note.field", in: app)
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.click()
-        field.typeText("Call the landlord tomorrow.")
+        XCTAssertTrue(element("note.editor", in: app).waitForExistence(timeout: 15))
+        XCTAssertFalse(element("note.save", in: app).isEnabled)
+        app.typeText("Call the landlord tomorrow.")
+        XCTAssertTrue(eventually { self.element("note.save", in: app).isEnabled })
         element("note.save", in: app).click()
 
         let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
@@ -498,10 +501,9 @@ final class OmUITests: XCTestCase {
         let app = launch()
         signIn(to: app)
         element("toolbar.write", in: app).click()
-        let field = element("note.field", in: app)
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.click()
-        field.typeText("Prune the roses.")
+        XCTAssertTrue(element("note.editor", in: app).waitForExistence(timeout: 15))
+        app.typeText("Prune the roses.")
+        XCTAssertTrue(eventually { self.element("note.save", in: app).isEnabled })
         element("note.save", in: app).click()
         let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
         XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))

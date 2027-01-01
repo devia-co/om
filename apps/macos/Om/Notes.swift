@@ -58,12 +58,10 @@ struct WriteNoteButton: View {
             isWriting = true
         }
         .accessibilityIdentifier("toolbar.write")
-        .popover(isPresented: $isWriting, arrowEdge: .bottom) {
-            NoteComposer(model: model, parentID: nil, prompt: "What do you want to note?") {
-                isWriting = false
-            }
-            .padding()
-            .frame(width: 380)
+        // A note of its own is written in an editor that shows Markdown
+        // as it will look (ADR 0066).
+        .sheet(isPresented: $isWriting) {
+            NoteWriter(model: model) { isWriting = false }
         }
     }
 }

@@ -914,16 +914,6 @@
         }
       }
     },
-    "What do you want to note?": {
-      "localizations": {
-        "pt-PT": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "O que queres anotar?"
-          }
-        }
-      }
-    },
     "Notes about this": {
       "localizations": {
         "pt-PT": {

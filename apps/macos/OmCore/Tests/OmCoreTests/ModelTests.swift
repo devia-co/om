@@ -1435,6 +1435,25 @@ extension AppModel {
         #expect(world.model.scopes.isEmpty)
     }
 
+    // MARK: The note editor
+
+    @Test func aNoteIsWrittenInAPageOfTheCoresAndWhatItSaysIsRead() async throws {
+        let world = try await World.signedIn()
+
+        let writing = try #require(world.model.notePage("# Tea", editable: true, dark: false))
+        #expect(writing.origin.absoluteString == "https://co.devia.om")
+        #expect(writing.html.contains("var TEXT = \"# Tea\";"))
+        #expect(writing.html.contains("var EDITABLE = true;"))
+        let reading = try #require(world.model.notePage("", editable: false, dark: true))
+        #expect(reading.html.contains("var EDITABLE = false;"))
+        #expect(reading.html != world.model.notePage("", editable: false, dark: false)?.html)
+
+        #expect(world.model.heardFromEditor(#"{"kind":"ready"}"#) == .ready)
+        #expect(world.model.heardFromEditor(##"{"kind":"changed","text":"# Tea"}"##) == .changed("# Tea"))
+        #expect(world.model.heardFromEditor(#"{"kind":"height","px":240}"#) == .height(240))
+        #expect(world.model.heardFromEditor("nonsense") == nil)
+    }
+
     // MARK: Links and videos
 
     @Test func aVideoIsKeptByItsAddressWithWhatItIsCalled() async throws {
