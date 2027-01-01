@@ -16,23 +16,23 @@ A personal, chronological, append-only log of facts (voice notes, annotated imag
 
 Updated by every pull request that finishes or adds a step (rule 14 in `CLAUDE.md`). The full order of work and its reasoning are in `docs/design.md`.
 
-Last updated: 2026-12-31.
+Last updated: 2027-01-01.
 
 **Done, newest first (the last four):**
 
+- [x] **Real note taking** (issue 109, ADR 0066). A note is written in an editor that shows Markdown as it will look, on the phone and on the Mac, and is shown that way once saved. In the timeline it reads on one line (issue 121). A note that was taken is not edited: the owner decided so on 2027-01-01.
 - [x] **Videos worth keeping** (ADR 0065). A link is added like a note; a YouTube video plays inside the Mac and Android apps with om's own controls around it, and a note says which stretch of the video it is about, marked with Start and End while it plays. Tests play a stand-in; YouTube's own player is still to be tried by the owner.
 - [x] **Usage** (issue 99). The apps show what the account keeps on the server (the size of its files, how many pictures, voice notes and written notes) and the tokens spent reading pictures, in all and a day.
 - [x] **The timeline says what each entry is** (issue 97). A row starts with a small picture or a mark for the kind of entry, then its words, then the time. Notes about an entry stay with it and are not rows of their own. The Mac looks for new entries by itself.
-- [x] **A diagram's description is checked without the owner** (ADR 0063). The Mac draws the diagram from the description, has a reader compare the drawing with the picture, and has the picture read again with what differed, twice at most. The outcome is shown under the description.
 
 **Next, in order (the next six):**
 
-- [ ] **Real note taking** (issue 109, ADR 0066). A note is written in an editor that shows Markdown as it will look, on a whole screen. On Android first, for the owner to try typing on a real phone; then the Mac, and changing a note that was saved.
 - [ ] **What was watched, without asking**: on the phone, what any app is playing and for how long, as the system reports it; on the Mac, the page in front in the browser. Kept apart from the timeline, with a summary by day.
 - [ ] **Five real drawings**: the owner photographs five of his own, and the instructions given to the reader, and the model it uses, are tuned on what comes back.
 - [ ] **Say why a picture was not read**, on the Mac: Claude Code missing, not signed in, or out of its allowance.
 - [ ] **Photographs from an iPhone or a recent Android** (HEIC) shown on every device.
 - [ ] **Search within a scope**, and show only one scope in the timeline.
+- [ ] **What is still missing for notes** (issue 109): decided by the owner's answer there.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.
