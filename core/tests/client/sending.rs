@@ -619,6 +619,33 @@ fn a_player_is_a_page_and_what_it_says_and_is_asked() {
 }
 
 #[test]
+fn a_document_is_called_by_its_first_words() {
+    use om_core::entry::{document_save_delay_ms, document_title};
+
+    let title = |text: &str| document_title(text.to_string());
+    // The first line that says something, without Markdown's signs.
+    assert_eq!(
+        title("\n\n## Harbour plan\n\nThe tide decides."),
+        Some("Harbour plan".into())
+    );
+    assert_eq!(title("- [ ] buy rope\n- [ ] tar"), Some("buy rope".into()));
+    // While it says nothing it has no title: the app says it is untitled.
+    assert_eq!(title(""), None);
+    assert_eq!(title("  \n---\n```\n"), None);
+    // A long first line is cut between words, and says so.
+    let long = "The harbour at low tide is where the whole town walks out to see what the sea left";
+    assert_eq!(
+        title(long),
+        Some("The harbour at low tide is where the whole town walks out…".into())
+    );
+    // One word with no end is cut where the room ends.
+    let cut = title(&"é".repeat(80)).unwrap();
+    assert_eq!(cut.chars().count(), 61);
+    // Saved a moment after the typing stops, not at every letter.
+    assert_eq!(document_save_delay_ms(), 1_500);
+}
+
+#[test]
 fn the_editor_is_asked_to_format_where_the_cursor_is() {
     use om_core::editor::{EditorAsk, editor_ask, editor_page};
 

@@ -17,9 +17,13 @@ pub struct Entry {
     /// When it reached the server, in milliseconds since 1970.
     #[serde(with = "moment")]
     pub recorded_at: i64,
-    /// Text typed by the person.
+    /// Text typed by the person. For a `document`, what it says now.
     #[serde(default)]
     pub body: Option<String>,
+    /// For a `document`: when what it says was last changed.
+    #[serde(default, deserialize_with = "moment::maybe")]
+    #[uniffi(default = None)]
+    pub changed_at: Option<i64>,
     /// The earlier entry this one is about.
     #[serde(default)]
     pub parent_id: Option<String>,
@@ -107,6 +111,35 @@ pub fn on_one_line(text: String) -> String {
         .filter(|line| !line.is_empty())
         .collect();
     lines.join(" ")
+}
+
+/// What a document is called: its first words, which are those of its
+/// first line that says something, and no more than a line of a list can
+/// show. Nothing while it says nothing: the app then says it is untitled.
+#[uniffi::export]
+pub fn document_title(text: String) -> Option<String> {
+    /// As many letters as a title keeps.
+    const LONGEST: usize = 60;
+    let line = text
+        .lines()
+        .map(without_signs)
+        .find(|line| !line.is_empty())?;
+    if line.chars().count() <= LONGEST {
+        return Some(line.to_string());
+    }
+    // Cut between words where there are any, and say that it was cut.
+    let kept: String = line.chars().take(LONGEST).collect();
+    let kept = match kept.rfind(' ') {
+        Some(at) => &kept[..at],
+        None => &kept,
+    };
+    Some(format!("{}…", kept.trim_end()))
+}
+
+/// How long after the typing stops a document is saved, in milliseconds.
+#[uniffi::export]
+pub fn document_save_delay_ms() -> u32 {
+    1_500
 }
 
 /// A line without what Markdown puts at its start: the signs of a

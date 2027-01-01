@@ -752,6 +752,73 @@ impl App {
         self.change(|inner| inner.state.unsent.retain(|unsent| unsent.id != id));
     }
 
+    /// Starts a document, with nothing in it, and says which entry it is.
+    /// Nothing when it could not be started: a document is written on the
+    /// server, so one is not started without it.
+    pub async fn start_document(&self) -> Option<String> {
+        let _turn = self.turn.lock().await;
+        let token = self.inner().token.clone()?;
+        let new = NewEntry {
+            id: Uuid::now_v7().to_string(),
+            kind: "document".to_string(),
+            occurred_at: now(),
+            blob_hash: None,
+            body: None,
+            parent_id: None,
+            link: None,
+            span: None,
+        };
+        match self.client.create_entry(new, token).await {
+            Ok(entry) => {
+                let id = entry.id.clone();
+                self.change(|inner| {
+                    // With a search on screen the rows are its results.
+                    if inner.state.search.is_empty() {
+                        inner.state.entries.insert(0, entry);
+                    }
+                    inner.state.timeline_problem = None;
+                });
+                Some(id)
+            }
+            Err(error) => {
+                self.failed(error);
+                None
+            }
+        }
+    }
+
+    /// Makes a document say `text`: what saving it is. Says whether the
+    /// server has it; when not, the app still holds the text and asks
+    /// again.
+    pub async fn write_document(&self, id: String, text: String) -> bool {
+        let _turn = self.turn.lock().await;
+        let Some(token) = self.inner().token.clone() else {
+            return false;
+        };
+        match self.client.write_document(&id, &text, token).await {
+            Ok(written) => {
+                self.change(|inner| {
+                    for entry in inner
+                        .state
+                        .entries
+                        .iter_mut()
+                        .filter(|entry| entry.id == id)
+                    {
+                        entry.body = written.body.clone();
+                        entry.changed_at = written.changed_at;
+                    }
+                    inner.state.timeline_problem = None;
+                });
+                self.copy();
+                true
+            }
+            Err(error) => {
+                self.failed(error);
+                false
+            }
+        }
+    }
+
     /// Puts an entry in a scope, or in none. The server is told with a
     /// mark, a new entry about this one; the entry itself is not changed.
     pub async fn put_in_scope(&self, id: String, scope: Option<String>) {

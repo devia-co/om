@@ -262,6 +262,23 @@ impl Client {
 }
 
 impl Client {
+    /// Makes a document say `body`, and gives it back as it is then.
+    pub async fn write_document(
+        &self,
+        id: &str,
+        body: &str,
+        token: String,
+    ) -> Result<Entry, Error> {
+        let request = self
+            .http
+            .put(format!("{}/entries/{id}/document", self.base))
+            .json(&serde_json::json!({ "body": body }));
+        let (status, json) = json(request.bearer_auth(token)).await?;
+        serde_json::from_value(json)
+            .ok()
+            .ok_or(Error::Unexpected { status })
+    }
+
     /// Asks for a picture to be read again. Until it is, it shows what it
     /// showed before.
     pub async fn read_again(&self, id: &str, token: String) -> Result<(), Error> {

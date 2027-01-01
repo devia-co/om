@@ -601,3 +601,74 @@ async fn the_whole_scope_is_copied_when_asked_whether_it_was_on_screen_or_not() 
     third.copy_whole_scope().await;
     assert_eq!(files(), expected);
 }
+
+#[tokio::test]
+async fn a_document_is_started_and_says_what_was_last_written_in_it() {
+    let server = Running::start().await;
+    let (app, _, _) = app(&server.address, None);
+
+    // Signed out, nothing is started and nothing is written.
+    assert_eq!(app.start_document().await, None);
+    assert!(!app.write_document(id(1), "No.".into()).await);
+
+    app.start().await;
+    app.sign_in(server.code()).await;
+    app.add_note("A note.".into(), None).await;
+
+    // Started, it is the newest row, and says nothing yet.
+    let document = app.start_document().await.unwrap();
+    let first = app.state().entries[0].clone();
+    assert_eq!(
+        (first.id.as_str(), first.kind.as_str()),
+        (document.as_str(), "document")
+    );
+    assert_eq!(first.body.as_deref(), Some(""));
+    let started = first.changed_at.unwrap();
+
+    // Written, the row says the new text and when it changed.
+    assert!(
+        app.write_document(document.clone(), "# Harbour\n\nThe tide decides.".into())
+            .await
+    );
+    let written = app.state().entries[0].clone();
+    assert_eq!(
+        written.body.as_deref(),
+        Some("# Harbour\n\nThe tide decides.")
+    );
+    assert!(written.changed_at.unwrap() >= started);
+    assert_eq!(written.occurred_at, first.occurred_at);
+    // The server has it: it is there for an app that starts afresh.
+    app.refresh().await;
+    assert_eq!(
+        app.state().entries[0].body.as_deref(),
+        Some("# Harbour\n\nThe tide decides.")
+    );
+    assert_eq!(app.state().entries.len(), 2);
+
+    // What is not a document is not written, and that is said.
+    let note = app.state().entries[1].id.clone();
+    assert!(!app.write_document(note, "No.".into()).await);
+    assert!(app.state().timeline_problem.is_some());
+    assert!(
+        app.write_document(document.clone(), "# Harbour".into())
+            .await
+    );
+    assert_eq!(app.state().timeline_problem, None);
+
+    // With a search on screen the rows stay its results.
+    app.search("note".into()).await;
+    let other = app.start_document().await.unwrap();
+    let shown: Vec<String> = app
+        .state()
+        .entries
+        .iter()
+        .map(|entry| entry.id.clone())
+        .collect();
+    assert!(!shown.contains(&other));
+
+    // The server gone: nothing is started, nothing is saved, and it is said.
+    drop(server);
+    assert_eq!(app.start_document().await, None);
+    assert!(app.state().timeline_problem.is_some());
+    assert!(!app.write_document(document, "Lost?".into()).await);
+}

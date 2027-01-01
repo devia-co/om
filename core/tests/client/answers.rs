@@ -618,6 +618,22 @@ async fn a_moment_that_is_not_one_is_an_answer_not_understood() {
     );
 }
 
+#[tokio::test]
+async fn a_document_written_is_given_back_or_the_answer_is_not_understood() {
+    let (client, asked) = saying(concat!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 14\r\n\r\n",
+        r#"{"kind":"odd"}"#,
+    ))
+    .await;
+
+    assert_eq!(
+        client.write_document("abc", "# Plan", "t".into()).await,
+        Err(Error::Unexpected { status: 200 })
+    );
+    let asked = asked.await.unwrap();
+    assert!(asked.starts_with("PUT /entries/abc/document "), "{asked}");
+}
+
 /// Run by hand, with `cargo test -- --ignored`: the only test that leaves
 /// this machine. It shows that the certificate of the real server is
 /// accepted, by asking for the timeline without a session.
