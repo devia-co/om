@@ -49,14 +49,9 @@ struct AddLinkButton: View {
     }
 }
 
-/// What is known of a link, and the video it leads to when it leads to one,
-/// with om's own controls under it.
+/// What is known of a link: what it is called, who made it, and its address.
 struct LinkSection: View {
-    let model: AppModel
-    let entry: Entry
     let link: WebLink
-    let viewing: Viewing
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -78,18 +73,34 @@ struct LinkSection: View {
                     .truncationMode(.middle)
                     .accessibilityIdentifier("detail.address")
             }
-            if let page = model.videoPage(for: entry) {
-                VideoPage(page: page, viewing: viewing)
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .frame(maxWidth: 720)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .accessibilityIdentifier("player")
-                VideoControls(viewing: viewing) {
-                    if let address = URL(string: link.url) { openURL(address) }
-                }
-                .frame(maxWidth: 720)
+        }
+    }
+}
+
+/// The video a link leads to, with om's own controls under it. It stays at
+/// the top of the entry while what is about it scrolls, so that the controls
+/// are in reach whatever the window's size.
+struct VideoSection: View {
+    let page: OmCore.VideoPage
+    let address: String
+    let viewing: Viewing
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VideoPage(page: page, viewing: viewing)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                // Low enough to leave room under it in a small window.
+                .frame(maxHeight: 240)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .accessibilityIdentifier("player")
+            VideoControls(viewing: viewing) {
+                if let address = URL(string: address) { openURL(address) }
             }
         }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

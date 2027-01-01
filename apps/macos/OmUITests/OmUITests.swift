@@ -462,13 +462,16 @@ final class OmUITests: XCTestCase {
         XCTAssertTrue(stretch.contains(" – "))
         element("player.toggle", in: app).click()
 
-        // The note written then is about that stretch, and says so.
+        // The note written then is about that stretch, and says so. The
+        // video stays at the top; what is under it is scrolled to.
         let field = element("note.field", in: app)
+        reveal(field, in: app)
         field.click()
         field.typeText("The crane is explained here.")
         element("note.save", in: app).click()
         let span = element("detail.annotation.span", in: app)
         XCTAssertTrue(span.waitForExistence(timeout: 10))
+        reveal(span, in: app)
         XCTAssertEqual(text(of: span), stretch)
         XCTAssertEqual(text(of: element("detail.annotation", in: app)), "The crane is explained here.")
         // The marks are gone once used.
@@ -773,6 +776,15 @@ final class OmUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.2)
         }
         return condition()
+    }
+
+    /// Scrolls what is about an entry until something in it can be clicked.
+    @MainActor
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        let about = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.85))
+        for _ in 0..<8 where !element.isHittable {
+            about.scroll(byDeltaX: 0, deltaY: -120)
+        }
     }
 
     /// The words an element shows. Depending on its kind they are exposed as
