@@ -87,6 +87,8 @@ pub fn new(number: u32, kind: &str) -> NewEntry {
         blob_hash: None,
         body: None,
         parent_id: None,
+        link: None,
+        span: None,
     }
 }
 

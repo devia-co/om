@@ -35,6 +35,115 @@ pub struct Entry {
     /// `waiting`, `running`, `done` or `failed`, for a picture.
     #[serde(default)]
     pub reading: Option<String>,
+    /// For a `link`: the address and what is known of what it leads to.
+    #[serde(default)]
+    #[uniffi(default = None)]
+    pub link: Option<WebLink>,
+    /// The stretch of the entry it is about that it is about, if it says.
+    #[serde(default)]
+    #[uniffi(default = None)]
+    pub span: Option<Span>,
+}
+
+/// An address on the web and what is known of what it leads to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct WebLink {
+    pub url: String,
+    /// What the page or video is called, when that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Who made it, when that is known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+}
+
+/// A stretch of something that plays in time, such as a video, in
+/// milliseconds from its start.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct Span {
+    pub from_ms: u32,
+    /// Where it ends. Nothing: a moment, not a stretch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_ms: Option<u32>,
+}
+
+/// A video that a player can be asked for by its name alone.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Video {
+    /// The video's name at YouTube: eleven letters, digits, `-` and `_`.
+    pub id: String,
+    /// Where the address says to start, in milliseconds.
+    pub start_ms: u32,
+}
+
+/// The address as it is kept: without the spaces around it, and only if it
+/// is one on the web.
+#[uniffi::export]
+pub fn web_address(text: String) -> Option<String> {
+    let address = text.trim();
+    let rest = address
+        .strip_prefix("https://")
+        .or_else(|| address.strip_prefix("http://"))?;
+    (!rest.is_empty() && !address.contains(char::is_whitespace)).then(|| address.to_string())
+}
+
+/// The YouTube video an address leads to, if it leads to one. The forms an
+/// address takes: `youtube.com/watch?v=…`, `youtu.be/…`, and
+/// `youtube.com/shorts/…`, `/embed/…` and `/live/…`.
+#[uniffi::export]
+pub fn video(address: String) -> Option<Video> {
+    let address = web_address(address)?;
+    let rest = address.split_once("://")?.1;
+    let (rest, _) = rest.split_once('#').unwrap_or((rest, ""));
+    let (place, asked) = rest.split_once('?').unwrap_or((rest, ""));
+    let (host, path) = place.split_once('/').unwrap_or((place, ""));
+    let host = host.to_ascii_lowercase();
+    let host = ["www.", "m.", "music."]
+        .iter()
+        .find_map(|start| host.strip_prefix(start))
+        .unwrap_or(&host);
+    let asked = |name: &str| {
+        asked
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .find_map(|(key, value)| (key == name).then_some(value))
+    };
+    let first = |path: &str| path.split('/').next().unwrap_or("").to_string();
+    let id = match host {
+        "youtu.be" => first(path),
+        "youtube.com" | "youtube-nocookie.com" => match path.split_once('/') {
+            Some(("shorts" | "embed" | "live", name)) => first(name),
+            _ if path == "watch" => asked("v")?.to_string(),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let named = id.len() == 11
+        && id
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || letter == '-' || letter == '_');
+    // `t=90`, `t=90s` and `start=90` are seconds; `t=1m30s` spells it out.
+    let start = asked("t").or_else(|| asked("start")).map_or(0, seconds);
+    named.then(|| Video {
+        id,
+        start_ms: start.saturating_mul(1000),
+    })
+}
+
+/// `90`, `90s`, `1m30s` or `1h2m3s` as seconds. What is not a time is 0.
+fn seconds(text: &str) -> u32 {
+    let mut total: u32 = 0;
+    let mut number: u32 = 0;
+    for letter in text.chars() {
+        match (letter.to_digit(10), letter) {
+            (Some(digit), _) => number = number.saturating_mul(10).saturating_add(digit),
+            (None, 'h') => (total, number) = (total.saturating_add(number.saturating_mul(3600)), 0),
+            (None, 'm') => (total, number) = (total.saturating_add(number.saturating_mul(60)), 0),
+            (None, 's') => (total, number) = (total.saturating_add(number), 0),
+            _ => return 0,
+        }
+    }
+    total.saturating_add(number)
 }
 
 /// How long after a picture reached the server its reading is worth
@@ -450,6 +559,12 @@ pub struct NewEntry {
     pub body: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[uniffi(default = None)]
+    pub link: Option<WebLink>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[uniffi(default = None)]
+    pub span: Option<Span>,
 }
 
 /// A moment is milliseconds since 1970 here and in the apps, and text such

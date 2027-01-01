@@ -13,6 +13,8 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
+use crate::entry::{Span, WebLink};
+
 /// The description of one thing that is waiting.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Kept {
@@ -29,6 +31,12 @@ pub struct Kept {
     /// A picture that is not to be read until that is asked for.
     #[serde(default)]
     pub leave_unread: bool,
+    /// For a link: its address and what is known of where it leads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<WebLink>,
+    /// The stretch of the entry this is about that it is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<Span>,
 }
 
 pub struct Outbox {

@@ -468,10 +468,11 @@ async fn get_blob(
 
 /// Create an entry
 ///
-/// Three kinds. `voice`: a recording stored beforehand; its transcription is
+/// Four kinds. `voice`: a recording stored beforehand; its transcription is
 /// queued. `image`: a picture stored beforehand, with or without typed text.
-/// `text`: typed text alone. Any of them may name a `parent_id`, the entry
-/// it annotates. The id is chosen by the client, so sending the very same
+/// `text`: typed text alone. `link`: an address on the web, such as a video,
+/// with or without typed text. Any of them may name a `parent_id`, the entry
+/// it annotates, and then a `span`: the stretch of that entry it is about. The id is chosen by the client, so sending the very same
 /// entry again is harmless.
 #[utoipa::path(
     post,
@@ -486,7 +487,7 @@ async fn get_blob(
         (status = 409, description = "`id_taken`: the id belongs to a different entry", body = Refusal),
         (status = 400, description = "The body is not JSON"),
         (status = 415, description = "The Content-Type is not `application/json`"),
-        (status = 422, description = "`unknown_blob`: the file was never stored, or none was named. `wrong_blob_type`: the file is not of a type this kind takes, or a file was named for a `text` entry. `empty_text`: a `text` entry with nothing typed. `unknown_parent`: the entry it annotates does not exist. `unsupported_kind`. Or the body is not what is described here", body = Refusal),
+        (status = 422, description = "`unknown_blob`: the file was never stored, or none was named. `wrong_blob_type`: the file is not of a type this kind takes, or a file was named for a `text` entry. `empty_text`: a `text` entry with nothing typed. `unknown_parent`: the entry it annotates does not exist. `bad_link`: a `link` with no address, or one that is not an `http` or `https` address, or an address on an entry that is not a `link`. `bad_span`: a `span` on an entry that annotates nothing, or one that ends before it starts. `unsupported_kind`. Or the body is not what is described here", body = Refusal),
     )
 )]
 async fn create_entry(
@@ -503,6 +504,8 @@ async fn create_entry(
             Created::WrongBlobType => refusal(StatusCode::UNPROCESSABLE_ENTITY, "wrong_blob_type"),
             Created::EmptyText => refusal(StatusCode::UNPROCESSABLE_ENTITY, "empty_text"),
             Created::UnknownParent => refusal(StatusCode::UNPROCESSABLE_ENTITY, "unknown_parent"),
+            Created::BadLink => refusal(StatusCode::UNPROCESSABLE_ENTITY, "bad_link"),
+            Created::BadSpan => refusal(StatusCode::UNPROCESSABLE_ENTITY, "bad_span"),
             Created::UnsupportedKind => {
                 refusal(StatusCode::UNPROCESSABLE_ENTITY, "unsupported_kind")
             }

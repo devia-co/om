@@ -12,6 +12,10 @@ const IMAGE: &str = "image";
 const TEXT: &str = "text";
 /// A mark that puts an earlier entry in a scope (ADR 0061).
 const SCOPE: &str = "scope";
+/// An address on the web worth keeping, such as a video.
+const LINK: &str = "link";
+/// The longest address kept.
+const LONGEST_ADDRESS: usize = 2048;
 /// The type of file a voice entry takes.
 const FLAC: &str = "audio/flac";
 /// The job that turns a voice entry into text (ADR 0011).
@@ -80,9 +84,9 @@ pub struct NewEntry {
     /// Chosen by the client, so that sending the same entry twice cannot
     /// create two.
     pub id: Uuid,
-    /// `voice`, `image`, `text`, or `scope`: a mark that puts the entry it
-    /// annotates in the scope named by `body`, or in none when there is no
-    /// `body`.
+    /// `voice`, `image`, `text`, `link`, or `scope`: a mark that puts the
+    /// entry it annotates in the scope named by `body`, or in none when
+    /// there is no `body`.
     #[schema(example = "voice")]
     pub kind: String,
     /// When it happened, which may be well before it reaches the server.
@@ -103,6 +107,47 @@ pub struct NewEntry {
     /// Absent or `true`, it waits to be read as soon as it is created.
     #[serde(default)]
     pub read: Option<bool>,
+    /// For a `link`: the address and what is known of what it leads to.
+    /// Needed for `link`; not allowed otherwise.
+    #[serde(default)]
+    pub link: Option<Link>,
+    /// For an entry that annotates another: the stretch of the other it is
+    /// about, when that one plays in time, such as a video.
+    #[serde(default)]
+    pub span: Option<Span>,
+}
+
+/// An address on the web and what is known of what it leads to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct Link {
+    /// Where it leads: an `http` or `https` address.
+    #[schema(example = "https://www.youtube.com/watch?v=aqz-KE-bpKQ")]
+    pub url: String,
+    /// What the page or video is called, when the app found out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Who made it, when the app found out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+}
+
+/// A stretch of something that plays in time, in milliseconds from its
+/// start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct Span {
+    pub from_ms: u32,
+    /// Where it ends. Absent: a moment, not a stretch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_ms: Option<u32>,
+}
+
+/// What of an entry is kept in its `meta`.
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Meta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link: Option<Link>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    span: Option<Span>,
 }
 
 /// An entry as shown in the timeline.
@@ -120,6 +165,10 @@ pub struct Entry {
     pub parent_id: Option<Uuid>,
     /// The scope it was last marked with, if it is in one.
     pub scope: Option<String>,
+    /// For a `link`: the address and what is known of what it leads to.
+    pub link: Option<Link>,
+    /// The stretch of the entry it annotates that it is about, if it says.
+    pub span: Option<Span>,
     pub blob: Option<Blob>,
     /// The newest transcript, once there is one.
     pub transcript: Option<Transcript>,
@@ -258,7 +307,7 @@ async fn fetch(
     let before_time = before.map(|cursor| cursor.occurred_at);
     let before_id = before.map(|cursor| cursor.id);
     let rows = sqlx::query!(
-        r#"SELECT e.id, e.kind, e.occurred_at, e.recorded_at, e.body, e.parent_id,
+        r#"SELECT e.id, e.kind, e.occurred_at, e.recorded_at, e.body, e.parent_id, e.meta,
                   b.hash AS "blob_hash?", b.mime AS "blob_mime?", b.bytes AS "blob_bytes?",
                   b.duration_ms AS "blob_duration_ms?",
                   t.kind AS "derived_kind?", t.content AS "derived_text?",
@@ -287,7 +336,9 @@ async fn fetch(
              AND ($2::uuid IS NOT NULL OR e.kind <> 'scope')
              AND ($3::timestamptz IS NULL OR (e.occurred_at, e.id) < ($3, $4))
              AND ($6::text IS NULL
-                  OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, ''))
+                  OR to_tsvector('om_search', coalesce(e.body, '') || ' ' || coalesce(t.content, '')
+                                 || ' ' || coalesce(e.meta->'link'->>'title', '')
+                                 || ' ' || coalesce(e.meta->'link'->>'author', ''))
                      @@ to_tsquery('om_search', $6))
              AND ($7::text IS NULL OR s.body = $7)
            ORDER BY e.occurred_at DESC, e.id DESC
@@ -336,6 +387,8 @@ async fn fetch(
             Some(READ) => (None, row.job_status),
             _ => (row.job_status, None),
         };
+        // Only what this server wrote is in there.
+        let meta: Meta = serde_json::from_value(row.meta).unwrap_or_default();
         entries.push(Entry {
             id: row.id,
             kind: row.kind,
@@ -344,6 +397,8 @@ async fn fetch(
             body: row.body,
             parent_id: row.parent_id,
             scope: row.scope,
+            link: meta.link,
+            span: meta.span,
             blob,
             transcript,
             transcription,
@@ -477,6 +532,12 @@ pub enum Created {
     EmptyText,
     /// The entry it annotates is not one of the owner's.
     UnknownParent,
+    /// A link with no address or one that is not on the web, or an address
+    /// given to an entry that is not a link.
+    BadLink,
+    /// A stretch of nothing: no entry it is about, or an end before its
+    /// start.
+    BadSpan,
     UnsupportedKind,
 }
 
@@ -506,9 +567,47 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
         (SCOPE, Some(_)) => return Ok(Created::WrongBlobType),
         // A mark is about an entry, or it is about nothing.
         (SCOPE, None) if new.parent_id.is_none() => return Ok(Created::UnknownParent),
-        (VOICE | IMAGE | TEXT | SCOPE, _) => {}
+        (LINK, Some(_)) => return Ok(Created::WrongBlobType),
+        (VOICE | IMAGE | TEXT | SCOPE | LINK, _) => {}
         _ => return Ok(Created::UnsupportedKind),
     }
+    // A link is its address, and only a link has one. What is known of
+    // where it leads is kept without the spaces around it, or not at all.
+    let tidy = |text: &Option<String>| {
+        text.as_deref()
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned)
+    };
+    let link = match (new.kind.as_str(), &new.link) {
+        (LINK, Some(link)) => {
+            let url = link.url.trim();
+            let on_the_web = ["http://", "https://"]
+                .iter()
+                .any(|start| url.len() > start.len() && url.starts_with(start));
+            if !on_the_web || url.len() > LONGEST_ADDRESS || url.contains(char::is_whitespace) {
+                return Ok(Created::BadLink);
+            }
+            Some(Link {
+                url: url.to_owned(),
+                title: tidy(&link.title),
+                author: tidy(&link.author),
+            })
+        }
+        (LINK, None) | (_, Some(_)) => return Ok(Created::BadLink),
+        (_, None) => None,
+    };
+    if let Some(span) = new.span {
+        let backwards = span.to_ms.is_some_and(|to| to <= span.from_ms);
+        if new.parent_id.is_none() || backwards {
+            return Ok(Created::BadSpan);
+        }
+    }
+    let meta = serde_json::to_value(Meta {
+        link,
+        span: new.span,
+    })
+    .expect("a link and a span are plain values");
     if let Some(parent_id) = new.parent_id {
         let known = sqlx::query_scalar!(
             r#"SELECT EXISTS (SELECT 1 FROM entries WHERE id = $1 AND owner_id = $2) AS "known!""#,
@@ -525,8 +624,8 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
     // The entry and its job are created together or not at all.
     let mut transaction = db.begin().await?;
     let inserted = sqlx::query!(
-        "INSERT INTO entries (id, owner_id, occurred_at, kind, blob_hash, body, parent_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "INSERT INTO entries (id, owner_id, occurred_at, kind, blob_hash, body, parent_id, meta)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (id) DO NOTHING",
         new.id,
         owner_id,
@@ -534,7 +633,8 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
         new.kind,
         new.blob_hash,
         body,
-        new.parent_id
+        new.parent_id,
+        meta
     )
     .execute(&mut *transaction)
     .await?
@@ -565,6 +665,7 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
                  AND blob_hash IS NOT DISTINCT FROM $5
                  AND body IS NOT DISTINCT FROM $6
                  AND parent_id IS NOT DISTINCT FROM $7
+                 AND meta = $8
            ) AS "same!""#,
         new.id,
         owner_id,
@@ -572,7 +673,8 @@ pub async fn create(db: &PgPool, owner_id: Uuid, new: &NewEntry) -> Result<Creat
         new.kind,
         new.blob_hash,
         body,
-        new.parent_id
+        new.parent_id,
+        meta
     )
     .fetch_one(db)
     .await?;

@@ -27,12 +27,12 @@ Last updated: 2026-12-31.
 
 **Next, in order (the next six):**
 
+- [ ] **Videos worth keeping** (ADR 0065). A link is added like a picture; a YouTube video plays inside the app with om's own controls, and a note says which stretch of it it is about, marked with a start and an end button. The server and the shared core are done; the apps are next.
+- [ ] **What was watched, without asking**: on the phone, what any app is playing and for how long, as the system reports it; on the Mac, the page in front in the browser. Kept apart from the timeline, with a summary by day.
 - [ ] **Five real drawings**: the owner photographs five of his own, and the instructions given to the reader, and the model it uses, are tuned on what comes back.
 - [ ] **Say why a picture was not read**, on the Mac: Claude Code missing, not signed in, or out of its allowance.
 - [ ] **Photographs from an iPhone or a recent Android** (HEIC) shown on every device.
-- [ ] **A cheaper reader behind an API**, on the server, if reading only while the Mac is open gets in the way.
 - [ ] **Search within a scope**, and show only one scope in the timeline.
-- [ ] **Notes above what a picture shows**, on the Mac, so that a reading that arrives does not move what is being typed.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.

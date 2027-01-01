@@ -194,6 +194,8 @@ async fn answers_that_are_not_the_servers_are_unexpected() {
         blob_hash: None,
         body: Some("x".to_string()),
         parent_id: None,
+        link: None,
+        span: None,
     };
     assert_eq!(
         client.create_entry(entry, "t".into()).await,
@@ -245,6 +247,8 @@ fn a_moment_is_milliseconds_here_and_text_for_the_server() {
         blob_hash: None,
         body: Some("x".to_string()),
         parent_id: None,
+        link: None,
+        span: None,
     };
     let sent = |occurred_at| serde_json::to_value(entry(occurred_at)).unwrap();
 
