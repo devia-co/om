@@ -182,6 +182,8 @@ public final class AppModel {
     private let player: any Player
     private let now: () -> Date
     private let dateTaken: (Data) -> Date?
+    /// Whether videos are played by a stand-in that needs no network.
+    private let standInVideos: Bool
     private let reader: (any PictureReader)?
     private let drawer: (any DiagramDrawer)?
     private let preferences: (any Preferences)?
@@ -206,8 +208,9 @@ public final class AppModel {
     public init(
         server: URL, folder: URL, sessions: any SessionStore, microphone: any Microphone, player: any Player,
         now: @escaping () -> Date, dateTaken: @escaping (Data) -> Date?, reader: (any PictureReader)? = nil,
-        drawer: (any DiagramDrawer)? = nil, preferences: (any Preferences)? = nil
+        drawer: (any DiagramDrawer)? = nil, preferences: (any Preferences)? = nil, standInVideos: Bool = false
     ) {
+        self.standInVideos = standInVideos
         let watching = Watching()
         var address = server.absoluteString
         if address.hasSuffix("/") { address.removeLast() }
@@ -215,6 +218,9 @@ public final class AppModel {
             server: address, folder: folder.path(percentEncoded: false), sessions: Sessions(kept: sessions),
             watcher: watching)
         self.watching = watching
+        // Tests depend on nothing outside them: what a video is called is
+        // asked of their own server, not of YouTube.
+        if standInVideos { core.lookUpVideosAt(place: address) }
         self.microphone = microphone
         self.player = player
         self.now = now
@@ -485,18 +491,49 @@ public final class AppModel {
     /// `parentID`. Returns whether it was taken, so that what was typed is
     /// cleared only then. Taken is not yet sent: until the server has it, it
     /// shows among what is waiting.
-    public func addNote(_ typed: String, about parentID: Entry.ID? = nil) async -> Bool {
+    /// - Parameter stretch: the stretch of `parentID` the note is about,
+    ///   for a video.
+    public func addNote(_ typed: String, about parentID: Entry.ID? = nil, stretch: Stretch? = nil) async -> Bool {
         guard phase == .signedIn, !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return false
         }
         noteProblem = nil
-        await core.addNote(words: typed, about: parentID)
+        let span = stretch.map { OmRust.Span(fromMs: $0.fromMs, toMs: $0.toMs) }
+        await core.addNoteAbout(words: typed, about: parentID, span: span)
         sync()
         if core.state().addingProblem != nil {
             noteProblem = .couldNotKeep
             return false
         }
         return true
+    }
+
+    // MARK: Links
+
+    /// Whether what was typed is an address on the web, which is for the
+    /// shared core to say.
+    public func isWebAddress(_ typed: String) -> Bool {
+        OmRust.webAddress(text: typed) != nil
+    }
+
+    /// Adds an address on the web, such as a video, with words about it if
+    /// any were typed. Returns whether it was taken.
+    public func addLink(_ address: String, words: String) async -> Bool {
+        guard phase == .signedIn else { return false }
+        let added = await core.addLink(address: address, words: words)
+        sync()
+        return added
+    }
+
+    /// The page that plays the video a link leads to, when it leads to one.
+    public func videoPage(for entry: Entry) -> VideoPage? {
+        guard let address = entry.link?.url, let video = OmRust.video(address: address),
+            let origin = URL(string: OmRust.playerOrigin())
+        else { return nil }
+        let html =
+            standInVideos
+            ? OmRust.standInPlayerPage(video: video, lengthMs: 120_000) : OmRust.playerPage(video: video)
+        return VideoPage(html: html, origin: origin)
     }
 
     // MARK: Pictures

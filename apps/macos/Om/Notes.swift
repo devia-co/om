@@ -8,6 +8,9 @@ struct NoteComposer: View {
     /// The entry the note is about; `nil` for a note of its own.
     let parentID: Entry.ID?
     let prompt: LocalizedStringKey
+    /// The video the entry is, when it is one: a note is about the stretch
+    /// marked in it.
+    var viewing: Viewing?
     /// Called once the note is saved.
     var saved: () -> Void = {}
     @State private var text = ""
@@ -23,7 +26,9 @@ struct NoteComposer: View {
                 Button("Save Note") {
                     isSaving = true
                     Task {
-                        if await model.addNote(text, about: parentID) {
+                        if await model.addNote(text, about: parentID, stretch: viewing?.marked) {
+                            // The marks are used once.
+                            viewing?.clearMarks()
                             text = ""
                             saved()
                         }
@@ -67,6 +72,7 @@ struct WriteNoteButton: View {
 struct AnnotationsSection: View {
     let model: AppModel
     let entry: Entry
+    var viewing: Viewing?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -82,12 +88,23 @@ struct AnnotationsSection: View {
                 .disabled(model.capture != .idle || model.stopped != nil)
                 .accessibilityIdentifier("detail.recordabout")
             }
-            NoteComposer(model: model, parentID: entry.id, prompt: "Write a note about this")
+            NoteComposer(
+                model: model, parentID: entry.id,
+                prompt: viewing?.marked.map { "Write a note about \($0.text)" } ?? "Write a note about this",
+                viewing: viewing)
             ForEach(model.annotations(of: entry)) { annotation in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(annotation.occurredAt, format: .dateTime.day().month().year().hour().minute())
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    // The stretch of the video it is about: clicked, it
+                    // plays from there.
+                    if let stretch = annotation.span {
+                        Button(stretch.text) { viewing?.go(to: stretch) }
+                            .buttonStyle(.link)
+                            .font(.callout.monospacedDigit())
+                            .accessibilityIdentifier("detail.annotation.span")
+                    }
                     // The words themselves carry the identifier: selectable
                     // text does not lend its words to a combined element.
                     if let body = annotation.body {

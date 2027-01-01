@@ -46,6 +46,10 @@ public final class StubServer: Sendable {
         var readings = 0
         /// Asked to be read again, and not read since.
         var isToBeReadAgain = false
+        /// For a link: its address and what is known of it, as JSON.
+        var link: String?
+        /// The stretch of its parent it is about, as JSON.
+        var span: String?
     }
 
     private struct Uploads {
@@ -359,9 +363,20 @@ public final class StubServer: Sendable {
             let sent = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
             case let new = sent.compactMapValues({ $0 as? String }),
             let id = new["id"], let occurredAt = new["occurred_at"],
-            let kind = new["kind"], ["voice", "image", "text", "scope"].contains(kind)
+            let kind = new["kind"], ["voice", "image", "text", "scope", "link"].contains(kind)
         else {
             return ("422 Unprocessable Content", #"{"error":"invalid"}"#)
+        }
+        // A link is its address; a stretch is kept as it was sent.
+        let written = { (name: String) -> String? in
+            guard let value = sent[name] as? [String: Any],
+                let json = try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
+            else { return nil }
+            return String(decoding: json, as: UTF8.self)
+        }
+        let link = written("link")
+        guard (kind == "link") == (link != nil) else {
+            return ("422 Unprocessable Content", #"{"error":"bad_link"}"#)
         }
         let typed = new["body"].flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         let parentID = new["parent_id"]
@@ -379,7 +394,11 @@ public final class StubServer: Sendable {
                 return ("201 Created", Self.entry(mark).replacing(#""kind":"text""#, with: #""kind":"scope""#))
             }
             var mime = ""
-            if kind == "text" {
+            if kind == "link" {
+                guard new["blob_hash"] == nil else {
+                    return ("422 Unprocessable Content", #"{"error":"wrong_blob_type"}"#)
+                }
+            } else if kind == "text" {
                 guard new["blob_hash"] == nil else {
                     return ("422 Unprocessable Content", #"{"error":"wrong_blob_type"}"#)
                 }
@@ -404,7 +423,7 @@ public final class StubServer: Sendable {
                     Created(
                         id: id, kind: kind, occurredAt: occurredAt, hash: new["blob_hash"] ?? "", mime: mime,
                         text: nil, body: typed, parentID: parentID,
-                        isLeftUnread: sent["read"] as? Bool == false),
+                        isLeftUnread: sent["read"] as? Bool == false, link: link, span: written("span")),
                     at: 0)
             }
             let entry = state.entries.first { $0.id == id }!
@@ -423,6 +442,10 @@ public final class StubServer: Sendable {
                 return ("429 Too Many Requests", #"{"error":"locked","retry_after_seconds":3600}"#)
             }
             return ("401 Unauthorized", #"{"error":"wrong_code"}"#)
+        }
+        if method == "GET", path == "/oembed" {
+            // What a video is called, as the place that knows videos says it.
+            return ("200 OK", #"{"title":"How a harbour works","author_name":"Tide Films"}"#)
         }
         guard authorized else {
             return ("401 Unauthorized", #"{"error":"not_signed_in"}"#)
@@ -497,9 +520,9 @@ public final class StubServer: Sendable {
         let start = #"""
             {"id":"\#(entry.id)","kind":"\#(entry.kind)","occurred_at":"\#(entry.occurredAt)",
              "recorded_at":"\#(entry.occurredAt)","body":\#(quoted(entry.body)),"parent_id":\#(quoted(entry.parentID)),
-             "scope":\#(quoted(entry.scope)),
+             "scope":\#(quoted(entry.scope)),"link":\#(entry.link ?? "null"),"span":\#(entry.span ?? "null"),
             """#
-        if entry.kind == "text" {
+        if entry.kind == "text" || entry.kind == "link" {
             return start + #""blob":null,"transcript":null,"transcription":null,"description":null,"reading":null}"#
         }
         if entry.kind == "image" {
@@ -517,6 +540,15 @@ public final class StubServer: Sendable {
             "transcript":\#(transcript),"transcription":"\#(entry.text == nil ? "waiting" : "done")",
             "description":null,"reading":null}
             """#
+    }
+
+    /// A link as the server describes it.
+    public static func link(_ number: Int, at time: String, url: String) -> String {
+        #"""
+        {"id":"00000000-0000-7000-8000-\#(String(format: "%012d", number))","kind":"link","occurred_at":"\#(time)",
+         "recorded_at":"\#(time)","body":null,"parent_id":null,"scope":null,"link":{"url":"\#(url)"},"span":null,
+         "blob":null,"transcript":null,"transcription":null,"description":null,"reading":null}
+        """#
     }
 
     /// An entry as the server describes it.

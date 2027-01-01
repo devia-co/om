@@ -417,6 +417,71 @@ final class OmUITests: XCTestCase {
     }
 
     @MainActor
+    func testKeepsAVideoPlaysItAndWritesANoteAboutAStretchOfIt() {
+        let app = launch()
+        signIn(to: app)
+
+        // A video is kept by its address, which is not taken until it is
+        // one on the web.
+        element("toolbar.link", in: app).click()
+        let address = element("link.address", in: app)
+        XCTAssertTrue(address.waitForExistence(timeout: 5))
+        address.click()
+        address.typeText("youtu.be/aqz-KE-bpKQ")
+        XCTAssertFalse(element("link.add", in: app).isEnabled)
+        address.typeKey("a", modifierFlags: .command)
+        address.typeText("https://youtu.be/aqz-KE-bpKQ")
+        let why = element("link.words", in: app)
+        why.click()
+        why.typeText("Watch again")
+        element("link.add", in: app).click()
+
+        // The row says what the video is called, which was looked up.
+        let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
+        XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))
+        XCTAssertTrue(eventually { self.text(of: rows.element(boundBy: 0)).contains("How a harbour works") })
+        XCTAssertTrue(text(of: rows.element(boundBy: 0)).contains("Watch again"))
+        XCTAssertEqual(server.createdKinds, ["link"])
+
+        // It plays in the window, with om's own controls. Under test a
+        // stand-in two minutes long plays, and nothing is asked of YouTube.
+        let clock = element("player.clock", in: app)
+        XCTAssertTrue(clock.waitForExistence(timeout: 15))
+        XCTAssertEqual(text(of: clock), "0:00 / 2:00")
+        XCTAssertFalse(element("player.end", in: app).isEnabled)
+        element("player.toggle", in: app).click()
+        XCTAssertTrue(eventually(within: 10) { self.text(of: clock) != "0:00 / 2:00" })
+
+        // A stretch is marked with two buttons while it plays.
+        element("player.start", in: app).click()
+        XCTAssertTrue(eventually(within: 10) { self.element("player.end", in: app).isEnabled })
+        element("player.end", in: app).click()
+        let marked = element("player.marked", in: app)
+        XCTAssertTrue(marked.waitForExistence(timeout: 5))
+        let stretch = text(of: marked)
+        XCTAssertTrue(stretch.contains(" – "))
+        element("player.toggle", in: app).click()
+
+        // The note written then is about that stretch, and says so.
+        let field = element("note.field", in: app)
+        field.click()
+        field.typeText("The crane is explained here.")
+        element("note.save", in: app).click()
+        let span = element("detail.annotation.span", in: app)
+        XCTAssertTrue(span.waitForExistence(timeout: 10))
+        XCTAssertEqual(text(of: span), stretch)
+        XCTAssertEqual(text(of: element("detail.annotation", in: app)), "The crane is explained here.")
+        // The marks are gone once used.
+        XCTAssertFalse(marked.exists)
+        XCTAssertEqual(server.createdAnnotationCount, 1)
+
+        // Clicking the note's stretch plays the video from where it starts.
+        let before = text(of: clock)
+        span.click()
+        XCTAssertTrue(eventually(within: 10) { self.text(of: clock) != before })
+    }
+
+    @MainActor
     func testPutsANoteInAScopeAndTakesItOut() {
         let app = launch()
         signIn(to: app)

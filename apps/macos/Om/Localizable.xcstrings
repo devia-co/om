@@ -1,12 +1,42 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Add a Link": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar um link"
+          }
+        }
+      }
+    },
+    "Address": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endereço"
+          }
+        }
+      }
+    },
     "Asking the server…": {
       "localizations": {
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
             "value": "A perguntar ao servidor…"
+          }
+        }
+      }
+    },
+    "Clear": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limpar"
           }
         }
       }
@@ -27,6 +57,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cópia"
+          }
+        }
+      }
+    },
+    "End": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fim"
           }
         }
       }
@@ -71,6 +111,16 @@
         }
       }
     },
+    "Loading the video…": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A carregar o vídeo…"
+          }
+        }
+      }
+    },
     "Look for new entries (⌘R). The timeline also looks by itself every few seconds.": {
       "localizations": {
         "pt-PT": {
@@ -97,6 +147,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sem transcrição."
+          }
+        }
+      }
+    },
+    "Open in the Browser": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir no browser"
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausa"
           }
         }
       }
@@ -181,6 +251,16 @@
         }
       }
     },
+    "Start": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Início"
+          }
+        }
+      }
+    },
     "That code is not right. Wait for the next one and try again.": {
       "localizations": {
         "pt-PT": {
@@ -227,6 +307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "A transcrição falhou."
+          }
+        }
+      }
+    },
+    "This video does not play here.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este vídeo não toca aqui."
           }
         }
       }
@@ -784,6 +874,16 @@
         }
       }
     },
+    "Why it is worth keeping (optional)": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Porque vale a pena guardar (opcional)"
+          }
+        }
+      }
+    },
     "Write a Note": {
       "localizations": {
         "pt-PT": {
@@ -820,6 +920,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nota de voz"
+          }
+        }
+      }
+    },
+    "Write a note about %@": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escrever uma nota sobre %@"
           }
         }
       }
