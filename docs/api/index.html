@@ -351,7 +351,7 @@
           "entries"
         ],
         "summary": "Create an entry",
-        "description": "Three kinds. `voice`: a recording stored beforehand; its transcription is\nqueued. `image`: a picture stored beforehand, with or without typed text.\n`text`: typed text alone. Any of them may name a `parent_id`, the entry\nit annotates. The id is chosen by the client, so sending the very same\nentry again is harmless.",
+        "description": "Four kinds. `voice`: a recording stored beforehand; its transcription is\nqueued. `image`: a picture stored beforehand, with or without typed text.\n`text`: typed text alone. `link`: an address on the web, such as a video,\nwith or without typed text. Any of them may name a `parent_id`, the entry\nit annotates, and then a `span`: the stretch of that entry it is about. The id is chosen by the client, so sending the very same\nentry again is harmless.",
         "operationId": "create_entry",
         "requestBody": {
           "content": {
@@ -411,7 +411,7 @@
             "description": "The Content-Type is not `application/json`"
           },
           "422": {
-            "description": "`unknown_blob`: the file was never stored, or none was named. `wrong_blob_type`: the file is not of a type this kind takes, or a file was named for a `text` entry. `empty_text`: a `text` entry with nothing typed. `unknown_parent`: the entry it annotates does not exist. `unsupported_kind`. Or the body is not what is described here",
+            "description": "`unknown_blob`: the file was never stored, or none was named. `wrong_blob_type`: the file is not of a type this kind takes, or a file was named for a `text` entry. `empty_text`: a `text` entry with nothing typed. `unknown_parent`: the entry it annotates does not exist. `bad_link`: a `link` with no address, or one that is not an `http` or `https` address, or an address on an entry that is not a `link`. `bad_span`: a `span` on an entry that annotates nothing, or one that ends before it starts. `unsupported_kind`. Or the body is not what is described here",
             "content": {
               "application/json": {
                 "schema": {
@@ -959,6 +959,17 @@
           "kind": {
             "type": "string"
           },
+          "link": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Link",
+                "description": "For a `link`: the address and what is known of what it leads to."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "occurred_at": {
             "type": "string",
             "format": "date-time"
@@ -988,6 +999,17 @@
               "null"
             ],
             "description": "The scope it was last marked with, if it is in one."
+          },
+          "span": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Span",
+                "description": "The stretch of the entry it annotates that it is about, if it says."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "transcript": {
             "oneOf": [
@@ -1184,8 +1206,19 @@
           },
           "kind": {
             "type": "string",
-            "description": "`voice`, `image`, `text`, or `scope`: a mark that puts the entry it\nannotates in the scope named by `body`, or in none when there is no\n`body`.",
+            "description": "`voice`, `image`, `text`, `link`, or `scope`: a mark that puts the\nentry it annotates in the scope named by `body`, or in none when\nthere is no `body`.",
             "example": "voice"
+          },
+          "link": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Link",
+                "description": "For a `link`: the address and what is known of what it leads to.\nNeeded for `link`; not allowed otherwise."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "occurred_at": {
             "type": "string",
@@ -1206,6 +1239,17 @@
               "null"
             ],
             "description": "For an `image`: `false` leaves the picture unread, so that nothing\ndescribes it until that is asked for (`POST /entries/{id}/reading`).\nAbsent or `true`, it waits to be read as soon as it is created."
+          },
+          "span": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Span",
+                "description": "For an entry that annotates another: the stretch of the other it is\nabout, when that one plays in time, such as a video."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -1403,6 +1447,29 @@
             "type": "string",
             "description": "The six digits shown by the authenticator app.",
             "example": "123456"
+          }
+        }
+      },
+      "Span": {
+        "type": "object",
+        "description": "A stretch of something that plays in time, in milliseconds from its\nstart.",
+        "required": [
+          "from_ms"
+        ],
+        "properties": {
+          "from_ms": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "to_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Where it ends. Absent: a moment, not a stretch.",
+            "minimum": 0
           }
         }
       },

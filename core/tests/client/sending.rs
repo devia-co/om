@@ -308,3 +308,189 @@ async fn what_cannot_be_written_to_disk_is_said_and_not_shown_as_waiting() {
     assert_eq!(state.adding_problem, Some(Problem::CouldNotKeep));
     assert_eq!(state.unsent, []);
 }
+
+#[test]
+fn an_address_says_which_video_it_leads_to() {
+    use om_core::entry::{Video, video, web_address};
+    let at = |address: &str| video(address.to_string());
+    let named = |start_ms| {
+        Some(Video {
+            id: "aqz-KE-bpKQ".to_string(),
+            start_ms,
+        })
+    };
+
+    // The forms an address to a video takes.
+    assert_eq!(at("https://www.youtube.com/watch?v=aqz-KE-bpKQ"), named(0));
+    assert_eq!(
+        at("  http://youtube.com/watch?feature=share&v=aqz-KE-bpKQ#top "),
+        named(0)
+    );
+    assert_eq!(
+        at("https://m.youtube.com/watch?v=aqz-KE-bpKQ&t=90"),
+        named(90_000)
+    );
+    assert_eq!(at("https://youtu.be/aqz-KE-bpKQ?t=1m30s"), named(90_000));
+    assert_eq!(
+        at("https://youtu.be/aqz-KE-bpKQ?t=1h2m3s"),
+        named(3_723_000)
+    );
+    assert_eq!(
+        at("https://music.youtube.com/watch?v=aqz-KE-bpKQ&t=45s"),
+        named(45_000)
+    );
+    assert_eq!(at("https://WWW.YouTube.com/shorts/aqz-KE-bpKQ"), named(0));
+    assert_eq!(
+        at("https://www.youtube.com/embed/aqz-KE-bpKQ?start=12"),
+        named(12_000)
+    );
+    assert_eq!(
+        at("https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ/"),
+        named(0)
+    );
+    assert_eq!(
+        at("https://www.youtube.com/live/aqz-KE-bpKQ?t=soon"),
+        named(0)
+    );
+    assert_eq!(
+        at("https://youtu.be/aqz-KE-bpKQ?t=99999999999"),
+        named(u32::MAX)
+    );
+
+    // What leads to no video: another site, a channel, a name that is not
+    // one, a search, and what is no address at all.
+    assert_eq!(at("https://videos.example/watch?v=aqz-KE-bpKQ"), None);
+    assert_eq!(at("https://www.youtube.com/@somebody"), None);
+    assert_eq!(at("https://www.youtube.com/channel/aqz-KE-bpKQ"), None);
+    assert_eq!(at("https://www.youtube.com"), None);
+    assert_eq!(at("https://www.youtube.com/watch?list=abc"), None);
+    assert_eq!(at("https://www.youtube.com/watch"), None);
+    assert_eq!(at("https://youtu.be/short"), None);
+    assert_eq!(at("https://youtu.be/aqz-KE-bpK!"), None);
+    assert_eq!(at("youtu.be/aqz-KE-bpKQ"), None);
+
+    // An address on the web, tidied; anything else is none.
+    assert_eq!(
+        web_address(" https://a.example/b ".into()).as_deref(),
+        Some("https://a.example/b")
+    );
+    assert_eq!(
+        web_address("http://a.example".into()).as_deref(),
+        Some("http://a.example")
+    );
+    for not_one in [
+        "",
+        "https://",
+        "http://",
+        "ftp://a.example",
+        "a.example",
+        "https://a.example/a b",
+    ] {
+        assert_eq!(web_address(not_one.to_string()), None);
+    }
+}
+
+#[tokio::test]
+async fn a_link_is_added_and_notes_say_which_stretch_of_it_they_are_about() {
+    use om_core::entry::{Span, WebLink};
+    let server = Running::start().await;
+    let folder = folder();
+    let (app, kept, _seen) = app_in(&server.address, None, &folder);
+    app.start().await;
+    app.sign_in(server.code()).await;
+
+    // What is no address on the web is not added.
+    assert!(
+        !app.add_link("videos.example/roses".into(), None, None, None)
+            .await
+    );
+    assert_eq!(app.state().entries, []);
+
+    // A link, with what is known of where it leads, tidied.
+    let added = app
+        .add_link(
+            " https://videos.example/watch?v=roses ".into(),
+            Some(" Pruning climbing roses ".into()),
+            Some("  ".into()),
+            Some(" Watch again. ".into()),
+        )
+        .await;
+    assert!(added);
+    let link = app.state().entries[0].clone();
+    assert_eq!(link.kind, "link");
+    assert_eq!(link.body.as_deref(), Some("Watch again."));
+    assert_eq!(
+        link.link,
+        Some(WebLink {
+            url: "https://videos.example/watch?v=roses".into(),
+            title: Some("Pruning climbing roses".into()),
+            author: None,
+        })
+    );
+    assert_eq!(link.span, None);
+
+    // Notes about a stretch of it, a moment of it, and all of it.
+    let about = |from_ms, to_ms| Some(Span { from_ms, to_ms });
+    let note =
+        |words: &str, span| app.add_note_about(words.to_string(), Some(link.id.clone()), span);
+    note("The cut", about(83_000, Some(125_500))).await;
+    note("The tool", about(9_000, None)).await;
+    note("All of it", None).await;
+    // A stretch that ends before it starts is left out, as is one of no entry.
+    note("Backwards", about(9_000, Some(9_000))).await;
+    app.add_note_about("Alone".into(), None, about(1, None))
+        .await;
+    let spans: Vec<(String, Option<Span>)> = app
+        .state()
+        .entries
+        .iter()
+        .filter(|entry| entry.kind == "text")
+        .map(|entry| (entry.body.clone().unwrap(), entry.span))
+        .collect();
+    assert_eq!(
+        spans,
+        [
+            ("Alone".to_string(), None),
+            ("Backwards".to_string(), None),
+            ("All of it".to_string(), None),
+            ("The tool".to_string(), about(9_000, None)),
+            ("The cut".to_string(), about(83_000, Some(125_500))),
+        ]
+    );
+    // Only spaces is no note.
+    app.add_note_about("  ".into(), Some(link.id.clone()), None)
+        .await;
+    assert_eq!(app.notes_about(link.id.clone()).len(), 4);
+
+    // Read again from the server, they are the same.
+    let (again, _, _) = app_in(&server.address, Some(&kept.token().unwrap()), &folder);
+    again.start().await;
+    let read = again.state().entries;
+    assert_eq!(
+        read.iter().find(|entry| entry.id == link.id).unwrap().link,
+        link.link
+    );
+    assert_eq!(read.iter().filter(|entry| entry.span.is_some()).count(), 2);
+
+    // Waiting to be sent, a link and a stretch are kept and shown.
+    let (offline, _, _) = app_in(&nowhere().await, Some("a session"), &folder);
+    offline.start().await;
+    assert!(
+        offline
+            .add_link("https://videos.example/tulips".into(), None, None, None)
+            .await
+    );
+    offline
+        .add_note_about("Later".into(), Some(link.id.clone()), about(5, None))
+        .await;
+    let waiting = offline.state().unsent;
+    assert_eq!(waiting.len(), 2);
+    let links: Vec<String> = waiting
+        .iter()
+        .filter_map(|unsent| unsent.link.clone())
+        .map(|link| link.url)
+        .collect();
+    assert_eq!(links, ["https://videos.example/tulips"]);
+    let spans: Vec<Span> = waiting.iter().filter_map(|unsent| unsent.span).collect();
+    assert_eq!(spans, [about(5, None).unwrap()]);
+}

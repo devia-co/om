@@ -1723,3 +1723,131 @@ async fn the_same_entry_again_means_the_same_text_and_the_same_parent() {
     }
     assert_eq!(count(&client.database.owner, "entries").await, 2);
 }
+
+#[tokio::test]
+async fn a_link_is_kept_with_what_is_known_of_it_and_notes_say_which_stretch_they_are_about() {
+    let client = Client::signed_in().await;
+    let at = |minute: u32| format!("2027-01-01T10:{minute:02}:00Z");
+    let video = json!({
+        "id": id(1), "kind": "link", "occurred_at": at(1), "body": "Watch again before pruning.",
+        "link": { "url": "  https://videos.example/watch?v=roses ", "title": " Pruning climbing roses ", "author": "  " },
+    });
+
+    // The address and the title come back tidied; an empty author is none.
+    let kept = client.created(video.clone()).await;
+    assert_eq!(kept["kind"], "link");
+    assert_eq!(
+        kept["link"],
+        json!({ "url": "https://videos.example/watch?v=roses", "title": "Pruning climbing roses" })
+    );
+    assert_eq!(kept["span"], Value::Null);
+    assert_eq!(kept["blob"], Value::Null);
+    // Sent again it is the same entry; with another address it is not.
+    assert_eq!(client.create(video.clone()).await.status, StatusCode::OK);
+    let mut other = video.clone();
+    other["link"]["url"] = json!("https://videos.example/watch?v=tulips");
+    let taken = client.create(other).await;
+    assert_eq!(taken.status, StatusCode::CONFLICT);
+
+    // A note about a stretch of it, one about a moment, and one about all.
+    let note = |number: u32, span: Value| {
+        json!({
+            "id": id(number), "kind": "text", "occurred_at": at(number), "parent_id": id(1),
+            "body": format!("Note {number}"), "span": span,
+        })
+    };
+    let stretch = client
+        .created(note(2, json!({ "from_ms": 83_000, "to_ms": 125_500 })))
+        .await;
+    assert_eq!(
+        stretch["span"],
+        json!({ "from_ms": 83_000, "to_ms": 125_500 })
+    );
+    assert_eq!(stretch["link"], Value::Null);
+    let moment = client.created(note(3, json!({ "from_ms": 0 }))).await;
+    assert_eq!(moment["span"], json!({ "from_ms": 0 }));
+    assert_eq!(
+        client.created(note(4, Value::Null)).await["span"],
+        Value::Null
+    );
+    // The same note about another stretch is another note.
+    let moved = client.create(note(2, json!({ "from_ms": 84_000 }))).await;
+    assert_eq!(moved.status, StatusCode::CONFLICT);
+
+    // The timeline gives them back the same, and search finds the link by
+    // its title.
+    let page = client.get("/entries").await.json();
+    let listed = |number: u32| {
+        let entries = page["entries"].as_array().unwrap();
+        entries
+            .iter()
+            .find(|entry| entry["id"] == id(number))
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(listed(1)["link"], kept["link"]);
+    assert_eq!(listed(2)["span"], stretch["span"]);
+    let found = client.get("/entries?q=climbing").await.json();
+    let found: Vec<&Value> = found["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| &entry["id"])
+        .collect();
+    assert_eq!(found, vec![&json!(id(1))]);
+
+    // What is refused.
+    let refused = |entry: Value| async {
+        let reply = client.create(entry).await;
+        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
+        reply.json()["error"].clone()
+    };
+    let link = |number: u32, link: Value| json!({ "id": id(number), "kind": "link", "occurred_at": at(9), "link": link });
+    assert_eq!(
+        refused(json!({ "id": id(20), "kind": "link", "occurred_at": at(9) })).await,
+        "bad_link"
+    );
+    assert_eq!(
+        refused(link(21, json!({ "url": "ftp://files.example/roses" }))).await,
+        "bad_link"
+    );
+    assert_eq!(
+        refused(link(22, json!({ "url": "https://" }))).await,
+        "bad_link"
+    );
+    assert_eq!(
+        refused(link(23, json!({ "url": "https://videos.example/a b" }))).await,
+        "bad_link"
+    );
+    assert_eq!(
+        refused(link(
+            24,
+            json!({ "url": format!("https://videos.example/{}", "a".repeat(2048)) })
+        ))
+        .await,
+        "bad_link"
+    );
+    // An address on an entry that is not a link.
+    let mut text = note(25, Value::Null);
+    text["link"] = json!({ "url": "https://videos.example/watch?v=roses" });
+    assert_eq!(refused(text).await, "bad_link");
+    // A link is not a file.
+    let file = recording("link");
+    assert_eq!(client.upload(&file).await.status, StatusCode::CREATED);
+    let mut with_file = link(26, json!({ "url": "http://videos.example/roses" }));
+    with_file["blob_hash"] = json!(sha256(&file));
+    assert_eq!(refused(with_file).await, "wrong_blob_type");
+    // A stretch of nothing, or one that ends before it starts.
+    assert_eq!(
+        refused(json!({ "id": id(27), "kind": "text", "occurred_at": at(9), "body": "Alone", "span": { "from_ms": 5 } })).await,
+        "bad_span"
+    );
+    assert_eq!(
+        refused(note(28, json!({ "from_ms": 9_000, "to_ms": 9_000 }))).await,
+        "bad_span"
+    );
+    // A plain http address is taken.
+    client
+        .created(link(29, json!({ "url": "http://videos.example/roses" })))
+        .await;
+}

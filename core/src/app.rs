@@ -20,7 +20,7 @@ pub use crate::foreign::{SessionStore, Watcher};
 use crate::{
     api::{Client, Error},
     copy::Copying,
-    entry::{Entry, NewEntry, Page, Usage},
+    entry::{Entry, NewEntry, Page, Span, Usage, WebLink, web_address},
     outbox::{Kept, Outbox},
     picture::picture_type,
     reading::{Reading, understood},
@@ -80,6 +80,12 @@ pub struct Unsent {
     pub body: Option<String>,
     /// A picture that is not to be read until that is asked for.
     pub leave_unread: bool,
+    /// For a link: its address and what is known of where it leads.
+    #[uniffi(default = None)]
+    pub link: Option<WebLink>,
+    /// The stretch of the entry it is about that it is about.
+    #[uniffi(default = None)]
+    pub span: Option<Span>,
     /// On its way right now.
     pub sending: bool,
     /// Why the last attempt failed.
@@ -166,6 +172,8 @@ fn waiting(id: String, kept: Kept) -> Unsent {
         parent_id: kept.parent_id,
         body: kept.body,
         leave_unread: kept.leave_unread,
+        link: kept.link,
+        span: kept.span,
         sending: false,
         problem: None,
     }
@@ -473,6 +481,8 @@ impl App {
             parent_id: None,
             body: tidy(words),
             leave_unread,
+            link: None,
+            span: None,
         };
         self.add(kept, Some(file)).await;
     }
@@ -491,6 +501,8 @@ impl App {
             parent_id: about,
             body: None,
             leave_unread: false,
+            link: None,
+            span: None,
         };
         self.add(kept, Some(file)).await;
     }
@@ -628,9 +640,19 @@ impl App {
     /// Adds a typed note to the log. Only spaces is no note.
     /// - `about`: the entry it is written about, for an annotation.
     pub async fn add_note(&self, words: String, about: Option<String>) {
+        self.add_note_about(words, about, None).await;
+    }
+
+    /// Adds a typed note as [`App::add_note`] does, about a stretch of the
+    /// entry it is written about: from one moment of a video to another.
+    /// A stretch of no entry, or one that ends before it starts, is left
+    /// out and the note is about the whole.
+    pub async fn add_note_about(&self, words: String, about: Option<String>, span: Option<Span>) {
         let Some(body) = tidy(Some(words)) else {
             return;
         };
+        let span =
+            span.filter(|span| about.is_some() && span.to_ms.is_none_or(|to| to > span.from_ms));
         let kept = Kept {
             occurred_at: now(),
             kind: "text".to_string(),
@@ -638,8 +660,42 @@ impl App {
             parent_id: about,
             body: Some(body),
             leave_unread: false,
+            link: None,
+            span,
         };
         self.add(kept, None).await;
+    }
+
+    /// Adds an address on the web to the log, such as a video, with words
+    /// about it if any were typed. What is not an address on the web is not
+    /// added; the answer says whether it was.
+    /// - `title`, `author`: what the app found out about where it leads.
+    pub async fn add_link(
+        &self,
+        address: String,
+        title: Option<String>,
+        author: Option<String>,
+        words: Option<String>,
+    ) -> bool {
+        let Some(url) = web_address(address) else {
+            return false;
+        };
+        let kept = Kept {
+            occurred_at: now(),
+            kind: "link".to_string(),
+            mime: None,
+            parent_id: None,
+            body: tidy(words),
+            leave_unread: false,
+            link: Some(WebLink {
+                url,
+                title: tidy(title),
+                author: tidy(author),
+            }),
+            span: None,
+        };
+        self.add(kept, None).await;
+        true
     }
 
     /// Tries again to send something that is waiting.
@@ -693,6 +749,8 @@ impl App {
             blob_hash: None,
             body: scope.clone(),
             parent_id: Some(id.clone()),
+            link: None,
+            span: None,
         };
         match self.client.create_entry(mark, token).await {
             Ok(_) => {
@@ -996,6 +1054,8 @@ impl App {
             parent_id: begun.about,
             body: None,
             leave_unread: false,
+            link: None,
+            span: None,
         };
         let id = Uuid::now_v7().to_string();
         let _ = self.outbox.keep(&id, &kept, Some(&file));
@@ -1046,6 +1106,8 @@ impl App {
             blob_hash,
             body: waiting.body.clone(),
             parent_id: waiting.parent_id.clone(),
+            link: waiting.link.clone(),
+            span: waiting.span,
         };
         if waiting.leave_unread {
             self.client.create_picture_unread(entry, token).await
