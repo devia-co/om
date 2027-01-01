@@ -531,6 +531,25 @@ public final class AppModel {
         return added
     }
 
+    /// The page a note is written in when `editable`, or shown in as it
+    /// looks: Markdown, drawn by the shared core's editor. In light ink
+    /// when `dark`.
+    public func notePage(_ text: String, editable: Bool, dark: Bool) -> VideoPage? {
+        URL(string: OmRust.playerOrigin()).map {
+            VideoPage(html: OmRust.editorPage(text: text, editable: editable, dark: dark), origin: $0)
+        }
+    }
+
+    /// What the note's page said, which is for the shared core to read.
+    public func heardFromEditor(_ said: String) -> EditorHeard? {
+        switch OmRust.editorSaid(message: said) {
+        case .ready: .ready
+        case .changed(let text): .changed(text)
+        case .height(let tall): .height(Int(tall))
+        case nil: nil
+        }
+    }
+
     /// The page that plays the video a link leads to, when it leads to one.
     public func videoPage(for entry: Entry) -> VideoPage? {
         guard let address = entry.link?.url, let video = OmRust.video(address: address),
