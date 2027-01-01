@@ -28,7 +28,14 @@ pub enum PlayerSaid {
 pub enum PlayerAsk {
     Play,
     Pause,
-    Seek { to_ms: u32 },
+    Seek {
+        to_ms: u32,
+    },
+    /// Show the video's captions, or stop showing them. They are not
+    /// shown until asked for (issue 133).
+    Captions {
+        shown: bool,
+    },
 }
 
 /// The address the page is shown as coming from. YouTube's player wants to
@@ -77,6 +84,7 @@ pub fn player_ask(ask: PlayerAsk) -> String {
         PlayerAsk::Play => "om.play()".to_string(),
         PlayerAsk::Pause => "om.pause()".to_string(),
         PlayerAsk::Seek { to_ms } => format!("om.seek({to_ms})"),
+        PlayerAsk::Captions { shown } => format!("om.captions({shown})"),
     }
 }
 

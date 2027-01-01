@@ -175,6 +175,14 @@ private struct VideoControls: View {
                             .accessibilityIdentifier("player.clear")
                     }
                     Spacer()
+                    Toggle(
+                        isOn: Binding(get: { viewing.showsCaptions }, set: { _ in viewing.toggleCaptions() })
+                    ) {
+                        Label("Captions", systemImage: "captions.bubble")
+                    }
+                    .toggleStyle(.button)
+                    .labelStyle(.titleAndIcon)
+                    .accessibilityIdentifier("player.captions")
                     Toggle(isOn: $isWatching) {
                         Label("Large Video", systemImage: "arrow.up.left.and.arrow.down.right")
                     }

@@ -1,5 +1,12 @@
 // YouTube's own player, with its controls hidden: om draws its own.
 function onYouTubeIframeAPIReady() {
+  // Captions are shown only when asked for. The player brings them in by
+  // itself for some videos, and is told again each time it does.
+  var captions = false;
+  var quiet = function () {
+    var has = made.getOptions && made.getOptions().indexOf("captions") >= 0;
+    if (!captions && has) { made.unloadModule("captions"); }
+  };
   var made = new YT.Player("player", {
     videoId: "/*VIDEO*/",
     host: "https://www.youtube-nocookie.com",
@@ -11,10 +18,15 @@ function onYouTubeIframeAPIReady() {
           playing: function () { return made.getPlayerState() === 1; },
           play: function () { made.playVideo(); },
           pause: function () { made.pauseVideo(); },
-          seek: function (seconds) { made.seekTo(seconds, true); }
+          seek: function (seconds) { made.seekTo(seconds, true); },
+          captions: function (shown) {
+            captions = shown;
+            if (shown) { made.loadModule("captions"); } else { quiet(); }
+          }
         };
         ready(made.getDuration());
       },
+      onApiChange: quiet,
       onError: function (event) { tell({ kind: "refused", code: event.data }); }
     }
   });

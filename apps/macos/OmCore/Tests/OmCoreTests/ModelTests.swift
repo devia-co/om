@@ -1560,6 +1560,14 @@ extension AppModel {
         viewing.toggle()
         #expect(asked == ["om.play()", "om.pause()"])
 
+        // Captions are not shown until asked for, and can be put away.
+        #expect(!viewing.showsCaptions)
+        viewing.toggleCaptions()
+        #expect(viewing.showsCaptions)
+        viewing.toggleCaptions()
+        #expect(!viewing.showsCaptions)
+        #expect(asked.suffix(2) == ["om.captions(true)", "om.captions(false)"])
+
         // A start, and an end once the video is past it.
         viewing.markStart()
         #expect(viewing.marked == Stretch(fromMs: 5_000) && !viewing.canMarkEnd)

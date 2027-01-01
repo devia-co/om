@@ -39,7 +39,8 @@ function report() {
 var om = {
   play: function () { if (player) { player.play(); } },
   pause: function () { if (player) { player.pause(); } },
-  seek: function (ms) { if (player) { player.seek(ms / 1000); report(); } }
+  seek: function (ms) { if (player) { player.seek(ms / 1000); report(); } },
+  captions: function (shown) { if (player) { player.captions(shown); } }
 };
 function ready(length) {
   tell({ kind: "ready", length_ms: Math.round(length * 1000) });

@@ -11,8 +11,12 @@
     playing: function () { return since !== null && now() < length; },
     play: function () { if (since === null) { since = Date.now(); } },
     pause: function () { at = now(); since = null; },
-    seek: function (seconds) { at = Math.max(0, Math.min(length, seconds)); if (since !== null) { since = Date.now(); } }
+    seek: function (seconds) { at = Math.max(0, Math.min(length, seconds)); if (since !== null) { since = Date.now(); } },
+    captions: function (shown) { said(shown); }
   };
-  document.getElementById("stage").textContent = "stand-in video";
+  var said = function (captions) {
+    document.getElementById("stage").textContent = captions ? "stand-in video, with captions" : "stand-in video";
+  };
+  said(false);
   ready(length);
 })();

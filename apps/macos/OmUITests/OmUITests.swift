@@ -467,6 +467,12 @@ final class OmUITests: XCTestCase {
 
         // The window is given to the video: the timeline goes away, and
         // comes back when the window is taken back.
+        // Captions are off until asked for, and can be put away again.
+        let captions = element("player.captions", in: app)
+        XCTAssertTrue(captions.exists)
+        captions.click()
+        captions.click()
+
         let wide = element("player.wide", in: app)
         wide.click()
         XCTAssertTrue(eventually { !rows.element(boundBy: 0).isHittable })

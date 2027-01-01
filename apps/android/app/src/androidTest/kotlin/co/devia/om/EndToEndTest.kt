@@ -395,6 +395,10 @@ class EndToEndTest {
 
         // A stretch is marked with two buttons while it plays, and the note
         // written then is about that stretch.
+        // Captions are off until asked for, and can be put away again.
+        screen.onNodeWithTag("player.captions").performClick()
+        look()
+        screen.onNodeWithTag("player.captions").performClick()
         screen.onNodeWithTag("player.start").performClick()
         screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("0:03 / 2:00").fetchSemanticsNodes().isNotEmpty() }
         screen.onNodeWithTag("player.end").performClick()

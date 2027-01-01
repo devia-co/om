@@ -15,6 +15,8 @@ public final class Viewing {
     public private(set) var isPlaying = false
     /// It will not play here.
     public private(set) var isRefused = false
+    /// Whether the video's captions are shown. They are not until asked.
+    public private(set) var showsCaptions = false
     /// Where the marked stretch starts and ends, once marked.
     public private(set) var fromMs: UInt32?
     public private(set) var toMs: UInt32?
@@ -52,6 +54,12 @@ public final class Viewing {
 
     public func toggle() {
         run(OmRust.playerAsk(ask: isPlaying ? .pause : .play))
+    }
+
+    /// Shows the captions, or stops showing them.
+    public func toggleCaptions() {
+        showsCaptions.toggle()
+        run(OmRust.playerAsk(ask: .captions(shown: showsCaptions)))
     }
 
     public func seek(to ms: UInt32) {

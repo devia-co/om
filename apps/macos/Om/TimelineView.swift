@@ -480,11 +480,18 @@ private struct EntryDetailView: View {
             VStack(alignment: .leading, spacing: 12) {
                 // The scope shares the date's line, so that it takes no
                 // room from what is under it.
-                HStack(alignment: .firstTextBaseline) {
+                // Beside a large video the column is narrow, and the two
+                // go one over the other (issue 132).
+                let narrow = isWatching && entry.link != nil
+                let line =
+                    narrow
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                line {
                     Text(entry.occurredAt, format: .dateTime.weekday(.wide).day().month(.wide).year().hour().minute())
-                        .font(.title2)
+                        .font(narrow ? .headline : .title2)
                         .accessibilityIdentifier("detail.date")
-                    Spacer()
+                    if !narrow { Spacer() }
                     ScopeRow(model: model, entry: entry)
                 }
                 if let parentID = entry.parentID {
