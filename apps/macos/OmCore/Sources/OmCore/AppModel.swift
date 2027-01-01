@@ -516,6 +516,12 @@ public final class AppModel {
         OmRust.webAddress(text: typed) != nil
     }
 
+    /// The address on the web in a piece of text, such as what was last
+    /// copied: for the shared core to find.
+    public func address(in text: String) -> String? {
+        OmRust.sharedAddress(text: text)
+    }
+
     /// Adds an address on the web, such as a video, with words about it if
     /// any were typed. Returns whether it was taken.
     public func addLink(_ address: String, words: String) async -> Bool {

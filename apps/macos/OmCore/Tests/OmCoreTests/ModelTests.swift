@@ -1442,6 +1442,9 @@ extension AppModel {
 
         #expect(world.model.isWebAddress("youtu.be/aqz-KE-bpKQ") == false)
         #expect(world.model.isWebAddress("https://youtu.be/aqz-KE-bpKQ"))
+        // What was copied may hold an address among other words, or none.
+        #expect(world.model.address(in: "See https://youtu.be/aqz-KE-bpKQ today") == "https://youtu.be/aqz-KE-bpKQ")
+        #expect(world.model.address(in: "nothing to see") == nil)
         #expect(await world.model.addLink("not an address", words: "") == false)
         #expect(await world.model.addLink("https://youtu.be/aqz-KE-bpKQ?t=90", words: "Watch again"))
 

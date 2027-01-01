@@ -462,6 +462,15 @@ final class OmUITests: XCTestCase {
         XCTAssertTrue(stretch.contains(" – "))
         element("player.toggle", in: app).click()
 
+        // The window is given to the video: the timeline goes away, and
+        // comes back when the window is taken back.
+        let wide = element("player.wide", in: app)
+        wide.click()
+        XCTAssertTrue(eventually { !rows.element(boundBy: 0).isHittable })
+        XCTAssertTrue(clock.exists)
+        wide.click()
+        XCTAssertTrue(eventually { rows.element(boundBy: 0).isHittable })
+
         // The note written then is about that stretch, and says so. The
         // video stays at the top; what is under it is scrolled to.
         let field = element("note.field", in: app)

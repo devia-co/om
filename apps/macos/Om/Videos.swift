@@ -5,6 +5,8 @@ import WebKit
 /// The toolbar's button for keeping an address on the web, such as a video.
 struct AddLinkButton: View {
     let model: AppModel
+    /// Whether an address that was just copied is filled in.
+    let offersWhatWasCopied: Bool
     @State private var isAdding = false
     @State private var address = ""
     @State private var words = ""
@@ -12,6 +14,14 @@ struct AddLinkButton: View {
 
     var body: some View {
         Button("Add a Link", systemImage: "link") {
+            // An address copied elsewhere, such as from a video's "Share",
+            // is most likely the one meant.
+            if offersWhatWasCopied, address.isEmpty,
+                let copied = NSPasteboard.general.string(forType: .string),
+                let found = model.address(in: copied)
+            {
+                address = found
+            }
             isAdding = true
         }
         .accessibilityIdentifier("toolbar.link")
@@ -84,23 +94,25 @@ struct VideoSection: View {
     let page: OmCore.VideoPage
     let address: String
     let viewing: Viewing
+    @Binding var isWatching: Bool
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             VideoPage(page: page, viewing: viewing)
                 .aspectRatio(16 / 9, contentMode: .fit)
-                // Low enough to leave room under it in a small window.
-                .frame(maxHeight: 240)
+                // Low enough to leave room under it in a small window,
+                // unless the window was given to the video.
+                .frame(maxHeight: isWatching ? .infinity : 240)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .accessibilityIdentifier("player")
-            VideoControls(viewing: viewing) {
+            VideoControls(viewing: viewing, isWatching: $isWatching) {
                 if let address = URL(string: address) { openURL(address) }
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: isWatching ? .infinity : nil, alignment: .topLeading)
     }
 }
 
@@ -108,6 +120,7 @@ struct VideoSection: View {
 /// stretch a note will be about.
 private struct VideoControls: View {
     let viewing: Viewing
+    @Binding var isWatching: Bool
     let openOutside: () -> Void
 
     var body: some View {
@@ -121,9 +134,16 @@ private struct VideoControls: View {
         } else if let length = viewing.lengthMs {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Button(viewing.isPlaying ? "Pause" : "Play", systemImage: viewing.isPlaying ? "pause.fill" : "play.fill") {
+                    // The mark alone, in a fixed width: the two words are of
+                    // different lengths, and the line beside them would move.
+                    Button {
                         viewing.toggle()
+                    } label: {
+                        Image(systemName: viewing.isPlaying ? "pause.fill" : "play.fill")
+                            .frame(width: 18)
                     }
+                    .accessibilityLabel(viewing.isPlaying ? "Pause" : "Play")
+                    .help(viewing.isPlaying ? "Pause" : "Play")
                     .accessibilityIdentifier("player.toggle")
                     Slider(
                         value: Binding(
@@ -150,6 +170,14 @@ private struct VideoControls: View {
                         Button("Clear") { viewing.clearMarks() }
                             .accessibilityIdentifier("player.clear")
                     }
+                    Spacer()
+                    Toggle(isOn: $isWatching) {
+                        Label("Give the Window to the Video", systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
+                    .toggleStyle(.button)
+                    .labelStyle(.iconOnly)
+                    .help("Give the window to the video: the timeline goes away, and the notes stay beside it.")
+                    .accessibilityIdentifier("player.wide")
                 }
             }
         } else {

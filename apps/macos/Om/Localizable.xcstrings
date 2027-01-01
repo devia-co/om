@@ -91,6 +91,26 @@
         }
       }
     },
+    "Give the Window to the Video": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dar a janela ao vídeo"
+          }
+        }
+      }
+    },
+    "Give the window to the video: the timeline goes away, and the notes stay beside it.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dar a janela ao vídeo: a cronologia sai, e as notas ficam ao lado."
+          }
+        }
+      }
+    },
     "Invalid configuration": {
       "localizations": {
         "pt-PT": {
