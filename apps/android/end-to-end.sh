@@ -31,11 +31,20 @@ opened=1
 adb uninstall co.devia.om >/dev/null 2>&1
 if adb install -r app/build/outputs/apk/release/app-release.apk >/dev/null; then
     adb shell am start -W -n co.devia.om/.MainActivity >/dev/null
-    sleep 8
-    adb shell uiautomator dump /sdcard/first-screen.xml >/dev/null 2>&1
-    if [ -n "$(adb shell pidof co.devia.om)" ] && adb shell cat /sdcard/first-screen.xml | grep -q "Sign In"; then
-        opened=0
-    fi
+    # The screen is read a few times: a slow emulator may not have drawn it
+    # yet, and reading fails while something on it still moves.
+    for attempt in 1 2 3 4 5; do
+        sleep 6
+        adb shell rm -f /sdcard/first-screen.xml
+        read_as="$(adb shell uiautomator dump /sdcard/first-screen.xml 2>&1)"
+        running="$(adb shell pidof co.devia.om)"
+        if [ -n "$running" ] && adb shell cat /sdcard/first-screen.xml 2>/dev/null | grep -q "Sign In"; then
+            opened=0
+            break
+        fi
+        # Said each time, so that a failure tells which of the two it was.
+        echo "Look $attempt at the shrunk build: running=${running:-no}; reading the screen said: $read_as"
+    done
 fi
 echo "The shrunk build opened on its first screen: $([ "$opened" -eq 0 ] && echo yes || echo no)"
 if [ "$opened" -ne 0 ] && [ "$result" -eq 0 ]; then
