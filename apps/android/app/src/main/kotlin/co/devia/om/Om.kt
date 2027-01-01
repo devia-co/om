@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import co.devia.om.core.App
 import co.devia.om.core.Entry
 import co.devia.om.core.SessionStore
+import co.devia.om.core.Span
 import co.devia.om.core.State
 import co.devia.om.core.Usage
 import co.devia.om.core.Watcher
@@ -50,6 +51,11 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     private val silent = MutableStateFlow<NotPlayed?>(null)
     private val app = App(server, File(context.filesDir, "unsent").path, sessions, shown)
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        // The tests' build asks its own server what a video is called, not YouTube.
+        if (BuildConfig.STAND_IN_PLAYER) app.lookUpVideosAt(server)
+    }
     private val main = Handler(Looper.getMainLooper())
     private val asked = HashSet<String>()
     private val decoded = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
@@ -179,8 +185,13 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     }
 
     /** - `about`: the entry the note is written about, if it is about one. */
-    fun addNote(words: String, about: String? = null) {
-        work.launch { app.addNote(words, about) }
+    fun addNote(words: String, about: String? = null, span: Span? = null) {
+        work.launch { app.addNoteAbout(words, about, span) }
+    }
+
+    /** Adds an address on the web, such as a video, with words about it if any. */
+    fun addLink(address: String, words: String) {
+        work.launch { app.addLink(address, words) }
     }
 
     /** Puts an entry in a scope, or in none when no name is given. */

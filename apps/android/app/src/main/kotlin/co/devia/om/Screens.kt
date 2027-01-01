@@ -27,6 +27,10 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.platform.LocalUriHandler
+import co.devia.om.core.video
+import co.devia.om.core.webAddress
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -166,6 +170,7 @@ private fun SignIn(state: State, onCode: (String) -> Unit) {
 private fun Timeline(state: State, om: Om) {
     var typed by rememberSaveable { mutableStateOf("") }
     var writing by rememberSaveable { mutableStateOf(false) }
+    var linking by rememberSaveable { mutableStateOf(false) }
     var discarding by rememberSaveable { mutableStateOf<String?>(null) }
     val pictures by om.pictures.collectAsStateWithLifecycle()
     var microphoneProblem by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -382,6 +387,14 @@ private fun Timeline(state: State, om: Om) {
                             modifier = Modifier.testTag("add.photograph"),
                         )
                         DropdownMenuItem(
+                            text = { Text(stringResource(R.string.add_link)) },
+                            onClick = {
+                                adding = false
+                                linking = true
+                            },
+                            modifier = Modifier.testTag("add.link"),
+                        )
+                        DropdownMenuItem(
                             text = { Text(stringResource(R.string.write_note)) },
                             onClick = {
                                 adding = false
@@ -518,6 +531,16 @@ private fun Timeline(state: State, om: Om) {
             },
         )
     }
+    if (linking) {
+        AddLink(
+            onAdd = { address, words ->
+                typed = ""
+                om.addLink(address, words)
+                linking = false
+            },
+            onCancel = { linking = false },
+        )
+    }
     if (writing) {
         WriteNote(
             onAdd = {
@@ -608,6 +631,46 @@ private fun UsageShown(om: Om, onClose: () -> Unit) {
     )
 }
 
+/** An address on the web to keep, such as a video, and words about it. */
+@Composable
+private fun AddLink(onAdd: (String, String) -> Unit, onCancel: () -> Unit) {
+    var address by rememberSaveable { mutableStateOf("") }
+    var words by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.add_link)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.link_address)) },
+                    modifier = Modifier.fillMaxWidth().testTag("link.address"),
+                )
+                OutlinedTextField(
+                    value = words,
+                    onValueChange = { words = it },
+                    label = { Text(stringResource(R.string.link_words)) },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth().testTag("link.words"),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onAdd(address, words) },
+                // What the shared core takes for an address on the web.
+                enabled = webAddress(address) != null,
+                modifier = Modifier.testTag("link.add"),
+            ) {
+                Text(stringResource(R.string.add))
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
 @Composable
 private fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit) {
     var words by rememberSaveable { mutableStateOf("") }
@@ -673,7 +736,18 @@ private fun Detail(
     var words by rememberSaveable(entry.id) { mutableStateOf("") }
     // Follows the entry: what is typed is replaced once the server has it.
     var scope by rememberSaveable(entry.id, entry.scope) { mutableStateOf(entry.scope ?: "") }
-    LazyColumn(modifier = modifier.testTag("detail")) {
+    val link = entry.link
+    // The video a link leads to, which the shared core tells from its address.
+    val video = remember(link?.url) { link?.let { video(it.url) } }
+    val watching = remember(entry.id) { Watching() }
+    val outside = LocalUriHandler.current
+    Column(modifier = modifier) {
+    // The video stays put while what is about it scrolls under it.
+    if (video != null && link != null) {
+        VideoPlayer(video, watching, onOpenOutside = { outside.openUri(link.url) })
+        HorizontalDivider()
+    }
+    LazyColumn(modifier = Modifier.weight(1f).testTag("detail")) {
         item {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(moment(entry.occurredAt), style = MaterialTheme.typography.labelMedium)
@@ -705,7 +779,18 @@ private fun Detail(
                         modifier = Modifier.fillMaxWidth().testTag("detail.picture"),
                     )
                 }
-                said(entry)?.let { Text(it, modifier = Modifier.testTag("detail.words")) }
+                if (link != null) {
+                    link.title?.let {
+                        Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("detail.title"))
+                    }
+                    link.author?.let { Text(it, style = MaterialTheme.typography.labelMedium) }
+                    TextButton(onClick = { outside.openUri(link.url) }, modifier = Modifier.testTag("detail.address")) {
+                        Text(link.url, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    entry.body?.let { Text(it, modifier = Modifier.testTag("detail.words")) }
+                } else {
+                    said(entry)?.let { Text(it, modifier = Modifier.testTag("detail.words")) }
+                }
                 Listen(entry, playing, om)
                 entry.transcript?.let { Text(it.model, style = MaterialTheme.typography.labelSmall) }
                 // Only a picture is described; a recording is transcribed.
@@ -730,6 +815,12 @@ private fun Detail(
         items(notes, key = { it.id }) { note ->
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("detail.note")) {
                 Text(moment(note.occurredAt), style = MaterialTheme.typography.labelMedium)
+                // The stretch of the video it is about: touched, it plays from there.
+                note.span?.let { span ->
+                    TextButton(onClick = { watching.go(span) }, modifier = Modifier.testTag("detail.note.span")) {
+                        Text(stretch(span))
+                    }
+                }
                 said(note)?.let { Text(it) }
                 Listen(note, playing, om)
             }
@@ -743,12 +834,19 @@ private fun Detail(
                 OutlinedTextField(
                     value = words,
                     onValueChange = { words = it },
-                    label = { Text(stringResource(R.string.note_about)) },
+                    label = {
+                        Text(
+                            watching.marked?.let { stringResource(R.string.note_about_stretch, stretch(it)) }
+                                ?: stringResource(R.string.note_about),
+                        )
+                    },
                     modifier = Modifier.weight(1f).testTag("detail.write"),
                 )
                 TextButton(
                     onClick = {
-                        om.addNote(words, entry.id)
+                        // About the marked stretch of the video, when one is marked.
+                        om.addNote(words, entry.id, watching.marked)
+                        watching.clearMarks()
                         words = ""
                     },
                     enabled = words.isNotBlank(),
@@ -758,6 +856,7 @@ private fun Detail(
                 }
             }
         }
+    }
     }
 }
 
@@ -850,7 +949,10 @@ private fun Listen(entry: Entry, playing: String?, om: Om) {
 @Composable
 private fun said(entry: Entry): String? {
     val transcript = entry.transcript
+    val link = entry.link
     return when {
+        // A link is what it is called, then what was written about it.
+        link != null -> listOfNotNull(link.title ?: link.url, entry.body).joinToString("\n")
         entry.body != null -> entry.body
         transcript != null -> transcript.text
         entry.transcription == "waiting" || entry.transcription == "running" -> stringResource(R.string.transcribing)
@@ -920,10 +1022,21 @@ private fun Glance(entry: Entry, picture: ImageBitmap?) {
     }
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
     val voice = entry.kind == "voice"
+    val link = entry.kind == "link"
     Canvas(modifier = frame.background(MaterialTheme.colorScheme.surfaceVariant).testTag("timeline.mark")) {
         val unit = size.width / 14f
         val pen = unit * 1.2f
-        if (voice) {
+        if (link) {
+            // Something to play: a triangle pointing right.
+            val play =
+                Path().apply {
+                    moveTo(unit * 5.5f, unit * 4f)
+                    lineTo(unit * 10f, unit * 7f)
+                    lineTo(unit * 5.5f, unit * 10f)
+                    close()
+                }
+            drawPath(play, ink)
+        } else if (voice) {
             // Sound: upright bars of uneven height.
             listOf(2f, 4.5f, 7f, 3.5f, 5.5f, 2.5f).forEachIndexed { at, tall ->
                 val x = unit * (3.25f + at * 1.5f)
@@ -945,6 +1058,7 @@ private fun kind(kind: String): String =
         when (kind) {
             "image" -> R.string.picture
             "voice" -> R.string.voice_note
+            "link" -> R.string.link
             else -> R.string.note
         },
     )

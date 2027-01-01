@@ -26,6 +26,8 @@ android {
         // with -Pom.server naming one of their own (ADR 0041).
         val server = providers.gradleProperty("om.server").getOrElse("https://om.devia.co")
         buildConfigField("String", "SERVER", "\"$server\"")
+        // Whether a video is played by a stand-in that needs no network.
+        buildConfigField("boolean", "STAND_IN_PLAYER", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             // The two the core is compiled for: phones, and the emulator.
@@ -71,6 +73,8 @@ android {
             isMinifyEnabled = false
             isShrinkResources = false
             matchingFallbacks += "release"
+            // The journey depends on nothing outside the emulator.
+            buildConfigField("boolean", "STAND_IN_PLAYER", "true")
         }
     }
     testBuildType = "journey"

@@ -80,4 +80,16 @@
     <string name="usage_since">Since %1$s</string>
     <string name="usage_tokens_note">Tokens are counted from the day the apps began to report them.</string>
     <string name="close">Close</string>
+    <string name="add_link">Add a link</string>
+    <string name="link">Link</string>
+    <string name="link_address">Address</string>
+    <string name="link_words">Why it is worth keeping (optional)</string>
+    <string name="video_refused">This video does not play here.</string>
+    <string name="open_outside">Open</string>
+    <string name="video_loading">Loading the video…</string>
+    <string name="pause">Pause</string>
+    <string name="mark_start">Start</string>
+    <string name="mark_end">End</string>
+    <string name="mark_clear">Clear</string>
+    <string name="note_about_stretch">Write a note about %1$s</string>
 </resources>
