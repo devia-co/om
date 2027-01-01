@@ -25,6 +25,8 @@ import androidx.compose.ui.test.performScrollToNode
 import android.view.KeyEvent
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -456,6 +458,13 @@ class EndToEndTest {
             val keyboard = screen.activity.getSystemService(InputMethodManager::class.java)
             keyboard.hideSoftInputFromWindow(screen.activity.window.decorView.windowToken, 0)
         }
+        // Gone, and the screen back to its size, before anything is pressed:
+        // a press aimed while the screen is still moving lands beside its mark.
+        screen.waitUntil(LONGEST_WAIT) {
+            val insets = ViewCompat.getRootWindowInsets(screen.activity.window.decorView)
+            insets?.isVisible(WindowInsetsCompat.Type.ime()) != true
+        }
+        screen.waitForIdle()
     }
 
     private fun waitForEntries(count: Int) {
