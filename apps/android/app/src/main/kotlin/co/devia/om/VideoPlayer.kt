@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
+import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -135,6 +136,10 @@ fun VideoPlayer(video: Video, watching: Watching, onOpenOutside: () -> Unit) {
             modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
             factory = { context ->
                 WebView(context).apply {
+                    // A web view is as large as the place it is given. Left to itself
+                    // it takes the page to be of no height, and a page that fills
+                    // "all the height" then draws nothing: sound, and no picture.
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     settings.javaScriptEnabled = true
                     settings.mediaPlaybackRequiresUserGesture = false
                     addJavascriptInterface(Host(watching), "omHost")
