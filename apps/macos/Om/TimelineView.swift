@@ -428,6 +428,17 @@ private struct EntryDetailView: View {
     @State private var viewing = Viewing()
 
     var body: some View {
+        VStack(spacing: 0) {
+            if let link = entry.link, let page = model.videoPage(for: entry) {
+                VideoSection(page: page, address: link.url, viewing: viewing)
+                Divider()
+                    .padding(.top, 10)
+            }
+            about
+        }
+    }
+
+    private var about: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 // The scope shares the date's line, so that it takes no
@@ -451,7 +462,7 @@ private struct EntryDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 if let link = entry.link {
-                    LinkSection(model: model, entry: entry, link: link, viewing: viewing)
+                    LinkSection(link: link)
                 }
                 if entry.isPicture {
                     EntryPicture(model: model, entry: entry)
