@@ -7,14 +7,20 @@ struct TimelineView: View {
     @Bindable var model: AppModel
     let refreshInterval: Duration
     let addsPreparedPicture: Bool
+    /// Whether a video is being watched with the timeline out of the way.
+    @State private var isWatching = false
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: Binding(
+            get: { isWatching && model.selectedEntry?.link != nil ? .detailOnly : .all },
+            // The timeline brought back by hand ends the watching.
+            set: { if $0 != .detailOnly { isWatching = false } })
+        ) {
             timeline
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320)
         } detail: {
             if let entry = model.selectedEntry {
-                EntryDetailView(model: model, entry: entry)
+                EntryDetailView(model: model, entry: entry, isWatching: $isWatching)
                     // Each entry its own: a video's place and marks are
                     // not another's.
                     .id(entry.id)
@@ -36,7 +42,8 @@ struct TimelineView: View {
                 WriteNoteButton(model: model)
             }
             ToolbarItem {
-                AddLinkButton(model: model)
+                // In a test nothing is read from what the person copied.
+                AddLinkButton(model: model, offersWhatWasCopied: !addsPreparedPicture)
             }
             ToolbarItemGroup {
                 AddPicturesButtons(model: model, addsPreparedPicture: addsPreparedPicture)
@@ -424,17 +431,26 @@ private enum Thumbnails {
 private struct EntryDetailView: View {
     let model: AppModel
     let entry: Entry
+    /// Whether the video has the window, with the timeline out of the way.
+    @Binding var isWatching: Bool
     /// The video being watched, for a link that leads to one.
     @State private var viewing = Viewing()
 
     var body: some View {
-        VStack(spacing: 0) {
+        // Watching: the video as large as the window allows, with what is
+        // written about it beside it. Otherwise the video above the rest.
+        // One layout or the other around the same views, so that the video
+        // goes on playing when the person changes between them.
+        let wide = isWatching && entry.link != nil
+        let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+        layout {
             if let link = entry.link, let page = model.videoPage(for: entry) {
-                VideoSection(page: page, address: link.url, viewing: viewing)
+                VideoSection(page: page, address: link.url, viewing: viewing, isWatching: $isWatching)
                 Divider()
-                    .padding(.top, 10)
+                    .padding(wide ? .leading : .top, 10)
             }
             about
+                .frame(maxWidth: wide ? 360 : .infinity)
         }
     }
 
