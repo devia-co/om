@@ -45,7 +45,10 @@ pub fn player_page(video: Video) -> String {
     let player = YOUTUBE
         .replace("/*VIDEO*/", &video.id)
         .replace("/*START*/", &(video.start_ms / 1000).to_string());
-    PAGE.replace("/*PLAYER*/", &player)
+    // The picture YouTube keeps of each video, under the video's name.
+    let poster = format!("https://i.ytimg.com/vi/{}/hqdefault.jpg", video.id);
+    PAGE.replace("/*POSTER*/", &poster)
+        .replace("/*PLAYER*/", &player)
 }
 
 /// A page that behaves as [`player_page`] does and plays nothing, for the
@@ -55,7 +58,9 @@ pub fn stand_in_player_page(video: Video, length_ms: u32) -> String {
     let player = STAND_IN
         .replace("/*LENGTH*/", &length_ms.to_string())
         .replace("/*START*/", &(video.start_ms / 1000).to_string());
-    PAGE.replace("/*PLAYER*/", &player)
+    // Nothing to show before it plays but the cover itself.
+    PAGE.replace("/*POSTER*/", "")
+        .replace("/*PLAYER*/", &player)
 }
 
 /// What the page said, if it is something a player says.

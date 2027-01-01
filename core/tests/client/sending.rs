@@ -565,6 +565,8 @@ fn a_player_is_a_page_and_what_it_says_and_is_asked() {
     assert!(page.contains(r#"videoId: "aqz-KE-bpKQ""#));
     assert!(page.contains("start: 90,"));
     assert!(page.contains("https://www.youtube.com/iframe_api"));
+    // Until it plays it is behind a cover with the video's own picture.
+    assert!(page.contains(r#"var poster = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hqdefault.jpg";"#));
     assert!(!page.contains("/*"));
     assert_eq!(player_origin(), "https://co.devia.om");
     // The stand-in asks nothing of the network.
@@ -572,6 +574,7 @@ fn a_player_is_a_page_and_what_it_says_and_is_asked() {
     assert!(stand_in.contains("var length = 120000 / 1000;"));
     assert!(stand_in.contains("var at = 90;"));
     assert!(!stand_in.contains("/*") && !stand_in.contains("youtube"));
+    assert!(stand_in.contains(r#"var poster = "";"#) && !stand_in.contains("ytimg"));
 
     // What the page says.
     let said = |text: &str| player_said(text.to_string());
