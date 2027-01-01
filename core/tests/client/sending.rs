@@ -11,7 +11,7 @@ use om_core::{
 };
 
 use crate::{
-    answers::nowhere,
+    answers::{listening, nowhere},
     app::{app_in, folder},
     server::{ONE_SECOND, Running, THEN},
 };
@@ -64,6 +64,10 @@ async fn what_a_person_adds_is_kept_sent_and_shown() {
     // Nothing is added before signing in.
     app.start().await;
     app.add_note("Too early".to_string(), None).await;
+    assert!(
+        !app.add_link("https://videos.example/early".into(), None)
+            .await
+    );
     assert_eq!(app.state().unsent, []);
     assert_eq!(on_disk(&folder), 0);
     assert_eq!(app.file(hash(PNG)).await, None);
@@ -400,18 +404,15 @@ async fn a_link_is_added_and_notes_say_which_stretch_of_it_they_are_about() {
     app.sign_in(server.code()).await;
 
     // What is no address on the web is not added.
-    assert!(
-        !app.add_link("videos.example/roses".into(), None, None, None)
-            .await
-    );
+    assert!(!app.add_link("videos.example/roses".into(), None).await);
     assert_eq!(app.state().entries, []);
 
-    // A link, with what is known of where it leads, tidied.
+    // A link that is no video is kept as it is, with the words, tidied.
+    // Nobody is asked what it is called.
+    app.look_up_videos_at(nowhere().await);
     let added = app
         .add_link(
             " https://videos.example/watch?v=roses ".into(),
-            Some(" Pruning climbing roses ".into()),
-            Some("  ".into()),
             Some(" Watch again. ".into()),
         )
         .await;
@@ -423,11 +424,58 @@ async fn a_link_is_added_and_notes_say_which_stretch_of_it_they_are_about() {
         link.link,
         Some(WebLink {
             url: "https://videos.example/watch?v=roses".into(),
-            title: Some("Pruning climbing roses".into()),
+            title: None,
             author: None,
         })
     );
     assert_eq!(link.span, None);
+
+    // A video: what it is called and who made it are asked for, the way a
+    // page that embeds it asks, and kept with it.
+    let video = "https://youtu.be/aqz-KE-bpKQ?t=90";
+    let (place, asked) = listening(
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 61\r\n\r\n{\"title\":\"Pruning climbing roses\",\"author_name\":\"A gardener\"}",
+    )
+    .await;
+    app.look_up_videos_at(place);
+    assert!(app.add_link(video.into(), None).await);
+    assert_eq!(
+        asked.await.unwrap(),
+        "GET /oembed?url=https%3A%2F%2Fyoutu.be%2Faqz-KE-bpKQ%3Ft%3D90&format=json HTTP/1.1"
+    );
+    assert_eq!(
+        app.state().entries[0].link,
+        Some(WebLink {
+            url: video.into(),
+            title: Some("Pruning climbing roses".into()),
+            author: Some("A gardener".into()),
+        })
+    );
+    // Called something but made by nobody named; and an answer that says
+    // neither. The video is kept all the same.
+    let (place, _) = listening(
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 17\r\n\r\n{\"title\":\"Roses\"}",
+    )
+    .await;
+    app.look_up_videos_at(place);
+    assert!(app.add_link(video.into(), None).await);
+    let kept_link = app.state().entries[0].link.clone().unwrap();
+    assert_eq!(
+        (kept_link.title.as_deref(), kept_link.author),
+        (Some("Roses"), None)
+    );
+    for answer in [
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 2\r\n\r\n{}",
+        "HTTP/1.1 404 Not Found\r\ncontent-length: 9\r\n\r\nNot Found",
+    ] {
+        let (place, _) = listening(answer).await;
+        app.look_up_videos_at(place);
+        assert!(app.add_link(video.into(), None).await);
+        assert_eq!(app.state().entries[0].link.clone().unwrap().title, None);
+    }
+    app.look_up_videos_at(nowhere().await);
+    assert!(app.add_link(video.into(), None).await);
+    assert_eq!(app.state().entries[0].link.clone().unwrap().title, None);
 
     // Notes about a stretch of it, a moment of it, and all of it.
     let about = |from_ms, to_ms| Some(Span { from_ms, to_ms });
@@ -477,7 +525,7 @@ async fn a_link_is_added_and_notes_say_which_stretch_of_it_they_are_about() {
     offline.start().await;
     assert!(
         offline
-            .add_link("https://videos.example/tulips".into(), None, None, None)
+            .add_link("https://videos.example/tulips".into(), None)
             .await
     );
     offline
@@ -493,4 +541,66 @@ async fn a_link_is_added_and_notes_say_which_stretch_of_it_they_are_about() {
     assert_eq!(links, ["https://videos.example/tulips"]);
     let spans: Vec<Span> = waiting.iter().filter_map(|unsent| unsent.span).collect();
     assert_eq!(spans, [about(5, None).unwrap()]);
+}
+
+#[test]
+fn a_player_is_a_page_and_what_it_says_and_is_asked() {
+    use om_core::{
+        entry::Video,
+        player::{
+            PlayerAsk, PlayerSaid, clock, player_ask, player_origin, player_page, player_said,
+            stand_in_player_page,
+        },
+    };
+    let video = || Video {
+        id: "aqz-KE-bpKQ".to_string(),
+        start_ms: 90_500,
+    };
+
+    // The page names the video and where to start, in whole seconds, and
+    // nothing is left to fill in.
+    let page = player_page(video());
+    assert!(page.contains(r#"videoId: "aqz-KE-bpKQ""#));
+    assert!(page.contains("start: 90,"));
+    assert!(page.contains("https://www.youtube.com/iframe_api"));
+    assert!(!page.contains("/*"));
+    assert_eq!(player_origin(), "https://co.devia.om");
+    // The stand-in asks nothing of the network.
+    let stand_in = stand_in_player_page(video(), 120_000);
+    assert!(stand_in.contains("var length = 120000 / 1000;"));
+    assert!(stand_in.contains("var at = 90;"));
+    assert!(!stand_in.contains("/*") && !stand_in.contains("youtube"));
+
+    // What the page says.
+    let said = |text: &str| player_said(text.to_string());
+    assert_eq!(
+        said(r#"{"kind":"ready","length_ms":634000}"#),
+        Some(PlayerSaid::Ready { length_ms: 634_000 })
+    );
+    assert_eq!(
+        said(r#"{"kind":"at","at_ms":1250,"playing":true}"#),
+        Some(PlayerSaid::At {
+            at_ms: 1250,
+            playing: true
+        })
+    );
+    assert_eq!(
+        said(r#"{"kind":"refused","code":150}"#),
+        Some(PlayerSaid::Refused { code: 150 })
+    );
+    assert_eq!(said(r#"{"kind":"something else"}"#), None);
+    assert_eq!(said("not JSON"), None);
+
+    // What it is asked.
+    assert_eq!(player_ask(PlayerAsk::Play), "om.play()");
+    assert_eq!(player_ask(PlayerAsk::Pause), "om.pause()");
+    assert_eq!(
+        player_ask(PlayerAsk::Seek { to_ms: 83_000 }),
+        "om.seek(83000)"
+    );
+
+    // A moment as people write it.
+    assert_eq!(clock(0), "0:00");
+    assert_eq!(clock(65_999), "1:05");
+    assert_eq!(clock(3_723_000), "1:02:03");
 }
