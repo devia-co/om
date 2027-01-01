@@ -8,6 +8,7 @@ import android.os.Looper
 import android.view.inputmethod.InputMethodManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,8 +36,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import co.devia.om.core.EditorSaid
 import co.devia.om.core.editorPage
 import co.devia.om.core.editorSaid
@@ -73,10 +72,10 @@ private fun page(context: Context, text: String, editable: Boolean, heard: (WebV
 fun WriteNote(onAdd: (String) -> Unit, onCancel: () -> Unit) {
     // Kept when the phone is turned: the page starts again with it.
     var text by rememberSaveable { mutableStateOf("") }
-    Dialog(
-        onDismissRequest = onCancel,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
+    // Over everything else on the screen, and left by the back button too.
+    // (A dialog of the whole screen showed nothing on the phone.)
+    BackHandler(onBack = onCancel)
+    run {
         Surface(modifier = Modifier.fillMaxSize()) {
             // Clear of the keyboard, so that what is being typed shows.
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
