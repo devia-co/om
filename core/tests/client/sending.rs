@@ -364,6 +364,8 @@ fn an_address_says_which_video_it_leads_to() {
     assert_eq!(at("https://www.youtube.com/channel/aqz-KE-bpKQ"), None);
     assert_eq!(at("https://www.youtube.com"), None);
     assert_eq!(at("https://www.youtube.com/watch?list=abc"), None);
+    // Named the way a video is, on a page that plays none.
+    assert_eq!(at("https://www.youtube.com/playlist?v=aqz-KE-bpKQ"), None);
     assert_eq!(at("https://www.youtube.com/watch"), None);
     assert_eq!(at("https://youtu.be/short"), None);
     assert_eq!(at("https://youtu.be/aqz-KE-bpK!"), None);

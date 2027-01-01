@@ -1846,6 +1846,13 @@ async fn a_link_is_kept_with_what_is_known_of_it_and_notes_say_which_stretch_the
         refused(note(28, json!({ "from_ms": 9_000, "to_ms": 9_000 }))).await,
         "bad_span"
     );
+    // The longest address taken is 2048 characters, and not one more.
+    let long = |length: usize| format!("https://videos.example/{}", "a".repeat(length - 23));
+    client.created(link(30, json!({ "url": long(2048) }))).await;
+    assert_eq!(
+        refused(link(31, json!({ "url": long(2049) }))).await,
+        "bad_link"
+    );
     // A plain http address is taken.
     client
         .created(link(29, json!({ "url": "http://videos.example/roses" })))
