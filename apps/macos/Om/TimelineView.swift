@@ -9,27 +9,16 @@ struct TimelineView: View {
     let addsPreparedPicture: Bool
     /// Whether a video is being watched with the timeline out of the way.
     @State private var isWatching = false
-    /// Whether the timeline is shown, as the person left it with the
-    /// button at the top of the window.
+    /// Whether the timeline is shown: as the person left it with the
+    /// button at the top of the window, and away while a video has the
+    /// window.
     @State private var columns = NavigationSplitViewVisibility.all
+    /// How it was before a video took the window, to go back to.
+    @State private var columnsBefore = NavigationSplitViewVisibility.all
 
     var body: some View {
         let watching = isWatching && model.selectedEntry?.link != nil
-        NavigationSplitView(columnVisibility: Binding(
-            get: { watching ? .detailOnly : columns },
-            set: { now in
-                // The timeline brought back by hand ends the watching;
-                // otherwise it is hidden or shown as asked (issue 129).
-                if watching {
-                    if now != .detailOnly {
-                        isWatching = false
-                        columns = .all
-                    }
-                } else {
-                    columns = now
-                }
-            })
-        ) {
+        NavigationSplitView(columnVisibility: $columns) {
             timeline
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320)
         } detail: {
@@ -103,6 +92,23 @@ struct TimelineView: View {
                 return
             }
             await model.applySearch()
+        }
+        // A video given the window sends the timeline away, and taking
+        // the window back puts the timeline as it was. The timeline
+        // brought back by hand ends the watching (issues 127 and 129).
+        .onChange(of: watching) { _, now in
+            if now {
+                columnsBefore = columns
+                columns = .detailOnly
+            } else {
+                columns = columnsBefore
+            }
+        }
+        .onChange(of: columns) { _, now in
+            if watching, now != .detailOnly {
+                columnsBefore = now
+                isWatching = false
+            }
         }
         // What is playing belongs to the entry that was on screen.
         .onChange(of: model.selection) { model.stopPlaying() }
