@@ -1940,6 +1940,16 @@ async fn a_document_is_started_as_an_entry_and_says_what_was_last_written() {
         .await;
     assert_eq!(client.page("?scope=sea").await.0, [id(2)]);
 
+    // A long document is taken; one past 2 MiB is refused whole.
+    let long = "tide ".repeat(300_000);
+    assert_eq!(client.write(1, &long).await.status, StatusCode::OK);
+    let too_long = "tide ".repeat(420_000);
+    assert_eq!(
+        client.write(1, &too_long).await.status,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    assert_eq!(client.page("").await.0.len(), 3);
+
     // Only a document is written: not a note, and not what is not there.
     for number in [4, 77] {
         let reply = client.write(number, "No.").await;
