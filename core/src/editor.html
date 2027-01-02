@@ -55,10 +55,21 @@ function measure() {
   tell({ kind: "height", px: Math.ceil(document.getElementById("editor").getBoundingClientRect().height) });
 }
 // What the app asks of the page.
-var om = {
-  focus: function () { var at = document.querySelector(".ProseMirror"); if (at) { at.focus(); } }
-};
 var M = window.Milkdown;
+var made = null;
+var run = function (name, how) { return made.action(M.callCommand(M.commands[name].key, how)); };
+// What a line is: one of these at a time, so the line is first taken out
+// of the list or heading it is in.
+var LINES = ["heading", "bullets", "numbers", "text"];
+var om = {
+  focus: function () { var at = document.querySelector(".ProseMirror"); if (at) { at.focus(); } },
+  format: function (name, how) {
+    if (!made || !EDITABLE) { return; }
+    om.focus();
+    if (LINES.indexOf(name) >= 0) { run("lift"); run("text"); if (name === "text") { return; } }
+    run(name, how);
+  }
+};
 M.Editor.make()
   .config(function (ctx) {
     ctx.set(M.rootCtx, document.getElementById("editor"));
@@ -73,7 +84,8 @@ M.Editor.make()
   })
   .use(M.commonmark).use(M.gfm).use(M.history).use(M.clipboard).use(M.listener)
   .create()
-  .then(function () {
+  .then(function (editor) {
+    made = editor;
     tell({ kind: "ready" });
     measure();
     window.addEventListener("resize", measure);

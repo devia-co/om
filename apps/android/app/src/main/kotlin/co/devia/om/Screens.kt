@@ -27,8 +27,10 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalUriHandler
+import co.devia.om.core.documentTitle
 import co.devia.om.core.onOneLine
 import co.devia.om.core.video
 import co.devia.om.core.webAddress
@@ -92,6 +94,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** How often the timeline is read again while a transcript is awaited. */
 private const val REFRESH_MILLISECONDS = 5_000L
@@ -182,6 +185,7 @@ private fun Timeline(state: State, om: Om) {
 
     // The entry looked at by itself, with what is about it. None: the timeline.
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    val starting = rememberCoroutineScope()
     val opened = state.entries.firstOrNull { it.id == open }
     val notes = remember(state.entries, opened?.id) { opened?.let { om.notesAbout(it.id) }.orEmpty() }
     var menu by remember { mutableStateOf(false) }
@@ -404,6 +408,15 @@ private fun Timeline(state: State, om: Om) {
                             },
                             modifier = Modifier.testTag("add.note"),
                         )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.new_document)) },
+                            onClick = {
+                                adding = false
+                                // Shown once the server has it: a document is written there.
+                                starting.launch { om.startDocument()?.let { open = it } }
+                            },
+                            modifier = Modifier.testTag("add.document"),
+                        )
                     }
                 }
             }
@@ -552,6 +565,15 @@ private fun Timeline(state: State, om: Om) {
                 },
             )
         }
+    }
+    // A document is written where it is shown, over everything else.
+    if (opened?.kind == "document") {
+        WriteDocument(
+            entry = opened,
+            save = { om.saveDocument(opened.id, it) },
+            leave = { om.saveDocumentLeaving(opened.id, it) },
+            onDone = { open = null },
+        )
     }
     if (writing) {
         WriteNote(
@@ -963,6 +985,8 @@ private fun Row(entry: Entry, picture: ImageBitmap?, onOpen: () -> Unit) {
     // taller than any other row.
     val words =
         entry.body?.takeIf { entry.kind == "text" }?.let(::onOneLine)
+            // A document is called by its first words.
+            ?: entry.body?.takeIf { entry.kind == "document" }?.let { documentTitle(it) ?: stringResource(R.string.untitled) }
             ?: said(entry)
             ?: stringResource(R.string.picture)
     Row(

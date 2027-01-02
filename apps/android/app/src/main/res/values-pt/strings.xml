@@ -96,4 +96,14 @@
     <string name="editor_did_not_start">O editor não arrancou. Cancela e tenta de novo; se continuar, avisa.</string>
     <string name="captions_off">Legendas</string>
     <string name="captions_on">Legendas: sim</string>
+    <string name="new_document">Novo documento</string>
+    <string name="done">Concluir</string>
+    <string name="untitled">(sem título)</string>
+    <string name="document_saved">Gravado</string>
+    <string name="document_saving">A gravar…</string>
+    <string name="document_not_saved">Não gravado</string>
+    <string name="format_text">Texto</string>
+    <string name="format_table">Tabela</string>
+    <string name="format_row">+ Linha</string>
+    <string name="format_column">+ Coluna</string>
 </resources>

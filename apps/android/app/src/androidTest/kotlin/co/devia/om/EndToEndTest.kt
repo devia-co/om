@@ -10,6 +10,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -433,6 +434,27 @@ class EndToEndTest {
         screen.onNodeWithTag("usage.tokens").assertIsDisplayed()
         look()
         screen.onNodeWithTag("usage.close").performClick()
+
+        // A document: started from the same button, written where it is
+        // shown with buttons for its form, and saved by itself.
+        choose("add.document")
+        waitFor("document.editor")
+        look()
+        screen.onNodeWithTag("format.heading2").performClick()
+        instrumentation.sendStringSync("Plano do porto")
+        // It is called by its first words as they are typed, then saved.
+        screen.waitUntil(LONGEST_WAIT) {
+            screen.onAllNodes(hasTestTag("document.title") and hasText("Plano do porto")).fetchSemanticsNodes().isNotEmpty()
+        }
+        waitFor("document.saved")
+        look()
+        screen.onNodeWithTag("document.done").performClick()
+        waitFor("timeline.list")
+        // Its row is called by its first words, and the server has the heading.
+        screen.onNodeWithText("Plano do porto", substring = true).assertIsDisplayed()
+        val kept = runBlocking { Client(BuildConfig.SERVER).entries(token, null, null) }
+        assertEquals("## Plano do porto\n", kept.entries.first { it.kind == "document" }.body)
+        look()
 
         // Signing out forgets the session, here and on the server.
         screen.onNodeWithTag("timeline.menu").performClick()

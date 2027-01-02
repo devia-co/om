@@ -34,6 +34,43 @@ pub fn editor_page(text: String, editable: bool, dark: bool) -> String {
         .replace("/*TEXT*/", &in_a_script(&text))
 }
 
+/// What an app asks of the editor's page for the text where the cursor
+/// is: the buttons over a text that is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum EditorAsk {
+    /// The line becomes a heading: 1 is the largest, 3 the smallest offered.
+    Heading { level: u8 },
+    /// The line becomes an item of a list with dots.
+    Bullets,
+    /// The line becomes an item of a numbered list.
+    Numbers,
+    /// The line becomes plain text again.
+    Text,
+    /// What is selected is made bold, or no longer.
+    Bold,
+    /// A table of two columns and two rows is put in.
+    Table,
+    /// A row is added under the one the cursor is in.
+    Row,
+    /// A column is added after the one the cursor is in.
+    Column,
+}
+
+/// The words the page runs to do what is asked.
+#[uniffi::export]
+pub fn editor_ask(ask: EditorAsk) -> String {
+    match ask {
+        EditorAsk::Heading { level } => format!("om.format(\"heading\", {})", level.clamp(1, 3)),
+        EditorAsk::Bullets => "om.format(\"bullets\")".into(),
+        EditorAsk::Numbers => "om.format(\"numbers\")".into(),
+        EditorAsk::Text => "om.format(\"text\")".into(),
+        EditorAsk::Bold => "om.format(\"bold\")".into(),
+        EditorAsk::Table => "om.format(\"table\", { row: 2, col: 2 })".into(),
+        EditorAsk::Row => "om.format(\"row\")".into(),
+        EditorAsk::Column => "om.format(\"column\")".into(),
+    }
+}
+
 /// What the page said, if it is something an editor says.
 #[uniffi::export]
 pub fn editor_said(message: String) -> Option<EditorSaid> {

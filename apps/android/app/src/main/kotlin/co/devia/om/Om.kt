@@ -26,6 +26,7 @@ import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -203,6 +204,22 @@ class Om(context: Context, server: String, sessions: SessionStore) {
 
     fun share(text: String) {
         shared.value = sharedAddress(text)
+    }
+
+    // Both are asked of the core from this class's own work, as everything
+    // else is, and only waited for by the screen: a screen that stops
+    // waiting (the text changed again, or it was left) does not stop a
+    // save half way, which the core's calls do not survive.
+
+    /** Starts a document, and says which entry it is once the server has it. */
+    suspend fun startDocument(): String? = work.async { app.startDocument() }.await()
+
+    /** Makes a document say `text`, and says whether the server has it. */
+    suspend fun saveDocument(id: String, text: String): Boolean = work.async { app.writeDocument(id, text) }.await()
+
+    /** Saves a document on the way out of its screen, which does not wait. */
+    fun saveDocumentLeaving(id: String, text: String) {
+        work.launch { app.writeDocument(id, text) }
     }
 
     /** Puts an entry in a scope, or in none when no name is given. */

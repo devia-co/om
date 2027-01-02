@@ -1,4 +1,4 @@
-editor_milkdown.js is @milkdown/kit 7.28.1 (core, the commonmark and gfm presets, and the history, clipboard and listener plugins) put together as one file with esbuild 0.28.2. See docs/adr/0066.
+editor_milkdown.js is @milkdown/kit 7.28.1 (core, the commonmark and gfm presets with their commands for headings, lists, bold and tables, and the history, clipboard and listener plugins) put together as one file with esbuild 0.28.2. See docs/adr/0066.
 
 The MIT License (MIT)
 
