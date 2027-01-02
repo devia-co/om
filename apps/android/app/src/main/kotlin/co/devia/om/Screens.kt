@@ -86,6 +86,7 @@ import co.devia.om.core.Phase
 import co.devia.om.core.Problem
 import co.devia.om.core.State
 import co.devia.om.core.Unsent
+import co.devia.om.core.WebLink
 import co.devia.om.core.isPlausible
 import java.text.NumberFormat
 import java.time.Instant
@@ -553,6 +554,7 @@ private fun Timeline(state: State, om: Om) {
         key(shared) {
             AddLink(
                 start = shared.orEmpty(),
+                about = om::aboutLink,
                 onAdd = { address, words ->
                     typed = ""
                     om.addLink(address, words)
@@ -667,9 +669,22 @@ private fun UsageShown(om: Om, onClose: () -> Unit) {
 
 /** An address on the web to keep, such as a video, and words about it. */
 @Composable
-private fun AddLink(start: String, onAdd: (String, String) -> Unit, onCancel: () -> Unit) {
+private fun AddLink(
+    start: String,
+    about: suspend (String) -> WebLink?,
+    onAdd: (String, String) -> Unit,
+    onCancel: () -> Unit,
+) {
     var address by rememberSaveable { mutableStateOf(start) }
     var words by rememberSaveable { mutableStateOf("") }
+    // What the video is called and who made it, asked a moment after the
+    // address stops changing, so that what is kept is what was meant.
+    var known by remember { mutableStateOf<WebLink?>(null) }
+    LaunchedEffect(address) {
+        known = null
+        delay(400)
+        known = about(address)
+    }
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.add_link)) },
@@ -682,6 +697,18 @@ private fun AddLink(start: String, onAdd: (String, String) -> Unit, onCancel: ()
                     label = { Text(stringResource(R.string.link_address)) },
                     modifier = Modifier.fillMaxWidth().testTag("link.address"),
                 )
+                known?.let { video ->
+                    Column(modifier = Modifier.testTag("link.known")) {
+                        video.title?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                        video.author?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = words,
                     onValueChange = { words = it },

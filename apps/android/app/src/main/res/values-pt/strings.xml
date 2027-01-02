@@ -106,4 +106,7 @@
     <string name="format_table">Tabela</string>
     <string name="format_row">+ Linha</string>
     <string name="format_column">+ Coluna</string>
+    <string name="format_delete_row">− Linha</string>
+    <string name="format_delete_column">− Coluna</string>
+    <string name="format_delete_table">− Tabela</string>
 </resources>

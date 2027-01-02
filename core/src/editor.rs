@@ -6,6 +6,8 @@ use serde::Deserialize;
 
 const PAGE: &str = include_str!("editor.html");
 const MILKDOWN: &str = include_str!("editor_milkdown.js");
+/// The letter a text is written and read in (ADR 0069).
+const FONT: &str = include_str!("editor_font.css");
 
 /// What the editor's page says to the app that shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, uniffi::Enum)]
@@ -30,6 +32,7 @@ pub fn editor_page(text: String, editable: bool, dark: bool) -> String {
     // The text last: nothing written in a note is read as a place to fill.
     PAGE.replace("/*EDITABLE*/", said(editable))
         .replace("/*DARK*/", said(dark))
+        .replace("/*FONT*/", FONT)
         .replace("/*MILKDOWN*/", MILKDOWN)
         .replace("/*TEXT*/", &in_a_script(&text))
 }
@@ -54,6 +57,12 @@ pub enum EditorAsk {
     Row,
     /// A column is added after the one the cursor is in.
     Column,
+    /// The row the cursor is in is taken away.
+    DeleteRow,
+    /// The column the cursor is in is taken away.
+    DeleteColumn,
+    /// The table the cursor is in is taken away, whole.
+    DeleteTable,
 }
 
 /// The words the page runs to do what is asked.
@@ -68,6 +77,9 @@ pub fn editor_ask(ask: EditorAsk) -> String {
         EditorAsk::Table => "om.format(\"table\", { row: 2, col: 2 })".into(),
         EditorAsk::Row => "om.format(\"row\")".into(),
         EditorAsk::Column => "om.format(\"column\")".into(),
+        EditorAsk::DeleteRow => "om.format(\"delete\", \"row\")".into(),
+        EditorAsk::DeleteColumn => "om.format(\"delete\", \"column\")".into(),
+        EditorAsk::DeleteTable => "om.format(\"delete\", \"table\")".into(),
     }
 }
 

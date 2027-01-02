@@ -291,6 +291,9 @@ fun WriteDocument(entry: Entry, save: suspend (String) -> Boolean, leave: (Strin
                         Triple("table", stringResource(R.string.format_table), EditorAsk.Table),
                         Triple("row", stringResource(R.string.format_row), EditorAsk.Row),
                         Triple("column", stringResource(R.string.format_column), EditorAsk.Column),
+                        Triple("delete.row", stringResource(R.string.format_delete_row), EditorAsk.DeleteRow),
+                        Triple("delete.column", stringResource(R.string.format_delete_column), EditorAsk.DeleteColumn),
+                        Triple("delete.table", stringResource(R.string.format_delete_table), EditorAsk.DeleteTable),
                     )
                 for ((name, label, ask) in formats) {
                     TextButton(

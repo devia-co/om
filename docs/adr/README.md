@@ -76,3 +76,4 @@ One file per decision, numbered, never renumbered.
 | 0066 | A note is written in an editor, as Markdown, in a page of the core's | accepted |
 | 0067 | A document is text that changes, started as an entry | accepted |
 | 0068 | Mutation testing of changed lines runs on main, after the merge | accepted |
+| 0069 | Notes and documents are written and read in Cormorant | accepted |

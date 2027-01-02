@@ -675,6 +675,22 @@ impl App {
         *self.videos.lock().unwrap() = place;
     }
 
+    /// What the video at an address is called and who made it, for an app
+    /// to show before the address is kept: what is shared from a video's
+    /// page is sometimes the advertisement before it. Nothing for what is
+    /// not a video, or when it is not said in time.
+    pub async fn about_link(&self, address: String) -> Option<WebLink> {
+        let url = web_address(address)?;
+        video(url.clone())?;
+        let place = self.videos.lock().unwrap().clone();
+        let (title, author) = known_of_video(&place, &url).await?;
+        Some(WebLink {
+            url,
+            title: tidy(Some(title)),
+            author: tidy(author),
+        })
+    }
+
     /// Adds an address on the web to the log, such as a video, with words
     /// about it if any were typed. What is not an address on the web is not
     /// added; the answer says whether it was. For a video, what it is
