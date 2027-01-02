@@ -1454,6 +1454,46 @@ extension AppModel {
         #expect(world.model.heardFromEditor("nonsense") == nil)
     }
 
+    @Test func aDocumentIsStartedWrittenAndCalledByItsFirstWords() async throws {
+        let world = try World()
+        let model = world.model
+        let server = world.stub
+        // Signed out, nothing is started.
+        #expect(await model.startDocument() == nil)
+        await model.start()
+        await model.signIn(code: StubServer.rightCode)
+
+        // Started, it is the row on screen, and has no title yet.
+        let id = try #require(await model.startDocument())
+        #expect(model.selection == id)
+        var document = try #require(model.selectedEntry)
+        #expect(document.isDocument && document.title == nil && document.rowWords == nil)
+        #expect(document.changedAt != nil)
+
+        // Saved, it says the text, and is called by its first words.
+        #expect(await model.saveDocument(id, text: "## Harbour plan\n\nThe tide decides."))
+        document = try #require(model.selectedEntry)
+        #expect(document.body == "## Harbour plan\n\nThe tide decides.")
+        #expect(document.title == "Harbour plan" && document.rowWords == "Harbour plan")
+        #expect(server.documents == ["## Harbour plan\n\nThe tide decides."])
+        // What is not a document is not written, and that is said.
+        #expect(await model.saveDocument("00000000-0000-7000-8000-000000000099", text: "No.") == false)
+        #expect(model.timelineProblem != nil)
+        // A note has no title and did not change.
+        #expect(await model.addNote("A note."))
+        let note = try #require(model.entries.first { $0.isText })
+        #expect(note.title == nil && note.changedAt == nil)
+
+        // Saved a moment after the typing stops; the buttons ask the editor.
+        #expect(model.documentSaveDelay == .milliseconds(1500))
+        #expect(Format.allCases.map(model.editorWords(for:)) == [
+            #"om.format("heading", 1)"#, #"om.format("heading", 2)"#, #"om.format("heading", 3)"#,
+            #"om.format("text")"#, #"om.format("bullets")"#, #"om.format("numbers")"#, #"om.format("bold")"#,
+            #"om.format("table", { row: 2, col: 2 })"#, #"om.format("row")"#, #"om.format("column")"#,
+            #"om.format("delete", "row")"#, #"om.format("delete", "column")"#, #"om.format("delete", "table")"#,
+        ])
+    }
+
     @Test func aNoteReadsOnOneLineInItsRow() async throws {
         let world = try await World.signedIn()
         #expect(await world.model.addNote("# Roses\n\n- prune\n- feed"))

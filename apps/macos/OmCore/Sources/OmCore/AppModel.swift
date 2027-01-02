@@ -508,6 +508,52 @@ public final class AppModel {
         return true
     }
 
+    // MARK: Documents
+
+    /// Starts a document and shows it. Nothing when it could not be
+    /// started, which the timeline's problem says.
+    @discardableResult
+    public func startDocument() async -> Entry.ID? {
+        guard phase == .signedIn else { return nil }
+        let id = await core.startDocument()
+        sync()
+        if let id { selection = id }
+        return id
+    }
+
+    /// Makes a document say `text`. Says whether the server has it.
+    public func saveDocument(_ id: Entry.ID, text: String) async -> Bool {
+        let saved = await core.writeDocument(id: id, text: text)
+        sync()
+        return saved
+    }
+
+    /// How long after the typing stops a document is saved.
+    public var documentSaveDelay: Duration {
+        .milliseconds(Int(OmRust.documentSaveDelayMs()))
+    }
+
+    /// The words the editor's page runs to format where the cursor is.
+    public func editorWords(for format: Format) -> String {
+        let ask: OmRust.EditorAsk =
+            switch format {
+            case .heading1: .heading(level: 1)
+            case .heading2: .heading(level: 2)
+            case .heading3: .heading(level: 3)
+            case .text: .text
+            case .bullets: .bullets
+            case .numbers: .numbers
+            case .bold: .bold
+            case .table: .table
+            case .row: .row
+            case .column: .column
+            case .deleteRow: .deleteRow
+            case .deleteColumn: .deleteColumn
+            case .deleteTable: .deleteTable
+            }
+        return OmRust.editorAsk(ask: ask)
+    }
+
     // MARK: Links
 
     /// Whether what was typed is an address on the web, which is for the

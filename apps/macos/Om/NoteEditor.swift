@@ -10,6 +10,9 @@ struct NotePage: NSViewRepresentable {
     let start: String
     let editable: Bool
     let dark: Bool
+    /// Through which the page is asked things, such as to format where the
+    /// cursor is. Not needed for a page that is only read.
+    var asks: EditorAsks?
     /// What the page says: that it is ready, what the text has become, and
     /// how tall it is.
     let heard: (EditorHeard) -> Void
@@ -25,6 +28,7 @@ struct NotePage: NSViewRepresentable {
         view.setValue(false, forKey: "drawsBackground")
         context.coordinator.view = view
         context.coordinator.takesTheKeyboard = editable
+        asks?.run = { [weak view] words in view?.evaluateJavaScript(words) }
         if let page = model.notePage(start, editable: editable, dark: dark) {
             view.loadHTMLString(page.html, baseURL: page.origin)
         }
@@ -60,6 +64,12 @@ struct NotePage: NSViewRepresentable {
             heard(said)
         }
     }
+}
+
+/// What hands the editor's page words to run. The page sets it.
+@MainActor
+final class EditorAsks {
+    var run: (String) -> Void = { _ in }
 }
 
 /// The sheet a note of its own is written in: the editor, and the two

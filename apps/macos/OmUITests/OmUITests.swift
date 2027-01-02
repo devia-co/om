@@ -420,6 +420,40 @@ final class OmUITests: XCTestCase {
     }
 
     @MainActor
+    func testWritesADocumentThatSavesItselfAndIsFormattedWithTheButtons() {
+        let app = launch()
+        signIn(to: app)
+
+        // A document is started from the toolbar and is written where it
+        // is shown. It has no title until it says something.
+        element("toolbar.document", in: app).click()
+        XCTAssertTrue(element("document.editor", in: app).waitForExistence(timeout: 15))
+        let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
+        XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))
+        XCTAssertTrue(text(of: rows.element(boundBy: 0)).contains("(untitled)"))
+
+        // The first line is made a heading with a button, and the next an
+        // item of a list. It saves itself: there is no button for that.
+        element("format.heading2", in: app).click()
+        app.typeText("Harbour plan\n")
+        element("format.bullets", in: app).click()
+        app.typeText("buy rope")
+        XCTAssertTrue(eventually(within: 15) { self.server.documents == ["## Harbour plan\n\n* buy rope\n"] })
+        XCTAssertTrue(eventually { self.text(of: self.element("document.status", in: app)) == "Saved" })
+        // It is called by its first words, in its row and over the text.
+        XCTAssertTrue(eventually { self.text(of: rows.element(boundBy: 0)).contains("Harbour plan") })
+        XCTAssertEqual(text(of: element("document.title", in: app)), "Harbour plan")
+
+        // A table is put in with a button too.
+        element("format.table", in: app).click()
+        XCTAssertTrue(eventually(within: 15) { self.server.documents.first?.contains("| :- | :- |") == true })
+        // And taken away with another, whole.
+        element("format.deleteTable", in: app).click()
+        XCTAssertTrue(eventually(within: 15) { self.server.documents.first?.contains("| :- | :- |") == false })
+        XCTAssertEqual(server.createdKinds, ["document"])
+    }
+
+    @MainActor
     func testKeepsAVideoPlaysItAndWritesANoteAboutAStretchOfIt() {
         let app = launch()
         signIn(to: app)
