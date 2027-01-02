@@ -20,21 +20,20 @@ Last updated: 2027-01-02.
 
 **Done, newest first (the last four):**
 
+- [x] **Watching a video, made easier** (issues 161 to 165): ten seconds back and ten on, captions kept off until asked for, a button that says whether it makes the video larger or smaller, and the notes about a video right under it, where the stretch is marked.
+- [x] **A document alone, and tables that keep their widths** (issues 155 and 156, ADR 0070): with the timeline put away a document has the window to itself, with its own find; the search field sits over the timeline; a table's column widths are kept in the text.
 - [x] **Search within a scope, and show only one scope in the timeline**: on the Mac a menu over the timeline, on the phone a row under the search field, with all scopes or one; a search stays inside the one shown.
 - [x] **Say why a picture was not read**, on the Mac: beside a picture that got no answer, what to put right there (Claude Code not installed, nobody signed in, or the allowance used up), read from the reader's own words by the shared core.
-- [x] **Documents** (issues 130, 140 and 141, ADR 0067): text written over time on the Mac and the phone, with buttons for headings, lists, numbering and tables, saved by itself and called by its first line. Notes and documents are set in Cormorant (issue 139, ADR 0069).
-- [x] **Real note taking** (issue 109, ADR 0066). A note is written in an editor that shows Markdown as it will look, on the phone and on the Mac, and is shown that way once saved. In the timeline it reads on one line (issue 121). A note that was taken is not edited: the owner decided so on 2027-01-01.
 
 **Next, in order (the next six):**
 
+- [ ] **Conversations with Claude, started in om** (issue 167): begun and continued on the Mac through the Claude Code signed in there, kept whole on the server with the session's id and model. Questions are open on the issue.
+- [ ] **Any link kept with what is known of it** (issue 159): a title and where it leads, for links that are not videos. Questions are open on the issue.
 - [ ] **What was watched, without asking** (on hold: the owner said on 2027-01-02 not to start it yet): on the phone, what any app is playing and for how long, as the system reports it; on the Mac, the page in front in the browser. Kept apart from the timeline, with a summary by day.
 - [ ] **Five real drawings**: the owner photographs five of his own, and the instructions given to the reader, and the model it uses, are tuned on what comes back.
 - [ ] **Photographs from an iPhone or a recent Android** (HEIC) shown on every device.
-- [ ] **Captions kept as text**: what a kept video says, where YouTube gives it, so that search finds it.
-- [ ] **Semantic search**: finding an entry by what it means, not only by its words.
-- [ ] **What a document said before**: the server keeps it, at most one copy a day; a way to read it on the Mac and the phone.
+- [ ] **Captions kept as text** (proposed, not yet agreed with the owner): what a kept video says, where YouTube gives it, so that search finds it.
 
-The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
 
 ## Running the checks locally
