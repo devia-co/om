@@ -84,6 +84,12 @@ public struct Entry: Identifiable, Equatable, Sendable {
     /// A photograph or screenshot, to be shown rather than played.
     public var isPicture: Bool { kind == "image" }
 
+    /// An address that leads to a video that can be played here, which the
+    /// shared core tells from the address. Any other address is only kept.
+    public var isVideo: Bool {
+        link.map { OmRust.video(address: $0.url) != nil } ?? false
+    }
+
     /// The text is still on its way: worth asking the server again later.
     public var isBeingTranscribed: Bool {
         transcription == .waiting || transcription == .running
