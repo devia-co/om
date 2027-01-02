@@ -427,7 +427,11 @@ final class OmUITests: XCTestCase {
         // A document is started from the toolbar and is written where it
         // is shown. It has no title until it says something.
         element("toolbar.document", in: app).click()
-        XCTAssertTrue(element("document.editor", in: app).waitForExistence(timeout: 15))
+        // The buttons over the text work once it can be typed in. The web
+        // view itself is not found by its name in this part of the window,
+        // as the first run of this journey on main showed.
+        XCTAssertTrue(element("format.heading2", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(eventually(within: 15) { self.element("format.heading2", in: app).isEnabled })
         let rows = app.descendants(matching: .any).matching(identifier: "timeline.entry")
         XCTAssertTrue(rows.element(boundBy: 0).waitForExistence(timeout: 10))
         XCTAssertTrue(text(of: rows.element(boundBy: 0)).contains("(untitled)"))
