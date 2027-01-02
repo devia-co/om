@@ -33,9 +33,16 @@
   pre code { background: none; padding: 0; }
   a { color: var(--tint); }
   hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
-  table { border-collapse: collapse; margin: 0 0 0.7em; table-layout: fixed; width: 100%; }
-  th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; overflow-wrap: anywhere; }
+  /* A table is as wide as the page. Its columns are as wide as what is
+     in them asks for, until one is dragged: then each keeps its share. */
+  table { border-collapse: collapse; margin: 0 0 0.7em; width: 100%; min-width: 0 !important; }
+  table[style*=" width:"] { table-layout: fixed; }
+  .tableWrapper { overflow-x: hidden; }
+  th, td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; overflow-wrap: anywhere; position: relative; }
   th { background: var(--wash); }
+  /* The edge of a column under the mouse, to be dragged. */
+  .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: -1px; width: 4px; background: var(--tint); pointer-events: none; }
+  .resize-cursor { cursor: col-resize; }
 </style>
 </head>
 <body>
@@ -94,6 +101,137 @@ var intoTable = function () {
     }
   });
 };
+// How wide the columns of a table are, once one was dragged (issue 155).
+// Markdown has no place for it, so it is kept in a line after the table,
+// `<!-- widths: 70 30 -->`, shares of a hundred, which Markdown shows
+// nowhere. The editor never sees that line: it is taken out of the text
+// on the way in, and put back on the way out.
+var WIDTHS = /^\s*<!-- widths: ([0-9 ]+) -->\s*$/;
+// Calls `each(lines of a table, where it ends)` for every table in the
+// text, in order. Lines inside a fence of code are not a table.
+var tablesIn = function (lines, each) {
+  var fenced = false, from = -1;
+  for (var at = 0; at <= lines.length; at++) {
+    var line = at < lines.length ? lines[at] : "";
+    if (/^\s*(```|~~~)/.test(line)) { fenced = !fenced; }
+    var row = !fenced && /^\s*\|.*\|\s*$/.test(line);
+    if (row && from < 0) { from = at; }
+    if (!row && from >= 0) { at = each(from, at); from = -1; }
+  }
+};
+var takeWidths = function (text) {
+  var lines = text.split("\n"), widths = [];
+  tablesIn(lines, function (from, end) {
+    var found = WIDTHS.exec(lines[end] || "");
+    widths.push(found ? found[1].trim().split(/ +/).map(Number) : null);
+    if (found) { lines.splice(end, 1); return end - 1; }
+    return end;
+  });
+  return { text: lines.join("\n"), widths: widths };
+};
+var putWidths = function (text, widths) {
+  var lines = text.split("\n"), nth = 0;
+  tablesIn(lines, function (from, end) {
+    var shares = widths[nth++];
+    if (!shares) { return end; }
+    lines.splice(end, 0, /^\s*/.exec(lines[from])[0] + "<!-- widths: " + shares.join(" ") + " -->");
+    return end + 1;
+  });
+  return lines.join("\n");
+};
+// Every table of the document, in order, with the widths of its columns
+// as the first row has them: a number of points, or nothing.
+var tablesOf = function (doc) {
+  var found = [];
+  doc.descendants(function (node, pos) {
+    if (node.type.name !== "table") { return true; }
+    var first = [];
+    node.firstChild.forEach(function (cell) { first.push(cell.attrs.colwidth ? cell.attrs.colwidth[0] : null); });
+    found.push({ node: node, pos: pos, points: first });
+    return false;
+  });
+  return found;
+};
+var sharesOf = function (doc) {
+  return tablesOf(doc).map(function (table) {
+    if (table.points.indexOf(null) >= 0) { return null; }
+    var all = table.points.reduce(function (sum, one) { return sum + one; }, 0);
+    return table.points.map(function (one) { return Math.round(one * 100 / all); });
+  });
+};
+// Gives every cell of a table its column's width, in points.
+var setPoints = function (tr, table, points) {
+  table.node.forEach(function (row, rowAt) {
+    var cellAt = table.pos + 1 + rowAt + 1;
+    row.forEach(function (cell, offset, column) {
+      var had = cell.attrs.colwidth ? cell.attrs.colwidth[0] : null;
+      if (had !== points[column]) {
+        tr.setNodeMarkup(cellAt + offset, null, Object.assign({}, cell.attrs, { colwidth: [points[column]] }));
+      }
+    });
+  });
+};
+// Lays tables out by their shares of the room there is now: at the start,
+// and when the window changes size. `widths` is by table, or nothing for
+// the shares the document has already.
+var layOut = function (widths) {
+  made.action(function (ctx) {
+    var view = ctx.get(M.editorViewCtx), tr = view.state.tr, shares = widths || sharesOf(view.state.doc);
+    tablesOf(view.state.doc).forEach(function (table, nth) {
+      var mine = shares[nth];
+      if (!mine || mine.length !== table.points.length) { return; }
+      var around = view.nodeDOM(table.pos);
+      var room = Math.max(120, ((around && around.clientWidth) || document.getElementById("editor").clientWidth) - 2);
+      setPoints(tr, table, mine.map(function (share) { return Math.max(24, Math.floor(share * room / 100)); }));
+    });
+    if (tr.docChanged) { view.dispatch(tr.setMeta("addToHistory", false)); }
+  });
+};
+// After a drag only the dragged column has a width. The others are given
+// the width they are seen with, so that all keep it. Says whether it had to.
+var settle = function (view) {
+  var tr = view.state.tr;
+  tablesOf(view.state.doc).forEach(function (table) {
+    if (table.points.indexOf(null) < 0 || table.points.every(function (one) { return one === null; })) { return; }
+    var around = view.nodeDOM(table.pos), row = around && around.querySelector("tr");
+    if (!row) { return; }
+    setPoints(tr, table, table.points.map(function (one, column) {
+      return one !== null ? one : Math.max(24, Math.round(row.children[column].getBoundingClientRect().width));
+    }));
+  });
+  if (tr.docChanged) { view.dispatch(tr.setMeta("addToHistory", false)); }
+  return tr.docChanged;
+};
+// A finger does not drag the edge of a column: on a phone the widths are
+// shown as they were set, and the editor never hears of a mouse near an edge.
+if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) {
+  document.addEventListener("mousemove", function (event) { event.stopPropagation(); }, true);
+}
+var START = takeWidths(TEXT);
+// What the text says without the lines of widths, as the editor last gave
+// it; the shares last said; and the whole text last told to the app.
+var plain = START.text, kept = START.widths, told = TEXT;
+// Tells the app what the text has become, widths and all, if it has changed.
+var say = function () {
+  made.action(function (ctx) {
+    var view = ctx.get(M.editorViewCtx);
+    // Widths still to be settled: once they are, this is done again. (The
+    // editor does not say so itself: it keeps quiet about changes that
+    // are not the writer's to undo.)
+    if (settle(view)) { setTimeout(say, 0); return; }
+    // Laid out again in a window of another size, a share can come out one
+    // more or one less. That is not a change: the share it had is kept.
+    kept = sharesOf(view.state.doc).map(function (shares, nth) {
+      var had = kept[nth];
+      var same = shares && had && had.length === shares.length &&
+        shares.every(function (share, column) { return Math.abs(share - had[column]) <= 1; });
+      return same ? had : shares;
+    });
+    var text = putWidths(plain, kept);
+    if (text !== told) { told = text; tell({ kind: "changed", text: text }); }
+    measure();
+  });
+};
 var om = {
   focus: function () { var at = document.querySelector(".ProseMirror"); if (at) { at.focus(); } },
   format: function (name, how) {
@@ -108,22 +246,24 @@ var om = {
 M.Editor.make()
   .config(function (ctx) {
     ctx.set(M.rootCtx, document.getElementById("editor"));
-    ctx.set(M.defaultValueCtx, TEXT);
+    ctx.set(M.defaultValueCtx, START.text);
     ctx.update(M.editorViewOptionsCtx, function (before) {
       return Object.assign({}, before, { editable: function () { return EDITABLE; } });
     });
-    ctx.get(M.listenerCtx).markdownUpdated(function (_, markdown) {
-      tell({ kind: "changed", text: markdown });
-      measure();
-    });
+    // The words changed, or only the width of a column did, which the
+    // Markdown does not show. Either way the app is told once both are known.
+    ctx.get(M.listenerCtx)
+      .markdownUpdated(function (_, markdown) { plain = markdown; })
+      .updated(function () { setTimeout(say, 0); });
   })
-  .use(M.commonmark).use(M.gfm).use(M.history).use(M.clipboard).use(M.listener)
+  .use(M.commonmark).use(M.columnResizing).use(M.gfm).use(M.history).use(M.clipboard).use(M.listener)
   .create()
   .then(function (editor) {
     made = editor;
+    layOut(START.widths);
     tell({ kind: "ready" });
     measure();
-    window.addEventListener("resize", measure);
+    window.addEventListener("resize", function () { layOut(null); measure(); });
   });
 </script>
 </body>

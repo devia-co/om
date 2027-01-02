@@ -77,3 +77,4 @@ One file per decision, numbered, never renumbered.
 | 0067 | A document is text that changes, started as an entry | accepted |
 | 0068 | Mutation testing of changed lines runs on main, after the merge | accepted |
 | 0069 | Notes and documents are written and read in Cormorant | accepted |
+| 0070 | The widths of a table's columns are kept in the text | accepted |
