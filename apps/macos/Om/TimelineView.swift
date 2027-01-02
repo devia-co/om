@@ -436,8 +436,11 @@ private struct EntryGlance: View {
             "photo"
         } else if entry.kind == "voice" {
             "waveform"
-        } else if entry.link != nil {
+        } else if entry.isVideo {
             "play.rectangle"
+        } else if entry.link != nil {
+            // An address that is kept, and is nothing to play (issue 159).
+            "link"
         } else if entry.isDocument {
             "doc.text"
         } else {

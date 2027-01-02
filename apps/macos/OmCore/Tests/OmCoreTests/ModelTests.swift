@@ -1550,6 +1550,7 @@ extension AppModel {
         #expect(link.span == nil)
 
         // It leads to a video, which a page of the shared core's plays.
+        #expect(link.isVideo)
         let page = try #require(world.model.videoPage(for: link))
         #expect(page.origin == URL(string: "https://co.devia.om"))
         #expect(page.html.contains("stand-in video"))
@@ -1573,6 +1574,8 @@ extension AppModel {
         let shop = try #require(world.model.rows.first { $0.kind == "link" })
         #expect(shop.link == WebLink(url: "https://shop.example/kettle", title: nil, author: nil))
         #expect(world.model.videoPage(for: shop) == nil)
+        // Only an address that leads to a video is marked as one.
+        #expect(!shop.isVideo && !note.isVideo)
     }
 
     @Test func theRealPlayersPageAsksYouTubeForTheVideo() async throws {
