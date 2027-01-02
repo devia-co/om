@@ -51,6 +51,16 @@
         }
       }
     },
+    "All Scopes": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todos os âmbitos"
+          }
+        }
+      }
+    },
     "Asking the server…": {
       "localizations": {
         "pt-PT": {

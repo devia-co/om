@@ -519,17 +519,22 @@ public final class StubServer: Sendable {
         if method == "GET", path == "/entries" {
             let items = URLComponents(string: "?\(query)")?.queryItems ?? []
             let all = pages.withLock { $0 }
-            if let words = items.first(where: { $0.name == "q" })?.value {
-                // A search: everything that mentions the words, on one page.
-                // The real server's matching is tested with the backend.
-                let found = (uploads.withLock { $0.entries.map(Self.entry) } + all.joined())
-                    .filter { $0.localizedCaseInsensitiveContains(words) }
+            let words = items.first(where: { $0.name == "q" })?.value
+            let scope = items.first(where: { $0.name == "scope" })?.value
+            if words != nil || scope != nil {
+                // A search, one scope, or a search in one scope: everything
+                // that fits, on one page. The real server's matching is
+                // tested with the backend.
+                var found =
+                    if let scope {
+                        uploads.withLock { $0.entries.filter { $0.scope == scope }.map(Self.entry) }
+                    } else {
+                        uploads.withLock { $0.entries.map(Self.entry) } + all.joined()
+                    }
+                if let words {
+                    found = found.filter { $0.localizedCaseInsensitiveContains(words) }
+                }
                 return ("200 OK", #"{"entries":[\#(found.joined(separator: ","))],"next":null}"#)
-            }
-            if let scope = items.first(where: { $0.name == "scope" })?.value {
-                // Everything in one scope, on one page.
-                let inIt = uploads.withLock { $0.entries.filter { $0.scope == scope }.map(Self.entry) }
-                return ("200 OK", #"{"entries":[\#(inIt.joined(separator: ","))],"next":null}"#)
             }
             // The cursor is simply the number of the page that comes next.
             let index = items.first { $0.name == "before" }.flatMap { Int($0.value ?? "") } ?? 0

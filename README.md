@@ -20,22 +20,22 @@ Last updated: 2027-01-02.
 
 **Done, newest first (the last four):**
 
+- [x] **Search within a scope, and show only one scope in the timeline**: on the Mac a menu over the timeline, on the phone a row under the search field, with all scopes or one; a search stays inside the one shown.
 - [x] **Say why a picture was not read**, on the Mac: beside a picture that got no answer, what to put right there (Claude Code not installed, nobody signed in, or the allowance used up), read from the reader's own words by the shared core.
 - [x] **Documents** (issues 130, 140 and 141, ADR 0067): text written over time on the Mac and the phone, with buttons for headings, lists, numbering and tables, saved by itself and called by its first line. Notes and documents are set in Cormorant (issue 139, ADR 0069).
 - [x] **Real note taking** (issue 109, ADR 0066). A note is written in an editor that shows Markdown as it will look, on the phone and on the Mac, and is shown that way once saved. In the timeline it reads on one line (issue 121). A note that was taken is not edited: the owner decided so on 2027-01-01.
-- [x] **Videos worth keeping** (ADR 0065). A link is added like a note; a YouTube video plays inside the Mac and Android apps with om's own controls around it, and a note says which stretch of the video it is about, marked with Start and End while it plays. Tests play a stand-in; YouTube's own player is still to be tried by the owner.
 
 **Next, in order (the next six):**
 
 - [ ] **What was watched, without asking** (on hold: the owner said on 2027-01-02 not to start it yet): on the phone, what any app is playing and for how long, as the system reports it; on the Mac, the page in front in the browser. Kept apart from the timeline, with a summary by day.
 - [ ] **Five real drawings**: the owner photographs five of his own, and the instructions given to the reader, and the model it uses, are tuned on what comes back.
 - [ ] **Photographs from an iPhone or a recent Android** (HEIC) shown on every device.
-- [ ] **Search within a scope**, and show only one scope in the timeline.
 - [ ] **Captions kept as text**: what a kept video says, where YouTube gives it, so that search finds it.
 - [ ] **Semantic search**: finding an entry by what it means, not only by its words.
+- [ ] **What a document said before**: the server keeps it, at most one copy a day; a way to read it on the Mac and the phone.
 
 The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
-The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client. Still planned after these: semantic search.
+The owner decided the direction on 2026-12-29: photographs on his Android phone next, and one core in Rust shared by every client.
 
 ## Running the checks locally
 
