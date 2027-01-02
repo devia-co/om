@@ -19,6 +19,9 @@ struct NewDocumentButton: View {
 struct DocumentView: View {
     let model: AppModel
     let entry: Entry
+    /// The timeline is out of the way: only the text and what writing
+    /// needs are shown, in a column of a width that reads well.
+    var isAlone = false
     /// What the page started with, which does not follow the saves.
     @State private var start: String
     /// What the server has.
@@ -29,11 +32,16 @@ struct DocumentView: View {
     @State private var didFail = false
     @State private var waiting: Task<Void, Never>?
     @State private var asks = EditorAsks()
+    /// Words are being looked for in the text.
+    @State private var isFinding = false
     @Environment(\.colorScheme) private var colorScheme
+    /// About seventy letters a line.
+    private static let column: CGFloat = 720
 
-    init(model: AppModel, entry: Entry) {
+    init(model: AppModel, entry: Entry, isAlone: Bool = false) {
         self.model = model
         self.entry = entry
+        self.isAlone = isAlone
         let body = entry.body ?? ""
         _start = State(initialValue: body)
         _saved = State(initialValue: body)
@@ -42,29 +50,36 @@ struct DocumentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(entry.title ?? String(localized: "(untitled)"))
-                    .font(.title2)
-                    .lineLimit(1)
-                    .accessibilityIdentifier("document.title")
-                Spacer()
-                // Neither gives way when the words change: "Saving…" is
-                // wider than "Saved", and the row must not fold for it.
-                Text(status)
-                    .font(.callout)
-                    .foregroundStyle(didFail ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-                    .frame(minWidth: 80, alignment: .trailing)
-                    .fixedSize()
-                    .accessibilityIdentifier("document.status")
-                ScopeRow(model: model, entry: entry)
-                    .fixedSize()
-            }
-            .padding([.horizontal, .top], 16)
-            .padding(.bottom, 8)
-            FormatBar(model: model, asks: asks)
-                .padding(.horizontal, 12)
+            if !isAlone {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(entry.title ?? String(localized: "(untitled)"))
+                        .font(.title2)
+                        .lineLimit(1)
+                        .accessibilityIdentifier("document.title")
+                    Spacer()
+                    saving
+                    ScopeRow(model: model, entry: entry)
+                        .fixedSize()
+                }
+                .padding([.horizontal, .top], 16)
                 .padding(.bottom, 8)
-                .disabled(!isReady)
+            }
+            HStack(spacing: 8) {
+                FormatBar(model: model, asks: asks)
+                    .disabled(!isReady)
+                // Alone, whether it is saved is said here, small.
+                if isAlone { saving }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, isAlone ? 8 : 0)
+            .padding(.bottom, 8)
+            .frame(maxWidth: isAlone ? Self.column : .infinity)
+            .frame(maxWidth: .infinity)
+            if isFinding {
+                FindBar(asks: asks) { isFinding = false }
+                    .frame(maxWidth: isAlone ? Self.column : .infinity)
+                    .frame(maxWidth: .infinity)
+            }
             Divider()
             NotePage(model: model, start: start, editable: true, dark: colorScheme == .dark, asks: asks) { said in
                 switch said {
@@ -75,6 +90,15 @@ struct DocumentView: View {
             }
             // Named once it can be typed in, which a journey waits for.
             .accessibilityIdentifier(isReady ? "document.editor" : "document.editor.loading")
+            .frame(maxWidth: isAlone ? Self.column : .infinity)
+            .frame(maxWidth: .infinity)
+        }
+        // ⌘F looks in the document, not in the timeline.
+        .background {
+            Button("Find in Document") { isFinding = true }
+                .keyboardShortcut("f")
+                .opacity(0)
+                .accessibilityHidden(true)
         }
         // Left with something unsaved: it is saved on the way out.
         .onDisappear {
@@ -85,6 +109,18 @@ struct DocumentView: View {
                 Task { _ = await model.saveDocument(id, text: last) }
             }
         }
+    }
+
+    /// Whether what is on the page is saved. It does not give way when
+    /// the words change: "Saving…" is wider than "Saved", and the row must
+    /// not fold for it.
+    private var saving: some View {
+        Text(status)
+            .font(.callout)
+            .foregroundStyle(didFail ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            .frame(minWidth: 80, alignment: .trailing)
+            .fixedSize()
+            .accessibilityIdentifier("document.status")
     }
 
     private var status: String {
@@ -115,6 +151,55 @@ struct DocumentView: View {
             // Kept on the page, and tried again at the next change.
             didFail = true
         }
+    }
+}
+
+/// Over the text while words are looked for in it: the words, the one
+/// before and the next, and a way out.
+private struct FindBar: View {
+    let asks: EditorAsks
+    let done: () -> Void
+    @State private var words = ""
+    @State private var isMissing = false
+    @FocusState private var isTyping: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+            TextField("Find in Document", text: $words)
+                .textFieldStyle(.roundedBorder)
+                .focused($isTyping)
+                .onSubmit { look(backwards: false) }
+                .accessibilityIdentifier("find.field")
+            if isMissing {
+                Text("Not found")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("find.missing")
+            }
+            Button("Previous", systemImage: "chevron.up") { look(backwards: true) }
+                .labelStyle(.iconOnly)
+                .disabled(words.isEmpty)
+                .accessibilityIdentifier("find.previous")
+            Button("Next", systemImage: "chevron.down") { look(backwards: false) }
+                .labelStyle(.iconOnly)
+                .disabled(words.isEmpty)
+                .accessibilityIdentifier("find.next")
+            Button("Done", action: done)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityIdentifier("find.done")
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+        .onAppear { isTyping = true }
+        .onChange(of: words) { isMissing = false }
+    }
+
+    private func look(backwards: Bool) {
+        guard !words.isEmpty else { return }
+        asks.find(words, backwards) { found in isMissing = !found }
     }
 }
 

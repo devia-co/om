@@ -311,6 +311,16 @@
         }
       }
     },
+    "Next": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguinte"
+          }
+        }
+      }
+    },
     "No entries yet": {
       "localizations": {
         "pt-PT": {
@@ -327,6 +337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sem transcrição."
+          }
+        }
+      }
+    },
+    "Not found": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não encontrado"
           }
         }
       }
@@ -1004,6 +1024,16 @@
         }
       }
     },
+    "Previous": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anterior"
+          }
+        }
+      }
+    },
     "Quit om": {
       "localizations": {
         "pt-PT": {
@@ -1304,6 +1334,16 @@
         }
       }
     },
+    "Find in Document": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procurar no documento"
+          }
+        }
+      }
+    },
     "Folder": {
       "localizations": {
         "pt-PT": {
@@ -1400,6 +1440,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Descrever"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Concluído"
           }
         }
       }
