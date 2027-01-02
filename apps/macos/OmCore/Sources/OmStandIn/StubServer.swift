@@ -95,11 +95,19 @@ public final class StubServer: Sendable {
     /// The address to give the app.
     public let url: URL
 
+    /// Set once it has stopped: whoever still gets through is hung up on.
+    private let gone = Mutex(false)
+    /// Signalled when the system has closed the port.
+    private let closed: DispatchSemaphore
+
     public init() throws {
         listener = try NWListener(using: .tcp, on: .any)
         let ready = DispatchSemaphore(value: 0)
+        let closed = DispatchSemaphore(value: 0)
+        self.closed = closed
         listener.stateUpdateHandler = { state in
             if case .ready = state { ready.signal() }
+            if case .cancelled = state { closed.signal() }
         }
         listener.newConnectionHandler = { _ in }
         listener.start(queue: .global())
@@ -108,6 +116,10 @@ public final class StubServer: Sendable {
         }
         url = URL(string: "http://127.0.0.1:\(port.rawValue)")!
         listener.newConnectionHandler = { [self] connection in
+            if gone.withLock({ $0 }) {
+                connection.cancel()
+                return
+            }
             connection.start(queue: .global())
             receive(on: connection, so: Data())
         }
@@ -116,8 +128,14 @@ public final class StubServer: Sendable {
     deinit { listener.cancel() }
 
     /// Stops answering, as a server that has gone away.
+    ///
+    /// The port is closed by the time this returns. Closing is not
+    /// immediate, and a request made right after used to be answered now
+    /// and then, which failed a test on a CI machine.
     public func stop() {
+        gone.withLock { $0 = true }
         listener.cancel()
+        _ = closed.wait(timeout: .now() + 5)
     }
 
     /// Sets what the timeline holds from now on.
