@@ -717,6 +717,9 @@ fn the_editor_is_asked_to_format_where_the_cursor_is() {
     let page = editor_page(String::new(), true, false);
     assert!(page.contains("format: function (name, how)"));
     assert!(page.contains("tables:{row:"));
+    // Nothing is wider than the page: long words and wide tables fold.
+    assert!(page.contains("overflow-wrap: anywhere"));
+    assert!(page.contains("table-layout: fixed; width: 100%"));
     // The cursor goes into a table that was just put in.
     assert!(page.contains(r#"if (name === "table") { intoTable(); }"#));
     // The first row of a table is never the one taken away.
