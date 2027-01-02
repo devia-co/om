@@ -174,6 +174,8 @@ class EndToEndTest {
         // Let go of: nothing is added.
         om.offer(listOf(Uri.fromFile(picture)), taken = false)
         waitFor("offered.picture")
+        // The question says how many, as a number.
+        screen.onNodeWithText("Add 1 picture?").assertIsDisplayed()
         look()
         screen.onNodeWithTag("offered.discard").performClick()
         screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithTag("offered").fetchSemanticsNodes().isEmpty() }

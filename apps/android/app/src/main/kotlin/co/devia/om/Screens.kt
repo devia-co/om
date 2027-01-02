@@ -542,7 +542,7 @@ private fun Timeline(state: State, om: Om) {
         AlertDialog(
             onDismissRequest = om::dropOffered,
             modifier = Modifier.testTag("offered"),
-            title = { Text(pluralStringResource(R.plurals.offered_title, waiting.pictures.size)) },
+            title = { Text(pluralStringResource(R.plurals.offered_title, waiting.pictures.size, waiting.pictures.size)) },
             text = {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(waiting.pictures) { picture ->
