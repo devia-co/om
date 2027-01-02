@@ -74,6 +74,24 @@ var cut = function (what) {
     M.tables[what](view.state, view.dispatch);
   });
 };
+// A table just put in is where the cursor goes, into its first cell: from
+// inside a list it would otherwise stay behind, and the next thing typed
+// or asked of the table would miss it.
+var intoTable = function () {
+  made.action(function (ctx) {
+    var view = ctx.get(M.editorViewCtx), state = view.state, at = state.selection.$from, found = -1;
+    for (var depth = at.depth; depth > 0; depth--) {
+      if (at.node(depth).type.name === "table") { return; }
+    }
+    state.doc.nodesBetween(state.selection.from, state.doc.content.size, function (node, pos) {
+      if (found < 0 && node.type.name === "table") { found = pos; }
+      return found < 0;
+    });
+    if (found >= 0) {
+      view.dispatch(state.tr.setSelection(state.selection.constructor.near(state.doc.resolve(found + 1))));
+    }
+  });
+};
 var om = {
   focus: function () { var at = document.querySelector(".ProseMirror"); if (at) { at.focus(); } },
   format: function (name, how) {
@@ -82,6 +100,7 @@ var om = {
     if (name === "delete") { cut(how); return; }
     if (LINES.indexOf(name) >= 0) { run("lift"); run("text"); if (name === "text") { return; } }
     run(name, how);
+    if (name === "table") { intoTable(); }
   }
 };
 M.Editor.make()
