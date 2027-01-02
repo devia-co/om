@@ -114,6 +114,18 @@ impl Client {
         before: Option<String>,
         search: Option<String>,
     ) -> Result<Page, Error> {
+        self.entries_within(token, before, search, None).await
+    }
+
+    /// One page of the timeline as [`Client::entries`] gives it, and only
+    /// the entries that are in `scope` now when one is named.
+    pub async fn entries_within(
+        &self,
+        token: String,
+        before: Option<String>,
+        search: Option<String>,
+        scope: Option<String>,
+    ) -> Result<Page, Error> {
         let mut query = Vec::new();
         if let Some(before) = before {
             query.push(("before", before));
@@ -123,6 +135,9 @@ impl Client {
             && !search.trim().is_empty()
         {
             query.push(("q", search));
+        }
+        if let Some(scope) = scope {
+            query.push(("scope", scope));
         }
         let request = self
             .http
@@ -141,18 +156,7 @@ impl Client {
         scope: String,
         before: Option<String>,
     ) -> Result<Page, Error> {
-        let mut query = vec![("scope", scope)];
-        if let Some(before) = before {
-            query.push(("before", before));
-        }
-        let request = self
-            .http
-            .get(format!("{}/entries", self.base))
-            .query(&query);
-        let (status, json) = json(request.bearer_auth(token)).await?;
-        serde_json::from_value(json)
-            .ok()
-            .ok_or(Error::Unexpected { status })
+        self.entries_within(token, before, None, Some(scope)).await
     }
 
     /// Stores a file under the hash of its contents, and returns that hash.

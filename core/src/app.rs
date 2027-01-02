@@ -127,6 +127,8 @@ pub struct State {
     pub can_load_more: bool,
     /// The entries are the results of this search. Empty: the whole timeline.
     pub search: String,
+    /// Only entries in this scope are shown, and searched. None: all of them.
+    pub scope: Option<String>,
     /// Some text is still being produced: worth refreshing in a while.
     pub waiting_for_transcripts: bool,
     /// What has not reached the server yet, oldest first.
@@ -245,6 +247,7 @@ impl Inner {
                 entries: Vec::new(),
                 can_load_more: false,
                 search: String::new(),
+                scope: None,
                 waiting_for_transcripts: false,
                 unsent: Vec::new(),
                 adding_problem: None,
@@ -376,12 +379,13 @@ impl App {
         let words = words.trim().to_string();
         self.inner().wanted = words.clone();
         let _turn = self.turn.lock().await;
-        let (token, wanted, shown) = {
+        let (token, wanted, shown, scope) = {
             let inner = self.inner();
             (
                 inner.token.clone(),
                 inner.wanted.clone(),
                 inner.state.search.clone(),
+                inner.state.scope.clone(),
             )
         };
         // Something else was typed while this waited its turn, or this is
@@ -389,7 +393,10 @@ impl App {
         let Some(token) = token.filter(|_| wanted == words && shown != words) else {
             return;
         };
-        let page = self.client.entries(token, None, Some(words.clone())).await;
+        let page = self
+            .client
+            .entries_within(token, None, Some(words.clone()), scope)
+            .await;
         // Something else was typed while this was on its way.
         if self.inner().wanted != words {
             return;
@@ -406,22 +413,59 @@ impl App {
         self.copy();
     }
 
+    /// Shows only the entries in this scope, or all of them again when
+    /// none is named. What is searched for stays, within the scope.
+    pub async fn show_scope(&self, scope: Option<String>) {
+        let scope = tidy(scope);
+        let _turn = self.turn.lock().await;
+        let (token, search, shown) = {
+            let inner = self.inner();
+            (
+                inner.token.clone(),
+                inner.state.search.clone(),
+                inner.state.scope.clone(),
+            )
+        };
+        // Signed out, or what the screen already shows.
+        let Some(token) = token.filter(|_| shown != scope) else {
+            return;
+        };
+        let page = self
+            .client
+            .entries_within(token, None, Some(search), scope.clone())
+            .await;
+        match page {
+            Ok(page) => self.change(|inner| {
+                inner.state.scope = scope;
+                inner.state.entries = page.entries;
+                inner.next = page.next;
+                inner.state.timeline_problem = None;
+            }),
+            Err(error) => self.failed(error),
+        }
+        self.copy();
+    }
+
     /// Fetches the next, older page.
     pub async fn load_more(&self) {
         let _turn = self.turn.lock().await;
-        let (token, before, search) = {
+        let (token, before, search, scope) = {
             let inner = self.inner();
             (
                 inner.token.clone(),
                 inner.next.clone(),
                 inner.state.search.clone(),
+                inner.state.scope.clone(),
             )
         };
         let (Some(token), Some(before)) = (token, before) else {
             return;
         };
         self.change(|inner| inner.state.busy = true);
-        let page = self.client.entries(token, Some(before), Some(search)).await;
+        let page = self
+            .client
+            .entries_within(token, Some(before), Some(search), scope)
+            .await;
         self.change(|inner| inner.state.busy = false);
         match page {
             Ok(page) => self.change(|inner| {
@@ -864,6 +908,7 @@ impl App {
                     {
                         entry.scope = scope.clone();
                     }
+                    only_shown(&mut inner.state);
                     inner.state.timeline_problem = None;
                 });
                 self.copy();
@@ -1269,14 +1314,22 @@ impl App {
     }
 
     async fn read_newest(&self) {
-        let (token, search) = {
+        let (token, search, scope) = {
             let inner = self.inner();
-            (inner.token.clone(), inner.state.search.clone())
+            (
+                inner.token.clone(),
+                inner.state.search.clone(),
+                inner.state.scope.clone(),
+            )
         };
         let Some(token) = token else {
             return;
         };
-        match self.client.entries(token, None, Some(search)).await {
+        match self
+            .client
+            .entries_within(token, None, Some(search), scope)
+            .await
+        {
             Ok(Page { entries, next }) => self.change(|inner| {
                 let older = unseen(std::mem::take(&mut inner.state.entries), &entries);
                 // Only the newest page is on screen: it says where the next
@@ -1286,6 +1339,7 @@ impl App {
                 }
                 inner.state.entries = entries;
                 inner.state.entries.extend(older);
+                only_shown(&mut inner.state);
                 inner.state.timeline_problem = None;
             }),
             Err(error) => self.failed(error),
@@ -1306,6 +1360,16 @@ impl App {
         // A recording under way ends with the session, and is not kept.
         take::forget(&self.folder);
         self.change(|inner| *inner = Inner::signed_out());
+    }
+}
+
+/// While one scope is shown, drops what is on screen and not in it: an
+/// entry that was moved out, or one added since and never put there.
+fn only_shown(state: &mut State) {
+    if let Some(scope) = state.scope.clone() {
+        state
+            .entries
+            .retain(|entry| entry.scope.as_deref() == Some(scope.as_str()));
     }
 }
 

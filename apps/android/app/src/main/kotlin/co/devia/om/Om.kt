@@ -84,6 +84,9 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     /** The server is being asked for it. */
     val askingUsage = MutableStateFlow(false)
 
+    /** The scopes entries are in, as last asked. */
+    val scopes = MutableStateFlow<List<String>>(emptyList())
+
     /** Why the last recording asked for was not played, if it was not. */
     val couldNotPlay: StateFlow<NotPlayed?> = silent
 
@@ -231,7 +234,20 @@ class Om(context: Context, server: String, sessions: SessionStore) {
 
     /** Puts an entry in a scope, or in none when no name is given. */
     fun putInScope(id: String, scope: String?) {
-        work.launch { app.putInScope(id, scope) }
+        work.launch {
+            app.putInScope(id, scope)
+            scopes.value = app.scopes()
+        }
+    }
+
+    /** Asks the server which scopes entries are in. */
+    fun askScopes() {
+        work.launch { scopes.value = app.scopes() }
+    }
+
+    /** Shows only the entries in a scope, or all of them when none is named. */
+    fun showScope(scope: String?) {
+        work.launch { app.showScope(scope) }
     }
 
     /** Asks the server what the account keeps and what was spent on it. */

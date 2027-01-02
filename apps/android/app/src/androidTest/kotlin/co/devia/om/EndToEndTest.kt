@@ -326,6 +326,19 @@ class EndToEndTest {
         screen.waitUntil(LONGEST_WAIT) { runBlocking { Client(BuildConfig.SERVER).scopes(token) } == listOf("horta") }
         screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("horta").fetchSemanticsNodes().isNotEmpty() }
         look()
+        // Back in the timeline its scope can be the only one shown, and
+        // then all of them again.
+        screen.onNodeWithTag("detail.back").performClick()
+        waitFor("timeline.list")
+        val all = screen.onAllNodesWithTag("timeline.entry").fetchSemanticsNodes().size
+        waitFor("timeline.scope.horta")
+        screen.onNodeWithTag("timeline.scope.horta").performClick()
+        waitForEntries(1)
+        look()
+        screen.onNodeWithTag("timeline.scope.all").performClick()
+        waitForEntries(all)
+        screen.onAllNodesWithTag("timeline.entry").onFirst().performClick()
+        waitFor("detail")
         screen.onNodeWithTag("detail.scope").performTextClearance()
         screen.onNodeWithTag("detail.scope.set").performClick()
         keyboardAway()
