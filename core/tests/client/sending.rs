@@ -719,7 +719,11 @@ fn the_editor_is_asked_to_format_where_the_cursor_is() {
     assert!(page.contains("tables:{row:"));
     // Nothing is wider than the page: long words and wide tables fold.
     assert!(page.contains("overflow-wrap: anywhere"));
-    assert!(page.contains("table-layout: fixed; width: 100%"));
+    assert!(page.contains("table { border-collapse: collapse; margin: 0 0 0.7em; width: 100%;"));
+    // The width of a column is dragged, and kept in a line Markdown hides.
+    assert!(page.contains(".use(M.columnResizing)"));
+    assert!(page.contains(r#""<!-- widths: " + shares.join(" ") + " -->""#));
+    assert!(page.contains(r#"window.matchMedia("(pointer: coarse)")"#));
     // The cursor goes into a table that was just put in.
     assert!(page.contains(r#"if (name === "table") { intoTable(); }"#));
     // The first row of a table is never the one taken away.
