@@ -221,12 +221,12 @@
         }
       }
     },
-    "Give the window to the video: the timeline goes away, and the notes stay beside it.": {
+    "Give the window to the video: the timeline goes away, and the notes stay under it.": {
       "localizations": {
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dar a janela ao vídeo: a cronologia sai, e as notas ficam ao lado."
+            "value": "Dar a janela ao vídeo: a cronologia sai, e as notas ficam por baixo."
           }
         }
       }

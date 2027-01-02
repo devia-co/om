@@ -13,13 +13,18 @@ struct NoteComposer: View {
     var viewing: Viewing?
     /// Called once the note is saved.
     var saved: () -> Void = {}
-    @State private var text = ""
+    /// Where the typed words are kept, when whoever shows the field keeps
+    /// them; otherwise they are kept here.
+    var draft: Binding<String>?
+    @State private var own = ""
     @State private var isSaving = false
 
     var body: some View {
+        let words = draft ?? $own
+        let text = words.wrappedValue
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .bottom) {
-                TextField(prompt, text: $text, axis: .vertical)
+                TextField(prompt, text: words, axis: .vertical)
                     .lineLimit(1...6)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityIdentifier("note.field")
@@ -29,7 +34,7 @@ struct NoteComposer: View {
                         if await model.addNote(text, about: parentID, stretch: viewing?.marked) {
                             // The marks are used once.
                             viewing?.clearMarks()
-                            text = ""
+                            words.wrappedValue = ""
                             saved()
                         }
                         isSaving = false
@@ -71,6 +76,7 @@ struct AnnotationsSection: View {
     let model: AppModel
     let entry: Entry
     var viewing: Viewing?
+    var draft: Binding<String>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -89,7 +95,7 @@ struct AnnotationsSection: View {
             NoteComposer(
                 model: model, parentID: entry.id,
                 prompt: viewing?.marked.map { "Write a note about \($0.text)" } ?? "Write a note about this",
-                viewing: viewing)
+                viewing: viewing, draft: draft)
             ForEach(model.annotations(of: entry)) { annotation in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(annotation.occurredAt, format: .dateTime.day().month().year().hour().minute())
