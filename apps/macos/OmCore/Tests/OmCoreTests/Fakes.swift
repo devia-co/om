@@ -108,6 +108,14 @@ final class FakeReader: PictureReader {
             + #""lines":["Kettle"],"line_colours":[],"group":false,"dashed":false,"fill":"","stroke":""}],"#
             + #""links":[],"texts":[],"doubts":[]}"#
     }
+    private let why = Mutex(ReadingTrouble.unknown)
+    /// What it says stopped it, when it is unable to read.
+    var stoppedBy: ReadingTrouble {
+        get { why.withLock { $0 } }
+        set { why.withLock { $0 = newValue } }
+    }
+    func trouble() async -> ReadingTrouble { stoppedBy }
+
     /// Makes it unable to read anything.
     var isBlind: Bool {
         get { state.withLock { $0.isBlind } }

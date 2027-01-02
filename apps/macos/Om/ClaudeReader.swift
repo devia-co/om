@@ -18,6 +18,19 @@ struct ClaudeReader: PictureReader {
         URL(filePath: "/usr/local/bin/claude"),
     ]
 
+    /// Why the last picture got no answer. One picture is read at a time.
+    private let stopped = Stopped()
+    private final class Stopped: @unchecked Sendable {
+        private let lock = NSLock()
+        private var why = ReadingTrouble.unknown
+        var by: ReadingTrouble {
+            get { lock.withLock { why } }
+            set { lock.withLock { why = newValue } }
+        }
+    }
+
+    func trouble() async -> ReadingTrouble { stopped.by }
+
     func read(_ picture: Data, type: String, asking: PictureAsking) async -> PictureAnswer? {
         await ask(asking, about: picture) { folder in
             asking.question(about: Self.path(of: "picture.png", in: folder))
@@ -52,10 +65,13 @@ struct ClaudeReader: PictureReader {
     private func ask(
         _ asking: PictureAsking, about picture: Data, with others: [String: Data] = [:], question: (URL) -> String
     ) async -> PictureAnswer? {
-        guard
-            let program = Self.places.first(where: { FileManager.default.isExecutableFile(atPath: $0.path(percentEncoded: false)) }),
-            let shown = Self.upright(picture)
-        else { return nil }
+        stopped.by = .unknown
+        guard let program = Self.places.first(where: { FileManager.default.isExecutableFile(atPath: $0.path(percentEncoded: false)) })
+        else {
+            stopped.by = .noReader
+            return nil
+        }
+        guard let shown = Self.upright(picture) else { return nil }
         // A folder with nothing else in it, which is all the reader is
         // allowed to open.
         let folder = FileManager.default.temporaryDirectory.appending(path: "om-reading-\(UUID().uuidString)")
@@ -111,7 +127,11 @@ struct ClaudeReader: PictureReader {
             let said, let whole = try? JSONSerialization.jsonObject(with: said) as? [String: Any],
             whole["is_error"] as? Bool == false, let answer = whole["structured_output"] as? [String: Any],
             let text = try? JSONSerialization.data(withJSONObject: answer)
-        else { return nil }
+        else {
+            // It says in its own words what stopped it.
+            stopped.by = ReadingTrouble(said: String(decoding: said ?? Data(), as: UTF8.self))
+            return nil
+        }
         let model = (whole["modelUsage"] as? [String: Any])?.keys.sorted().first ?? "unknown model"
         // Everything read and written to give this answer, as the program
         // reports it.
@@ -154,6 +174,8 @@ struct ClaudeReader: PictureReader {
 /// In tests: sees the same small sketch in every picture, after a moment,
 /// and never starts a program.
 struct StandInReader: PictureReader {
+    func trouble() async -> ReadingTrouble { .unknown }
+
     func read(_ picture: Data, type: String, asking: PictureAsking) async -> PictureAnswer? {
         // Long enough for a journey to see "waiting to be read" on screen
         // before it goes.
