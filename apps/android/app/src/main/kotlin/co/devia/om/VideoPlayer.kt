@@ -188,6 +188,15 @@ fun VideoPlayer(video: Video, watching: Watching, onOpenOutside: () -> Unit) {
                 ) {
                     Text(stringResource(if (watching.playing) R.string.pause else R.string.play_video))
                 }
+                // Ten seconds back and ten on (issue 161).
+                TextButton(
+                    onClick = { watching.ask(PlayerAsk.Skip(-10_000)) },
+                    modifier = Modifier.testTag("player.back"),
+                ) { Text(stringResource(R.string.skip_back)) }
+                TextButton(
+                    onClick = { watching.ask(PlayerAsk.Skip(10_000)) },
+                    modifier = Modifier.testTag("player.forward"),
+                ) { Text(stringResource(R.string.skip_forward)) }
                 Slider(
                     value = watching.atMs.toFloat(),
                     onValueChange = { watching.ask(PlayerAsk.Seek(it.toLong().toUInt())) },

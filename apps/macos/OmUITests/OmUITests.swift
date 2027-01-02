@@ -532,6 +532,13 @@ final class OmUITests: XCTestCase {
         XCTAssertTrue(stretch.contains(" – "))
         element("player.toggle", in: app).click()
 
+        // Ten seconds on, and ten back: the start is as far back as it goes.
+        element("player.forward", in: app).click()
+        XCTAssertTrue(eventually { self.text(of: clock).hasPrefix("0:1") })
+        element("player.back", in: app).click()
+        element("player.back", in: app).click()
+        XCTAssertTrue(eventually { self.text(of: clock) == "0:00 / 2:00" })
+
         // The window is given to the video: the timeline goes away, and
         // comes back when the window is taken back.
         // Captions are off until asked for, and can be put away again.
@@ -540,10 +547,13 @@ final class OmUITests: XCTestCase {
         captions.click()
         captions.click()
 
+        // The button says what pressing it does.
         let wide = element("player.wide", in: app)
+        XCTAssertEqual(wide.label, "Larger Video")
         wide.click()
         XCTAssertTrue(eventually { !rows.element(boundBy: 0).isHittable })
         XCTAssertTrue(clock.exists)
+        XCTAssertTrue(eventually { wide.label == "Smaller Video" })
         wide.click()
         XCTAssertTrue(eventually { rows.element(boundBy: 0).isHittable })
 

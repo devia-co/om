@@ -421,6 +421,13 @@ class EndToEndTest {
         waitFor("player.marked")
         screen.onNodeWithTag("player.toggle").performClick()
         look()
+        // Ten seconds on, and ten back twice: the start is as far back as it goes.
+        screen.onNodeWithTag("player.forward").performClick()
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("0:1", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        screen.onNodeWithTag("player.back").performClick()
+        screen.onNodeWithTag("player.back").performClick()
+        screen.waitUntil(LONGEST_WAIT) { screen.onAllNodesWithText("0:00 / 2:00").fetchSemanticsNodes().isNotEmpty() }
+        look()
         // The video stays at the top; what is under it is scrolled to.
         screen.onNodeWithTag("detail").performScrollToNode(hasTestTag("detail.write"))
         screen.onNodeWithTag("detail.write").performTextInput("Sobre este bocado")
