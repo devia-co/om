@@ -132,6 +132,11 @@ struct TimelineView: View {
 
     @ViewBuilder private var timeline: some View {
         VStack(spacing: 0) {
+            // One scope at a time, or all of them. Nothing to choose from
+            // while no entry is in a scope.
+            if !model.scopes.isEmpty || model.shownScope != nil {
+                ShownScopePicker(model: model)
+            }
             if let problem = model.timelineProblem {
                 Text(problem.message)
                     .font(.callout)

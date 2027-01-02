@@ -171,6 +171,8 @@ public final class AppModel {
     public private(set) var isAskingUsage = false
     /// The names of the scopes entries are in, as last read.
     public private(set) var scopes: [String] = []
+    /// The scope the timeline shows, and searches. None: all of them.
+    public private(set) var shownScope: String?
     /// The scope whose entries are copied to this Mac's disk, and the folder
     /// they are copied to. Nothing is written unless there are both.
     public private(set) var copiedScope: String?
@@ -749,6 +751,7 @@ public final class AppModel {
         signInProblem = state.signInProblem.map(Problem.init)
         timelineProblem = state.timelineProblem.map(Problem.init)
         isBusy = state.busy
+        shownScope = state.scope
         canLoadMore = state.canLoadMore
         isWaitingForTranscripts = state.waitingForTranscripts
         inputLevel = Self.meter(state.recording?.level ?? 0)
@@ -801,6 +804,13 @@ public final class AppModel {
     /// Reads the names of the scopes in use.
     public func loadScopes() async {
         scopes = await core.scopes()
+    }
+
+    /// Shows only the entries in a scope, or all of them when none is
+    /// named. What is searched for stays, within the scope.
+    public func show(scope: String?) async {
+        await core.showScope(scope: scope)
+        sync()
     }
 
     /// Puts an entry in a scope, or in none. The entry itself is not

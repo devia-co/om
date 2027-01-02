@@ -1396,6 +1396,20 @@ extension AppModel {
         #expect(written.contains("scope: garden") && written.hasSuffix("\nPrune the roses.\n"))
         #expect(!isThere(stamps))
 
+        // One scope is shown, and searched, until all are asked for again.
+        #expect(world.model.shownScope == nil)
+        await world.model.show(scope: " post ")
+        #expect(world.model.shownScope == "post")
+        #expect(world.model.entries.map(\.body) == ["Buy stamps."])
+        world.model.searchText = "roses"
+        await world.model.applySearch()
+        #expect(world.model.entries.isEmpty)
+        world.model.searchText = ""
+        await world.model.applySearch()
+        await world.model.show(scope: nil)
+        #expect(world.model.shownScope == nil)
+        #expect(world.model.entries.count == 2)
+
         // An entry taken out of the scope has its copy removed.
         await world.model.put(roses, in: nil)
         #expect(!isThere(roses))

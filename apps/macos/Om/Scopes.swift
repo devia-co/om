@@ -41,6 +41,33 @@ struct ScopeRow: View {
     }
 }
 
+/// Over the timeline: which scope it shows, and searches.
+struct ShownScopePicker: View {
+    let model: AppModel
+
+    var body: some View {
+        // The one shown stays to be chosen, even when nothing is in it any more.
+        let names = model.scopes + (model.shownScope.map { model.scopes.contains($0) ? [] : [$0] } ?? [])
+        Picker(
+            "Scope",
+            selection: Binding(
+                get: { model.shownScope ?? "" },
+                set: { name in Task { await model.show(scope: name) } }
+            )
+        ) {
+            Text("All Scopes").tag("")
+            ForEach(names, id: \.self) { name in
+                Text(name).tag(name)
+            }
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .padding(.horizontal, 8)
+        .padding(.top, 6)
+        .accessibilityIdentifier("timeline.scope")
+    }
+}
+
 /// The settings window: which scope is copied to this Mac's disk, and into
 /// which folder.
 struct CopySettings: View {

@@ -575,6 +575,20 @@ final class OmUITests: XCTestCase {
         XCTAssertEqual(rows.count, 1)
         XCTAssertEqual(server.createdKinds, ["text"])
 
+        // Over the timeline, that scope can be the only one shown: the
+        // server is asked for it alone. Then all of them again.
+        let shown = element("timeline.scope", in: app)
+        XCTAssertTrue(shown.waitForExistence(timeout: 5))
+        shown.click()
+        XCTAssertTrue(app.menuItems["garden"].waitForExistence(timeout: 5))
+        app.menuItems["garden"].click()
+        XCTAssertTrue(eventually { self.server.exchanges.contains { $0.path == "/entries" && $0.query.contains("scope") } })
+        XCTAssertEqual(rows.count, 1)
+        shown.click()
+        XCTAssertTrue(app.menuItems["All Scopes"].waitForExistence(timeout: 5))
+        app.menuItems["All Scopes"].click()
+        XCTAssertTrue(eventually { !(self.server.exchanges.last { $0.path == "/entries" }?.query.contains("scope") ?? true) })
+
         // Emptying the field takes it out again.
         scope.click()
         scope.typeKey("a", modifierFlags: .command)
