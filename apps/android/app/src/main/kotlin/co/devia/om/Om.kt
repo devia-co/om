@@ -18,6 +18,7 @@ import co.devia.om.core.Span
 import co.devia.om.core.State
 import co.devia.om.core.Usage
 import co.devia.om.core.Watcher
+import co.devia.om.core.WebLink
 import java.io.File
 import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
@@ -192,6 +193,12 @@ class Om(context: Context, server: String, sessions: SessionStore) {
     }
 
     /** Adds an address on the web, such as a video, with words about it if any. */
+    /**
+     * What the video at an address is called and who made it, to show before
+     * it is kept: what another app shares is sometimes the advertisement.
+     */
+    suspend fun aboutLink(address: String): WebLink? = work.async { app.aboutLink(address) }.await()
+
     fun addLink(address: String, words: String) {
         work.launch { app.addLink(address, words) }
     }

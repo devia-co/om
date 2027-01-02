@@ -120,10 +120,14 @@ pub fn on_one_line(text: String) -> String {
 pub fn document_title(text: String) -> Option<String> {
     /// As many letters as a title keeps.
     const LONGEST: usize = 60;
-    let line = text
-        .lines()
-        .map(without_signs)
-        .find(|line| !line.is_empty())?;
+    // The first line decides, and only it: once it is emptied the document
+    // is untitled again, and is not called by what comes further down. An
+    // emptied line is written by the editor as a break.
+    let first = text.lines().find(|line| !line.trim().is_empty())?;
+    let line = without_signs(first);
+    if line.is_empty() || matches!(line, "<br />" | "<br>" | "<br/>") {
+        return None;
+    }
     if line.chars().count() <= LONGEST {
         return Some(line.to_string());
     }

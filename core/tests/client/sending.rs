@@ -445,6 +445,30 @@ async fn a_link_is_added_and_notes_say_which_stretch_of_it_they_are_about() {
         asked.await.unwrap(),
         "GET /oembed?url=https%3A%2F%2Fyoutu.be%2Faqz-KE-bpKQ%3Ft%3D90&format=json HTTP/1.1"
     );
+    // The same is said before it is kept, for the app to show: what is
+    // shared is sometimes not the video that was meant.
+    let (place, _) = listening(
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 44\r\n\r\n{\"title\":\"An advert\",\"author_name\":\"A shop\"}",
+    )
+    .await;
+    app.look_up_videos_at(place);
+    assert_eq!(
+        app.about_link(video.into()).await,
+        Some(WebLink {
+            url: video.into(),
+            title: Some("An advert".into()),
+            author: Some("A shop".into()),
+        })
+    );
+    // Nothing for what is no address, what is no video, and a video that
+    // nothing is said about.
+    assert_eq!(app.about_link("not an address".into()).await, None);
+    assert_eq!(
+        app.about_link("https://example.org/page".into()).await,
+        None
+    );
+    app.look_up_videos_at(nowhere().await);
+    assert_eq!(app.about_link(video.into()).await, None);
     assert_eq!(
         app.state().entries[0].link,
         Some(WebLink {
@@ -623,11 +647,16 @@ fn a_document_is_called_by_its_first_words() {
     use om_core::entry::{document_save_delay_ms, document_title};
 
     let title = |text: &str| document_title(text.to_string());
-    // The first line that says something, without Markdown's signs.
+    // The first line, without Markdown's signs.
     assert_eq!(
         title("\n\n## Harbour plan\n\nThe tide decides."),
         Some("Harbour plan".into())
     );
+    // Only the first line: emptied, which the editor writes as a break, or
+    // saying nothing, the document is untitled again whatever follows.
+    assert_eq!(title("<br />\n\n## Harbour plan"), None);
+    assert_eq!(title("<br>\n\nThe tide decides."), None);
+    assert_eq!(title("---\n\nThe tide decides."), None);
     assert_eq!(title("- [ ] buy rope\n- [ ] tar"), Some("buy rope".into()));
     // While it says nothing it has no title: the app says it is untitled.
     assert_eq!(title(""), None);
@@ -673,10 +702,27 @@ fn the_editor_is_asked_to_format_where_the_cursor_is() {
     );
     assert_eq!(asked(EditorAsk::Row), r#"om.format("row")"#);
     assert_eq!(asked(EditorAsk::Column), r#"om.format("column")"#);
+    // A row, a column or the whole table the cursor is in is taken away.
+    assert_eq!(asked(EditorAsk::DeleteRow), r#"om.format("delete", "row")"#);
+    assert_eq!(
+        asked(EditorAsk::DeleteColumn),
+        r#"om.format("delete", "column")"#
+    );
+    assert_eq!(
+        asked(EditorAsk::DeleteTable),
+        r#"om.format("delete", "table")"#
+    );
 
     // The page has the function that is asked, and every command it names.
     let page = editor_page(String::new(), true, false);
     assert!(page.contains("format: function (name, how)"));
+    assert!(page.contains("tables:{row:"));
+    // The first row of a table is never the one taken away.
+    assert!(page.contains(r#"type.name === "table_header_row") { return; }"#));
+    // It is written in Cormorant, which the page carries itself.
+    assert!(page.contains("font-family: Cormorant;"));
+    assert!(page.contains("20px/1.45 Cormorant"));
+    assert!(!page.contains("/*FONT*/"));
     for name in [
         "heading:", "bullets:", "numbers:", "text:", "bold:", "table:", "row:", "column:", "lift:",
     ] {
