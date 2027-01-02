@@ -48,11 +48,16 @@ struct DocumentView: View {
                     .lineLimit(1)
                     .accessibilityIdentifier("document.title")
                 Spacer()
+                // Neither gives way when the words change: "Saving…" is
+                // wider than "Saved", and the row must not fold for it.
                 Text(status)
                     .font(.callout)
                     .foregroundStyle(didFail ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .frame(minWidth: 80, alignment: .trailing)
+                    .fixedSize()
                     .accessibilityIdentifier("document.status")
                 ScopeRow(model: model, entry: entry)
+                    .fixedSize()
             }
             .padding([.horizontal, .top], 16)
             .padding(.bottom, 8)
