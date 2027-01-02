@@ -91,6 +91,26 @@
         }
       }
     },
+    "Claude Code is not installed on this Mac.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Claude Code não está instalado neste Mac."
+          }
+        }
+      }
+    },
+    "Claude Code is not signed in on this Mac. Run “claude” in Terminal and sign in.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Claude Code não tem sessão iniciada neste Mac. Corre “claude” no Terminal e inicia sessão."
+          }
+        }
+      }
+    },
     "Clear": {
       "localizations": {
         "pt-PT": {
@@ -477,6 +497,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esse código não está certo. Espera pelo próximo e tenta outra vez."
+          }
+        }
+      }
+    },
+    "The Claude account has used up its allowance for now. Try again later.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A conta Claude esgotou a sua quota por agora. Tenta mais tarde."
           }
         }
       }

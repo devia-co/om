@@ -99,11 +99,24 @@ struct PictureDescription: View {
                 .italic()
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("detail.reading")
+            // Tried on this Mac and not read: what to put right, when the
+            // reader said. It is tried again when the app next starts.
+            if let why = Self.words(for: model.readingTroubles[entry.id]) {
+                Text(why)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("detail.reading.why")
+            }
         } else if entry.reading == .failed {
             Text("The picture could not be read.")
                 .italic()
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("detail.reading")
+            // What to put right on this Mac, when the reader said.
+            if let why = Self.words(for: model.readingTroubles[entry.id]) {
+                Text(why)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("detail.reading.why")
+            }
         }
     }
 }
@@ -279,5 +292,17 @@ struct CanvasDrawer: DiagramDrawer {
         else { return nil }
         CGImageDestinationAddImage(destination, image, nil)
         return CGImageDestinationFinalize(destination) ? png as Data : nil
+    }
+}
+
+extension PictureDescription {
+    /// Why a picture was not read, in words, when that is known.
+    static func words(for trouble: ReadingTrouble?) -> LocalizedStringKey? {
+        switch trouble {
+        case .noReader: "Claude Code is not installed on this Mac."
+        case .notSignedIn: "Claude Code is not signed in on this Mac. Run “claude” in Terminal and sign in."
+        case .outOfAllowance: "The Claude account has used up its allowance for now. Try again later."
+        case .unknown, nil: nil
+        }
     }
 }

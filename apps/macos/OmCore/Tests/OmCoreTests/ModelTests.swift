@@ -783,6 +783,7 @@ extension AppModel {
     @Test func aPictureThatCouldNotBeReadIsLeftUntilTheAppStartsAgain() async throws {
         let reader = FakeReader()
         reader.isBlind = true
+        reader.stoppedBy = .notSignedIn
         let world = try await World.signedIn(reader: reader)
         await world.model.offerAndAdd([pngPicture])
 
@@ -791,6 +792,13 @@ extension AppModel {
 
         #expect(reader.shown.count == 1)
         #expect(world.model.entries.map(\.reading) == [.waiting])
+        // Why is kept with the picture, for its owner to put right.
+        let id = try #require(world.model.entries.first?.id)
+        #expect(world.model.readingTroubles == [id: .notSignedIn])
+        // What the reader prints when it is no answer is read by the core.
+        #expect(ReadingTrouble(said: #"{"is_error":true,"result":"Not logged in · Please run /login"}"#) == .notSignedIn)
+        #expect(ReadingTrouble(said: #"{"is_error":true,"result":"Claude usage limit reached"}"#) == .outOfAllowance)
+        #expect(ReadingTrouble(said: "") == .unknown)
 
         // And a Mac with no reader asks nobody.
         let plain = try await World.signedIn()

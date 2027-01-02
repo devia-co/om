@@ -302,6 +302,11 @@ public final class AppModel {
     /// never read twice at once, however often this is asked.
     private var isReadingPictures = false
 
+    /// Why a picture got no answer from the reader, by entry, for as long
+    /// as the app is open: what to put right on this Mac before asking
+    /// again.
+    public private(set) var readingTroubles: [String: ReadingTrouble] = [:]
+
     public func readPictures() async {
         guard let reader, !isReadingPictures else { return }
         isReadingPictures = true
@@ -312,6 +317,7 @@ public final class AppModel {
             var spent = 0
             if let picture = await core.file(hash: blob.hash) {
                 answer = await reader.read(picture, type: blob.mime, asking: .standard)
+                readingTroubles[next.id] = answer == nil ? await reader.trouble() : nil
                 if let first = answer {
                     (answer, check, spent) = await checked(first, of: picture, type: blob.mime, by: reader)
                 }

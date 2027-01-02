@@ -60,9 +60,35 @@ public struct PictureAnswer: Sendable {
     }
 }
 
+/// Why a reader gave no answer about a picture.
+public enum ReadingTrouble: Equatable, Sendable {
+    /// The reader is not on this Mac.
+    case noReader
+    /// Nobody is signed in to it here.
+    case notSignedIn
+    /// The account's allowance is used up for now.
+    case outOfAllowance
+    /// Anything else.
+    case unknown
+
+    /// What is made of what Claude Code printed when that is no answer,
+    /// which is for the shared core to say.
+    public init(said: String) {
+        self =
+            switch OmRust.whyUnread(said: said) {
+            case .notSignedIn: .notSignedIn
+            case .outOfAllowance: .outOfAllowance
+            case .unknown: .unknown
+            }
+    }
+}
+
 /// Something that looks at a picture and says what it shows. The real one
 /// starts Claude Code; tests have one that answers at once.
 public protocol PictureReader: Sendable {
+    /// Why the picture it was last given got no answer.
+    func trouble() async -> ReadingTrouble
+
     /// - Parameter type: the picture's media type, such as `image/png`.
     /// - Returns: nothing when it could not read the picture.
     func read(_ picture: Data, type: String, asking: PictureAsking) async -> PictureAnswer?
