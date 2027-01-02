@@ -528,6 +528,76 @@ async fn entries_in_the_chosen_scope_are_copied_to_disk_and_no_others() {
 }
 
 #[tokio::test]
+async fn one_scope_is_shown_and_searched_until_all_are_asked_for_again() {
+    let server = Running::start().await;
+    let client = &server.client;
+    let token = client.sign_in(server.code()).await.unwrap();
+    for (number, text) in [
+        (1, "Prune the roses."),
+        (2, "Varnish the hull."),
+        (3, "Water the roses."),
+        (4, "Buy roses for the boat."),
+    ] {
+        client
+            .create_entry(note(number, text), token.clone())
+            .await
+            .unwrap();
+    }
+    let (app, _, _) = app(&server.address, Some(&token));
+    let shown = |app: &App| {
+        let mut ids: Vec<String> = app.state().entries.into_iter().map(|e| e.id).collect();
+        ids.sort();
+        ids
+    };
+
+    // Signed out, nothing is asked and nothing changes.
+    app.show_scope(Some("garden".into())).await;
+    assert_eq!(app.state().scope, None);
+
+    app.start().await;
+    app.put_in_scope(id(1), Some("garden".into())).await;
+    app.put_in_scope(id(3), Some("garden".into())).await;
+    app.put_in_scope(id(4), Some("boat".into())).await;
+
+    // One scope: only what is in it, whatever the spaces around its name.
+    app.show_scope(Some(" garden ".into())).await;
+    assert_eq!(app.state().scope.as_deref(), Some("garden"));
+    assert_eq!(shown(&app), [id(1), id(3)]);
+    // Asked for again, it is what the screen shows already.
+    app.show_scope(Some("garden".into())).await;
+    assert_eq!(shown(&app), [id(1), id(3)]);
+
+    // A search stays inside it, and so does reading again.
+    app.search("prune".into()).await;
+    assert_eq!(shown(&app), [id(1)]);
+    app.search(String::new()).await;
+    app.refresh().await;
+    assert_eq!(shown(&app), [id(1), id(3)]);
+    app.load_more().await;
+    assert_eq!(shown(&app), [id(1), id(3)]);
+
+    // Moved out of it, an entry leaves the screen at once.
+    app.put_in_scope(id(3), Some("boat".into())).await;
+    assert_eq!(shown(&app), [id(1)]);
+
+    // Another scope keeps what is being searched for.
+    app.search("roses".into()).await;
+    app.show_scope(Some("boat".into())).await;
+    assert_eq!(shown(&app), [id(3), id(4)]);
+
+    // None, or only spaces: everything that is searched for, again.
+    app.show_scope(Some("  ".into())).await;
+    assert_eq!(app.state().scope, None);
+    assert_eq!(shown(&app), [id(1), id(3), id(4)]);
+
+    // A server that does not answer: said, and the scope is not changed.
+    drop(server);
+    app.show_scope(Some("garden".into())).await;
+    assert_eq!(app.state().scope, None);
+    assert!(app.state().timeline_problem.is_some());
+}
+
+#[tokio::test]
 async fn the_whole_scope_is_copied_when_asked_whether_it_was_on_screen_or_not() {
     let server = Running::start().await;
     let client = &server.client;

@@ -17,7 +17,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -43,6 +45,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -183,6 +186,9 @@ private fun Timeline(state: State, om: Om) {
     val context = LocalContext.current
     val playing by om.playing.collectAsStateWithLifecycle()
     val couldNotPlay by om.couldNotPlay.collectAsStateWithLifecycle()
+    val scopes by om.scopes.collectAsStateWithLifecycle()
+    // Asked once the timeline is there; putting an entry in a scope asks again.
+    LaunchedEffect(Unit) { om.askScopes() }
 
     // The entry looked at by itself, with what is about it. None: the timeline.
     var open by rememberSaveable { mutableStateOf<String?>(null) }
@@ -452,6 +458,32 @@ private fun Timeline(state: State, om: Om) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(16.dp).testTag("timeline.search"),
                 )
+            }
+            // One scope at a time, or all of them. Nothing to choose from
+            // while no entry is in a scope.
+            if (scopes.isNotEmpty() || state.scope != null) {
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    ) {
+                        FilterChip(
+                            selected = state.scope == null,
+                            onClick = { om.showScope(null) },
+                            label = { Text(stringResource(R.string.scope_all)) },
+                            modifier = Modifier.testTag("timeline.scope.all"),
+                        )
+                        // The one shown stays to be seen, even when nothing is in it any more.
+                        (scopes + listOfNotNull(state.scope)).distinct().forEach { name ->
+                            FilterChip(
+                                selected = state.scope == name,
+                                onClick = { om.showScope(name) },
+                                label = { Text(name) },
+                                modifier = Modifier.testTag("timeline.scope.$name"),
+                            )
+                        }
+                    }
+                }
             }
             microphoneProblem?.let { problem ->
                 item {
