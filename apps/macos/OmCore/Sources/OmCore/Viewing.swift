@@ -66,6 +66,12 @@ public final class Viewing {
         run(OmRust.playerAsk(ask: .seek(toMs: ms)))
     }
 
+    /// Goes back (less than nothing) or on by so many seconds from where
+    /// it is. The player stops at the start and at the end.
+    public func skip(bySeconds seconds: Int32) {
+        run(OmRust.playerAsk(ask: .skip(byMs: seconds * 1000)))
+    }
+
     /// A stretch starts here. An end before it no longer holds.
     public func markStart() {
         fromMs = atMs

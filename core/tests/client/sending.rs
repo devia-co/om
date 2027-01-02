@@ -635,6 +635,14 @@ fn a_player_is_a_page_and_what_it_says_and_is_asked() {
         player_ask(PlayerAsk::Seek { to_ms: 83_000 }),
         "om.seek(83000)"
     );
+    assert_eq!(
+        player_ask(PlayerAsk::Skip { by_ms: -10_000 }),
+        "om.skip(-10000)"
+    );
+    assert_eq!(
+        player_ask(PlayerAsk::Skip { by_ms: 10_000 }),
+        "om.skip(10000)"
+    );
 
     // A moment as people write it.
     assert_eq!(clock(0), "0:00");

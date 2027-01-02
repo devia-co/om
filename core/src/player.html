@@ -40,6 +40,8 @@ var om = {
   play: function () { if (player) { player.play(); } },
   pause: function () { if (player) { player.pause(); } },
   seek: function (ms) { if (player) { player.seek(ms / 1000); report(); } },
+  // Back or on by so much from where it is, and never before the start.
+  skip: function (ms) { if (player) { player.seek(Math.max(0, player.at() + ms / 1000)); report(); } },
   captions: function (shown) { if (player) { player.captions(shown); } }
 };
 function ready(length) {

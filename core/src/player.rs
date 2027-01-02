@@ -31,6 +31,11 @@ pub enum PlayerAsk {
     Seek {
         to_ms: u32,
     },
+    /// Go back (less than nothing) or on by so much from where it is
+    /// (issue 161). The player stops at the start and at the end.
+    Skip {
+        by_ms: i32,
+    },
     /// Show the video's captions, or stop showing them. They are not
     /// shown until asked for (issue 133).
     Captions {
@@ -84,6 +89,7 @@ pub fn player_ask(ask: PlayerAsk) -> String {
         PlayerAsk::Play => "om.play()".to_string(),
         PlayerAsk::Pause => "om.pause()".to_string(),
         PlayerAsk::Seek { to_ms } => format!("om.seek({to_ms})"),
+        PlayerAsk::Skip { by_ms } => format!("om.skip({by_ms})"),
         PlayerAsk::Captions { shown } => format!("om.captions({shown})"),
     }
 }

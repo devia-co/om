@@ -1658,6 +1658,10 @@ extension AppModel {
         viewing.go(to: Stretch(fromMs: 83_000, toMs: 125_000))
         viewing.seek(to: 1_000)
         #expect(asked == ["om.seek(83000)", "om.play()", "om.seek(1000)"])
+        // Ten seconds back and ten on, from wherever it is.
+        viewing.skip(bySeconds: -10)
+        viewing.skip(bySeconds: 10)
+        #expect(asked.suffix(2) == ["om.skip(-10000)", "om.skip(10000)"])
 
         // What is not the player's is not heard; a refusal is.
         viewing.heard("nonsense")

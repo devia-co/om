@@ -81,6 +81,16 @@
         }
       }
     },
+    "Bring the timeline back, with the video at its usual size.": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trazer a cronologia de volta, com o vídeo no tamanho habitual."
+          }
+        }
+      }
+    },
     "Bullets": {
       "localizations": {
         "pt-PT": {
@@ -261,12 +271,12 @@
         }
       }
     },
-    "Large Video": {
+    "Larger Video": {
       "localizations": {
         "pt-PT": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vídeo grande"
+            "value": "Vídeo maior"
           }
         }
       }
@@ -874,6 +884,16 @@
         }
       }
     },
+    "Forward 10 Seconds": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Avançar 10 segundos"
+          }
+        }
+      }
+    },
     "From Photos": {
       "localizations": {
         "pt-PT": {
@@ -950,6 +970,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "O om esquece a sua cópia. O teu ficheiro fica onde está."
+          }
+        }
+      }
+    },
+    "Smaller Video": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vídeo menor"
           }
         }
       }
@@ -1390,6 +1420,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Âmbito a copiar"
+          }
+        }
+      }
+    },
+    "Back 10 Seconds": {
+      "localizations": {
+        "pt-PT": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recuar 10 segundos"
           }
         }
       }

@@ -149,6 +149,15 @@ private struct VideoControls: View {
                     .accessibilityLabel(viewing.isPlaying ? "Pause" : "Play")
                     .help(viewing.isPlaying ? "Pause" : "Play")
                     .accessibilityIdentifier("player.toggle")
+                    // Ten seconds back and ten on (issue 161).
+                    Button("Back 10 Seconds", systemImage: "gobackward.10") { viewing.skip(bySeconds: -10) }
+                        .labelStyle(.iconOnly)
+                        .help("Back 10 Seconds")
+                        .accessibilityIdentifier("player.back")
+                    Button("Forward 10 Seconds", systemImage: "goforward.10") { viewing.skip(bySeconds: 10) }
+                        .labelStyle(.iconOnly)
+                        .help("Forward 10 Seconds")
+                        .accessibilityIdentifier("player.forward")
                     Slider(
                         value: Binding(
                             get: { Double(viewing.atMs) },
@@ -183,13 +192,24 @@ private struct VideoControls: View {
                     .toggleStyle(.button)
                     .labelStyle(.titleAndIcon)
                     .accessibilityIdentifier("player.captions")
-                    Toggle(isOn: $isWatching) {
-                        Label("Large Video", systemImage: "arrow.up.left.and.arrow.down.right")
+                    // Says what pressing it does, which is not the same
+                    // thing both times (issue 163).
+                    Button {
+                        isWatching.toggle()
+                    } label: {
+                        if isWatching {
+                            Label("Smaller Video", systemImage: "arrow.down.right.and.arrow.up.left")
+                        } else {
+                            Label("Larger Video", systemImage: "arrow.up.left.and.arrow.down.right")
+                        }
                     }
-                    .toggleStyle(.button)
                     .labelStyle(.titleAndIcon)
                     .keyboardShortcut("l", modifiers: .command)
-                    .help("Give the window to the video: the timeline goes away, and the notes stay beside it.")
+                    .help(
+                        isWatching
+                            ? "Bring the timeline back, with the video at its usual size."
+                            : "Give the window to the video: the timeline goes away, and the notes stay beside it."
+                    )
                     .accessibilityIdentifier("player.wide")
                 }
             }

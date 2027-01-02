@@ -93,6 +93,8 @@
     <string name="mark_end">End</string>
     <string name="mark_clear">Clear</string>
     <string name="note_about_stretch">Write a note about %1$s</string>
+    <string name="skip_back">−10 s</string>
+    <string name="skip_forward">+10 s</string>
     <string name="play_video">Play</string>
     <string name="editor_did_not_start">The editor did not start. Cancel and try again; if it keeps happening, say so.</string>
     <string name="captions_off">Captions</string>

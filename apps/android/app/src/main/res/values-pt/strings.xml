@@ -93,6 +93,8 @@
     <string name="mark_end">Fim</string>
     <string name="mark_clear">Limpar</string>
     <string name="note_about_stretch">Escrever uma nota sobre %1$s</string>
+    <string name="skip_back">−10 s</string>
+    <string name="skip_forward">+10 s</string>
     <string name="play_video">Reproduzir</string>
     <string name="editor_did_not_start">O editor não arrancou. Cancela e tenta de novo; se continuar, avisa.</string>
     <string name="captions_off">Legendas</string>
