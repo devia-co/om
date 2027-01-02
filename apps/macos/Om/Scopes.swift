@@ -12,6 +12,8 @@ struct ScopeRow: View {
         HStack {
             Label("Scope", systemImage: "tag")
                 .foregroundStyle(.secondary)
+                // Never broken over two lines in a narrow column.
+                .fixedSize()
             // Typing a name and pressing Return puts the entry in that
             // scope; emptying the field takes it out.
             TextField("None", text: $typed)

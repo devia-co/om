@@ -105,9 +105,8 @@ struct VideoSection: View {
             VideoPage(page: page, viewing: viewing)
                 .aspectRatio(16 / 9, contentMode: .fit)
                 // As wide as there is room for, and not so tall that
-                // nothing is left under it; all of the room once the
-                // window was given to the video.
-                .frame(maxWidth: .infinity, maxHeight: isWatching ? .infinity : tallest)
+                // nothing is left under it for the notes.
+                .frame(maxWidth: .infinity, maxHeight: tallest)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .accessibilityIdentifier("player")
             VideoControls(viewing: viewing, isWatching: $isWatching) {
@@ -116,7 +115,7 @@ struct VideoSection: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: isWatching ? .infinity : nil, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
@@ -208,7 +207,7 @@ private struct VideoControls: View {
                     .help(
                         isWatching
                             ? "Bring the timeline back, with the video at its usual size."
-                            : "Give the window to the video: the timeline goes away, and the notes stay beside it."
+                            : "Give the window to the video: the timeline goes away, and the notes stay under it."
                     )
                     .accessibilityIdentifier("player.wide")
                 }

@@ -572,6 +572,9 @@ final class OmUITests: XCTestCase {
         // video stays at the top; what is under it is scrolled to.
         let field = element("note.field", in: app)
         reveal(field, in: app)
+        // The notes about a video come right under it, before the rest
+        // that is known of the entry (issue 165).
+        XCTAssertLessThan(field.frame.minY, element("detail.date", in: app).frame.minY)
         field.click()
         field.typeText("The crane is explained here.")
         element("note.save", in: app).click()

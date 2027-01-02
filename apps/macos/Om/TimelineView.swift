@@ -481,39 +481,64 @@ private struct EntryDetailView: View {
     /// The video being watched, for a link that leads to one.
     @State private var viewing = Viewing()
 
+    /// What is being typed about the entry: kept here, so that it is still
+    /// there when the video is made larger or smaller.
+    @State private var draft = ""
+
     var body: some View {
-        // Watching: the video as large as the window allows, with what is
-        // written about it beside it. Otherwise the video above the rest.
+        // The notes about a video are right under it, where the marks for
+        // a stretch are made (issue 165); the rest about the entry comes
+        // after them, or beside the video once the window was given to it.
         // One layout or the other around the same views, so that the video
         // goes on playing when the person changes between them.
-        let wide = isWatching && entry.link != nil
+        let page = entry.link == nil ? nil : model.videoPage(for: entry)
+        let wide = isWatching && page != nil
         let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         GeometryReader { room in
             layout {
-                if let link = entry.link, let page = model.videoPage(for: entry) {
-                    // Above the rest, the video takes up to three fifths of
-                    // the height there is (issue 127).
-                    VideoSection(
-                        page: page, address: link.url, viewing: viewing, isWatching: $isWatching,
-                        tallest: max(240, room.size.height * 0.6))
+                if let link = entry.link, let page {
+                    VStack(spacing: 0) {
+                        // The video takes up to half of the height there
+                        // is, a little more once it has the window, and
+                        // leaves the rest to the notes.
+                        VideoSection(
+                            page: page, address: link.url, viewing: viewing, isWatching: $isWatching,
+                            tallest: max(240, room.size.height * (wide ? 0.62 : 0.5)))
+                        if wide {
+                            Divider()
+                            ScrollView {
+                                notes
+                                    .padding(20)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
                     Divider()
-                        .padding(wide ? .leading : .top, 10)
+                        .padding(wide ? .leading : .top, wide ? 10 : 0)
                 }
-                about
-                    .frame(maxWidth: wide ? 360 : .infinity)
+                about(isVideo: page != nil, narrow: wide)
+                    .frame(maxWidth: wide ? 320 : .infinity)
             }
             .frame(width: room.size.width, height: room.size.height, alignment: .top)
         }
     }
 
-    private var about: some View {
+    private var notes: some View {
+        AnnotationsSection(
+            model: model, entry: entry, viewing: entry.link == nil ? nil : viewing, draft: $draft)
+    }
+
+    private func about(isVideo: Bool, narrow: Bool) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                if isVideo && !narrow {
+                    notes
+                    Divider()
+                }
                 // The scope shares the date's line, so that it takes no
                 // room from what is under it.
                 // Beside a large video the column is narrow, and the two
                 // go one over the other (issue 132).
-                let narrow = isWatching && entry.link != nil
                 let line =
                     narrow
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
@@ -603,8 +628,10 @@ private struct EntryDetailView: View {
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .accessibilityIdentifier("detail.arrived")
-                Divider()
-                AnnotationsSection(model: model, entry: entry, viewing: entry.link == nil ? nil : viewing)
+                if !isVideo {
+                    Divider()
+                    notes
+                }
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
