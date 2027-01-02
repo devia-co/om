@@ -455,6 +455,35 @@ final class OmUITests: XCTestCase {
         element("format.deleteTable", in: app).click()
         XCTAssertTrue(eventually(within: 15) { self.server.documents.first?.contains("| :- | :- |") == false })
         XCTAssertEqual(server.createdKinds, ["document"])
+
+        // ⌘F looks for words in the document: some that are not there,
+        // and then some that are.
+        app.typeKey("f", modifierFlags: .command)
+        let find = element("find.field", in: app)
+        XCTAssertTrue(find.waitForExistence(timeout: 5))
+        find.typeText("anchor\r")
+        XCTAssertTrue(element("find.missing", in: app).waitForExistence(timeout: 5))
+        find.typeKey("a", modifierFlags: .command)
+        find.typeText("rope\r")
+        XCTAssertTrue(eventually { !self.element("find.missing", in: app).exists })
+        element("find.done", in: app).click()
+        XCTAssertTrue(eventually { !find.exists })
+
+        // With the timeline out of the way the document is alone: no title
+        // line, no buttons in the toolbar, only the text and its format row.
+        let sidebar = app.toolbars.buttons.matching(
+            NSPredicate(format: "identifier CONTAINS[c] 'sidebar' OR label CONTAINS[c] 'sidebar'")
+        ).firstMatch
+        XCTAssertTrue(sidebar.waitForExistence(timeout: 5))
+        sidebar.click()
+        XCTAssertTrue(eventually { !self.element("document.title", in: app).exists })
+        XCTAssertFalse(element("toolbar.record", in: app).exists)
+        XCTAssertTrue(element("format.heading2", in: app).exists)
+        XCTAssertTrue(element("document.status", in: app).exists)
+        // The timeline back, everything is back.
+        sidebar.click()
+        XCTAssertTrue(element("document.title", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(element("toolbar.record", in: app).exists)
     }
 
     @MainActor

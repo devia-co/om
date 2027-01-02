@@ -29,6 +29,14 @@ struct NotePage: NSViewRepresentable {
         context.coordinator.view = view
         context.coordinator.takesTheKeyboard = editable
         asks?.run = { [weak view] words in view?.evaluateJavaScript(words) }
+        asks?.find = { [weak view] words, backwards, found in
+            let how = WKFindConfiguration()
+            how.backwards = backwards
+            how.wraps = true
+            how.caseSensitive = false
+            guard let view else { return found(false) }
+            view.find(words, configuration: how) { result in found(result.matchFound) }
+        }
         if let page = model.notePage(start, editable: editable, dark: dark) {
             view.loadHTMLString(page.html, baseURL: page.origin)
         }
@@ -70,6 +78,9 @@ struct NotePage: NSViewRepresentable {
 @MainActor
 final class EditorAsks {
     var run: (String) -> Void = { _ in }
+    /// Looks for words in the page, after or before where it last found
+    /// them, and says whether they are there.
+    var find: (String, Bool, @escaping (Bool) -> Void) -> Void = { _, _, found in found(false) }
 }
 
 /// The sheet a note of its own is written in: the editor, and the two

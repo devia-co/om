@@ -18,12 +18,16 @@ struct TimelineView: View {
 
     var body: some View {
         let watching = isWatching && model.selectedEntry?.link != nil
+        // A document with the timeline out of the way is being written and
+        // nothing else: the buttons of the toolbar go, and what is over the
+        // text is only what writing needs (issue 156).
+        let writing = columns == .detailOnly && model.selectedEntry?.isDocument == true
         NavigationSplitView(columnVisibility: $columns) {
             timeline
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320)
         } detail: {
             if let entry = model.selectedEntry, entry.isDocument {
-                DocumentView(model: model, entry: entry)
+                DocumentView(model: model, entry: entry, isAlone: writing)
                     .id(entry.id)
             } else if let entry = model.selectedEntry {
                 EntryDetailView(model: model, entry: entry, isWatching: $isWatching)
@@ -37,6 +41,7 @@ struct TimelineView: View {
             }
         }
         .toolbar {
+          if !writing {
             ToolbarItem {
                 Button("Record", systemImage: "record.circle") {
                     Task { await model.startRecording() }
@@ -72,6 +77,7 @@ struct TimelineView: View {
                 }
                 .accessibilityIdentifier("toolbar.signout")
             }
+          }
         }
         // Pictures dragged in from the Finder or from another app.
         .dropDestination(for: URL.self) { files, _ in
@@ -89,7 +95,8 @@ struct TimelineView: View {
         .sheet(isPresented: Binding(get: { !model.offeredPictures.isEmpty }, set: { if !$0 { model.discardOffered() } })) {
             OfferedPicturesSheet(model: model, pictures: model.offeredPictures)
         }
-        .searchable(text: $model.searchText, prompt: "Search")
+        // Over the timeline, which is what it searches, and away with it.
+        .searchable(text: $model.searchText, placement: .sidebar, prompt: "Search")
         // Searches a moment after the typing stops, not at every letter.
         .task(id: model.searchText) {
             do {
