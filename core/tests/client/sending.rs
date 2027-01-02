@@ -717,6 +717,8 @@ fn the_editor_is_asked_to_format_where_the_cursor_is() {
     let page = editor_page(String::new(), true, false);
     assert!(page.contains("format: function (name, how)"));
     assert!(page.contains("tables:{row:"));
+    // The first row of a table is never the one taken away.
+    assert!(page.contains(r#"type.name === "table_header_row") { return; }"#));
     // It is written in Cormorant, which the page carries itself.
     assert!(page.contains("font-family: Cormorant;"));
     assert!(page.contains("20px/1.45 Cormorant"));

@@ -62,9 +62,17 @@ var run = function (name, how) { return made.action(M.callCommand(M.commands[nam
 // What a line is: one of these at a time, so the line is first taken out
 // of the list or heading it is in.
 var LINES = ["heading", "bullets", "numbers", "text"];
-// Takes away the row, the column or the whole table the cursor is in.
+// Takes away the row, the column or the whole table the cursor is in. The
+// first row stays: a table in Markdown cannot be without it.
 var cut = function (what) {
-  made.action(function (ctx) { var view = ctx.get(M.editorViewCtx); M.tables[what](view.state, view.dispatch); });
+  made.action(function (ctx) {
+    var view = ctx.get(M.editorViewCtx);
+    var at = view.state.selection.$from;
+    for (var depth = at.depth; what === "row" && depth > 0; depth--) {
+      if (at.node(depth).type.name === "table_header_row") { return; }
+    }
+    M.tables[what](view.state, view.dispatch);
+  });
 };
 var om = {
   focus: function () { var at = document.querySelector(".ProseMirror"); if (at) { at.focus(); } },
