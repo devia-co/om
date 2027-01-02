@@ -655,3 +655,39 @@ fn the_drawing_to_check_by_is_the_answers_diagram_as_the_apps_draw_it() {
     assert_eq!(drawing(photograph.to_string(), 800, 400), None);
     assert_eq!(drawing("no idea".into(), 800, 400), None);
 }
+
+#[test]
+fn a_reader_that_gave_no_answer_says_why_in_its_own_words() {
+    use om_core::reading::{Unread, why_unread};
+
+    let why = |said: Value| why_unread(said.to_string());
+    // What Claude Code prints with nobody signed in.
+    assert_eq!(
+        why(
+            json!({"is_error": true, "result": "Not logged in · Please run /login", "api_error_status": null})
+        ),
+        Unread::NotSignedIn
+    );
+    assert_eq!(
+        why(json!({"is_error": true, "result": "Invalid API key"})),
+        Unread::NotSignedIn
+    );
+    // The allowance used up: said in words, or by the status alone.
+    assert_eq!(
+        why(
+            json!({"is_error": true, "result": "Claude usage limit reached. Your limit will reset at 3pm."})
+        ),
+        Unread::OutOfAllowance
+    );
+    assert_eq!(
+        why(json!({"is_error": true, "result": "API Error", "api_error_status": 429})),
+        Unread::OutOfAllowance
+    );
+    // Anything else is not guessed at: other words, no words, no JSON.
+    assert_eq!(
+        why(json!({"is_error": true, "result": "Overloaded", "api_error_status": 529})),
+        Unread::Unknown
+    );
+    assert_eq!(why(json!({})), Unread::Unknown);
+    assert_eq!(why_unread(String::new()), Unread::Unknown);
+}

@@ -239,6 +239,42 @@ pub fn corrects(found: Verdict, corrections: u32) -> bool {
     !found.matches && !found.differences.is_empty() && corrections < corrections_allowed()
 }
 
+/// Why a reader that was started gave no answer, as far as it says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum Unread {
+    /// Nobody is signed in to the reader on this device.
+    NotSignedIn,
+    /// The account's allowance is used up for now.
+    OutOfAllowance,
+    /// Anything else: it said nothing, or nothing this knows.
+    Unknown,
+}
+
+/// What is made of what Claude Code printed, when that is no answer: it
+/// says in words what stopped it, and those words are what is read here.
+#[uniffi::export]
+pub fn why_unread(said: String) -> Unread {
+    let Ok(said) = serde_json::from_str::<serde_json::Value>(&said) else {
+        return Unread::Unknown;
+    };
+    let words = said["result"].as_str().unwrap_or_default().to_lowercase();
+    let has = |any: &[&str]| any.iter().any(|part| words.contains(part));
+    if has(&[
+        "not logged in",
+        "/login",
+        "invalid api key",
+        "authentication",
+    ]) {
+        Unread::NotSignedIn
+    } else if said["api_error_status"] == 429
+        || has(&["usage limit", "limit reached", "rate limit"])
+    {
+        Unread::OutOfAllowance
+    } else {
+        Unread::Unknown
+    }
+}
+
 /// What a check found.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct Verdict {
